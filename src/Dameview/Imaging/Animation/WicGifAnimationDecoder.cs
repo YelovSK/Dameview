@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using SharpGen.Runtime;
 using Vortice.WIC;
 
@@ -39,78 +40,107 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
         DecodedImage image = DecodePixels(factory, frame);
         int frameWidth = image.Width;
         int frameHeight = image.Height;
-        int frameStride = image.Stride;
-        byte[] pixels = image.Pixels;
 
-        int left = MetadataUInt(frame, "/imgdesc/Left");
-        int top = MetadataUInt(frame, "/imgdesc/Top");
+        using IWICMetadataQueryReader metadata = frame.MetadataQueryReader;
+        int left = MetadataUInt(metadata, "/imgdesc/Left");
+        int top = MetadataUInt(metadata, "/imgdesc/Top");
         if (frameWidth > width || frameHeight > height ||
             left > width - frameWidth || top > height - frameHeight)
         {
             throw new InvalidDataException("A GIF frame lies outside the image canvas.");
         }
 
-        int disposal = MetadataUInt(frame, "/grctlext/Disposal");
-        bool hasTransparency = MetadataUInt(frame, "/grctlext/TransparencyFlag") != 0;
-        byte[]? previousCanvas = disposal == 3 ? (byte[])canvas.Clone() : null;
-        for (int y = 0; y < frameHeight; y++)
-        {
-            int sourceOffset = y * frameStride;
-            int destinationOffset = ((top + y) * width + left) * DecodedImage.BytesPerPixel;
-            for (int x = 0; x < frameWidth; x++)
-            {
-                int sourcePixel = sourceOffset + x * DecodedImage.BytesPerPixel;
-                if (hasTransparency && pixels[sourcePixel + 3] == 0)
-                {
-                    continue;
-                }
+        var disposal = (GifDisposal)MetadataUInt(metadata, "/grctlext/Disposal");
+        bool hasTransparency = MetadataUInt(metadata, "/grctlext/TransparencyFlag") != 0;
+        var delay = TimeSpan.FromSeconds(MetadataUInt(metadata, "/grctlext/Delay") / 100.0);
+        var region = new CanvasRegion(width, left, top, frameWidth, frameHeight);
 
-                Buffer.BlockCopy(
-                    pixels,
-                    sourcePixel,
-                    canvas,
-                    destinationOffset + x * DecodedImage.BytesPerPixel,
-                    DecodedImage.BytesPerPixel);
+        byte[] shown;
+        if (disposal == GifDisposal.RestorePrevious)
+        {
+            shown = (byte[])canvas.Clone();
+            Paste(image, shown, region, hasTransparency);
+        }
+        else
+        {
+            Paste(image, canvas, region, hasTransparency);
+            shown = (byte[])canvas.Clone();
+            if (disposal == GifDisposal.RestoreBackground)
+            {
+                Clear(canvas, region);
             }
         }
 
-        byte[] snapshot = (byte[])canvas.Clone();
-        int delay = MetadataUInt(frame, "/grctlext/Delay");
-        if (disposal == 2)
-        {
-            for (int y = 0; y < frameHeight; y++)
-            {
-                Array.Clear(canvas, ((top + y) * width + left) * DecodedImage.BytesPerPixel, frameStride);
-            }
-        }
-        else if (previousCanvas is not null)
-        {
-            Buffer.BlockCopy(previousCanvas, 0, canvas, 0, canvas.Length);
-        }
-
-        return new AnimationFrame(
-            new DecodedImage(width, height, DecodedImage.GetStride(width), snapshot),
-            TimeSpan.FromMilliseconds(Math.Clamp(delay * 10, 10, 60000)));
+        return new AnimationFrame(new DecodedImage(width, height, DecodedImage.GetStride(width), shown), delay);
     }
 
-    private static int MetadataUInt(IWICBitmapFrameDecode frame, string name)
+    private static void Paste(DecodedImage image, byte[] canvas, CanvasRegion region, bool hasTransparency)
+    {
+        for (int y = 0; y < region.Height; y++)
+        {
+            ReadOnlySpan<byte> source = image.Pixels.AsSpan(y * image.Stride, region.RowBytes);
+            Span<byte> destination = region.Row(canvas, y);
+            if (hasTransparency)
+            {
+                PasteVisiblePixels(MemoryMarshal.Cast<byte, Bgra>(source), MemoryMarshal.Cast<byte, Bgra>(destination));
+            }
+            else
+            {
+                source.CopyTo(destination);
+            }
+        }
+    }
+
+    private static void PasteVisiblePixels(ReadOnlySpan<Bgra> source, Span<Bgra> destination)
+    {
+        for (int x = 0; x < source.Length; x++)
+        {
+            if (source[x].A != 0)
+            {
+                destination[x] = source[x];
+            }
+        }
+    }
+
+    private static void Clear(byte[] canvas, CanvasRegion region)
+    {
+        for (int y = 0; y < region.Height; y++)
+        {
+            region.Row(canvas, y).Clear();
+        }
+    }
+
+    private enum GifDisposal
+    {
+        Unspecified = 0,
+        Keep = 1,
+        RestoreBackground = 2,
+        RestorePrevious = 3,
+    }
+
+    private readonly record struct Bgra(byte B, byte G, byte R, byte A);
+
+    private readonly record struct CanvasRegion(int CanvasWidth, int Left, int Top, int Width, int Height)
+    {
+        internal int RowBytes => Width * DecodedImage.BytesPerPixel;
+
+        internal Span<byte> Row(byte[] canvas, int y) =>
+            canvas.AsSpan(((Top + y) * CanvasWidth + Left) * DecodedImage.BytesPerPixel, RowBytes);
+    }
+
+    // A frame may leave out any of its metadata.
+    private static int MetadataUInt(IWICMetadataQueryReader reader, string name)
     {
         try
         {
-            using IWICMetadataQueryReader reader = frame.MetadataQueryReader;
-            return MetadataUInt(reader, name);
+            return Convert.ToInt32(
+                reader.GetMetadataByName(name).Value,
+                System.Globalization.CultureInfo.InvariantCulture);
         }
         catch (SharpGenException)
         {
             return 0;
         }
-    }
-
-    private static int MetadataUInt(IWICMetadataQueryReader reader, string name)
-    {
-        return Convert.ToInt32(
-            reader.GetMetadataByName(name).Value,
-            System.Globalization.CultureInfo.InvariantCulture);
     }
 
     protected override int ReadLoopCount(IWICBitmapDecoder decoder)
