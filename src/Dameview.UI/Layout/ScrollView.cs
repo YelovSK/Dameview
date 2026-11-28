@@ -66,8 +66,12 @@ internal sealed class ScrollView : UiElement
             return default;
         }
 
-        bool changed = _scrollOffset.ScrollBy(-input.WheelNotches * UiDesign.WheelScrollStep);
-        return new UiPointerResult(Consumed: true, NeedsRepaint: changed);
+        if (_scrollOffset.ScrollBy(-input.WheelNotches * UiDesign.WheelScrollStep))
+        {
+            RequestUpdate();
+        }
+
+        return new UiPointerResult(Consumed: true);
     }
 
     internal override void BringIntoView(RectangleF descendantBounds)

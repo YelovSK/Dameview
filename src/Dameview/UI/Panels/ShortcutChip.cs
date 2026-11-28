@@ -127,7 +127,7 @@ internal sealed class ShortcutChip : InteractiveControl
         {
             Root?.ReleaseKeyboard(this);
             _removed();
-            return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+            return new UiPointerResult(Consumed: true);
         }
 
         return base.OnPointerEvent(input);

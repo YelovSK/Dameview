@@ -117,19 +117,19 @@ internal sealed class Slider : InteractiveControl
                 _dragging = true;
                 _grabAmount.SetTarget(1.0f);
                 ChangeAt(input.Position.X);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true, CapturePointer: true);
+                return new UiPointerResult(Consumed: true, CapturePointer: true);
 
             case WindowPointerEventKind.Moved when _dragging:
                 // Bouncing while dragged would make the handle wobble behind the pointer.
                 _shownFraction.Motion = Motion.Snappy;
                 ChangeAt(input.Position.X);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Released or WindowPointerEventKind.Cancelled when _dragging:
                 _dragging = false;
                 _shownFraction.Motion = Motion.Bouncy;
                 _grabAmount.SetTarget(0.0f);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Wheel:
                 _wheelNotches += input.WheelNotches;
@@ -140,7 +140,7 @@ internal sealed class Slider : InteractiveControl
                     Change(Value + (steps * Step));
                 }
 
-                return new UiPointerResult(Consumed: true, NeedsRepaint: steps != 0.0);
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return default;

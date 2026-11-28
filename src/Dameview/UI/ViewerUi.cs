@@ -346,11 +346,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void ToggleImageInfo(ViewerPane pane) => _workspaceView.FindPaneView(pane)?.ToggleInfo();
 
-    internal void TogglePerformanceOverlay()
-    {
-        _performanceOverlay.Toggle();
-        _host.Root.InvalidateVisual();
-    }
+    internal void TogglePerformanceOverlay() => _performanceOverlay.Toggle();
 
     internal void ToggleRedrawRegions() => _host.RedrawFlashes.Enabled = !_host.RedrawFlashes.Enabled;
 
@@ -359,7 +355,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         // An element holding the keyboard, such as a shortcut being recorded, beats even the window bindings.
         if (_host.Root.HandleCapturedKey(input))
         {
-            _host.Root.InvalidateVisual();
             return;
         }
 
@@ -371,7 +366,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
         if (HandleUiKey(input))
         {
-            _host.Root.InvalidateVisual();
             return;
         }
 
@@ -437,13 +431,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             directionalNavigation: false);
     }
 
-    internal void HandleTextInput(string text)
-    {
-        if (_host.Root.HandleTextInput(text))
-        {
-            _host.Root.InvalidateVisual();
-        }
-    }
+    internal void HandleTextInput(string text) => _host.Root.HandleTextInput(text);
 
     internal void SetDpi(float dpi) => _host.Root.SetDpi(dpi);
 

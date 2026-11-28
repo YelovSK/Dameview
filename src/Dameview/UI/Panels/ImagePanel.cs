@@ -437,7 +437,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
                 }
 
                 _panFrom = pointer;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Released when _pointerPressed:
                 _pointerPressed = false;
@@ -447,7 +447,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
                 }
 
                 _animator.EndPan();
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Cancelled when _pointerPressed:
                 _pointerPressed = false;
@@ -457,11 +457,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
             case WindowPointerEventKind.DoubleClicked when input.Button == PointerButton.Primary:
                 _pointerPressed = false;
                 _animator.ToggleFitAndActualSizeAt(ToPixels(input.Position));
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Secondary:
                 _contextMenuRequested(input.Position);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             // Ctrl+wheel always zooms, since touchpads send a pinch as Ctrl+wheel.
             case WindowPointerEventKind.Wheel when WheelNavigates && !input.Control:
@@ -475,11 +475,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
                     _navigate(-Math.Sign(steps));
                 }
 
-                return new UiPointerResult(Consumed: true, NeedsRepaint: steps != 0);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Wheel:
                 _animator.ZoomAt(ToPixels(input.Position), input.WheelNotches);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return default;

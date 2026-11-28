@@ -14,7 +14,6 @@ internal interface ISplitResizerTarget
 
 internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
 {
-    private bool _dragging;
     private float _dragStartPointer;
     private float _dragStartPosition;
 
@@ -27,6 +26,21 @@ internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
         ? WindowCursor.ResizeHorizontal
         : WindowCursor.ResizeVertical;
 
+    private bool IsDragging
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            InvalidateVisual();
+        }
+    }
+
     protected override void DrawCore(in UiDrawContext context)
     {
         if (!target.CanResize)
@@ -34,7 +48,7 @@ internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
             return;
         }
 
-        bool highlighted = HasVisualState(UiVisualState.Hovered) || _dragging;
+        bool highlighted = HasVisualState(UiVisualState.Hovered) || IsDragging;
         float thickness = highlighted ? 3.0f : 2.0f;
         RectangleF bar = target.Orientation == UiOrientation.Horizontal
             ? new RectangleF(
@@ -49,10 +63,10 @@ internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
                 thickness);
         context.FillRoundedRectangle(
             new RoundedRectangle(bar, 1.0f, 1.0f),
-            _dragging
+            IsDragging
                 ? context.Palette.Accent
                 : highlighted ? context.Palette.PrimaryText : context.Palette.SurfaceBorder,
-            _dragging ? 1.0f : highlighted ? 0.9f : 0.65f);
+            IsDragging ? 1.0f : highlighted ? 0.9f : 0.65f);
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
@@ -60,27 +74,21 @@ internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
         switch (input.Kind)
         {
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Primary:
-                _dragging = true;
+                IsDragging = true;
                 _dragStartPointer = GetPointerCoordinate(input.Position);
                 _dragStartPosition = target.DividerPosition;
                 Root?.BeginResize();
-                return new UiPointerResult(Consumed: true, CapturePointer: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true, CapturePointer: true);
 
-            case WindowPointerEventKind.Moved when _dragging:
+            case WindowPointerEventKind.Moved when IsDragging:
                 target.DividerPosition = _dragStartPosition + GetPointerCoordinate(input.Position) - _dragStartPointer;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
-            case WindowPointerEventKind.Released when _dragging:
-                _dragging = false;
+            case WindowPointerEventKind.Released or WindowPointerEventKind.Cancelled when IsDragging:
+                IsDragging = false;
                 Root?.EndResize();
                 ResizeCompleted?.Invoke();
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
-
-            case WindowPointerEventKind.Cancelled when _dragging:
-                _dragging = false;
-                Root?.EndResize();
-                ResizeCompleted?.Invoke();
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return default;

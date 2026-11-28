@@ -135,7 +135,6 @@ internal sealed class ViewerTabStrip : UiElement
         if (tabsChanged)
         {
             SetHoveredTab(-1);
-            _hoveringClose = false;
             _hoverAmounts = [.. _tabs.Select(_ => new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual))];
         }
 
@@ -155,20 +154,16 @@ internal sealed class ViewerTabStrip : UiElement
             case WindowPointerEventKind.Moved:
                 if (_pressedIndex >= 0)
                 {
-                    bool dragging = _drag.Move(input.Position);
-                    if (dragging)
+                    if (_drag.Move(input.Position))
                     {
                         SetHoveredTab(-1);
-                        _hoveringClose = false;
                     }
 
-                    return new UiPointerResult(Consumed: true, NeedsRepaint: dragging);
+                    return new UiPointerResult(Consumed: true);
                 }
 
-                bool changed = index != _hoveredIndex || close != _hoveringClose;
-                SetHoveredTab(index);
-                _hoveringClose = close;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: changed);
+                SetHoveredTab(index, close);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Primary:
                 if (index >= 0)
@@ -189,10 +184,7 @@ internal sealed class ViewerTabStrip : UiElement
                     }
                 }
 
-                return new UiPointerResult(
-                    Consumed: true,
-                    NeedsRepaint: index >= 0,
-                    CapturePointer: index >= 0 && !close);
+                return new UiPointerResult(Consumed: true, CapturePointer: index >= 0 && !close);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Middle:
                 if (index >= 0)
@@ -200,7 +192,7 @@ internal sealed class ViewerTabStrip : UiElement
                     _closeRequested(index);
                 }
 
-                return new UiPointerResult(Consumed: true, NeedsRepaint: index >= 0);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Secondary:
                 if (index >= 0)
@@ -211,21 +203,23 @@ internal sealed class ViewerTabStrip : UiElement
                 return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Released:
-                bool wasDragging = _drag.Release(input.Position);
+                _drag.Release(input.Position);
                 _pressedIndex = -1;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: wasDragging);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Cancelled:
-                bool cancelledDrag = _drag.Cancel(input.Position);
+                _drag.Cancel(input.Position);
                 _pressedIndex = -1;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: cancelledDrag);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Wheel:
                 SetHoveredTab(-1);
-                _hoveringClose = false;
-                bool scrollChanged = _scrollOffset.ScrollBy(
-                    -input.WheelNotches * UiDesign.WheelScrollStep);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: scrollChanged);
+                if (_scrollOffset.ScrollBy(-input.WheelNotches * UiDesign.WheelScrollStep))
+                {
+                    RequestUpdate();
+                }
+
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return new UiPointerResult(Consumed: true);
@@ -313,7 +307,6 @@ internal sealed class ViewerTabStrip : UiElement
         if (!HasVisualState(UiVisualState.Hovered))
         {
             SetHoveredTab(-1);
-            _hoveringClose = false;
         }
     }
 
@@ -422,8 +415,14 @@ internal sealed class ViewerTabStrip : UiElement
             Bounds.Height);
     }
 
-    private void SetHoveredTab(int index)
+    private void SetHoveredTab(int index, bool close = false)
     {
+        if (_hoveringClose != close)
+        {
+            _hoveringClose = close;
+            InvalidateVisual();
+        }
+
         if (_hoveredIndex == index)
         {
             return;

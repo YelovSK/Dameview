@@ -538,11 +538,6 @@ internal sealed class UiRoot
         for (UiElement? element = target; element is not null; element = element.Parent)
         {
             UiPointerResult result = element.OnPointerEvent(element.ToLocal(input));
-            if (result.NeedsRepaint)
-            {
-                InvalidateVisual(element);
-            }
-
             if (result.CapturePointer && input.Kind == WindowPointerEventKind.Pressed)
             {
                 CapturedElement = element;

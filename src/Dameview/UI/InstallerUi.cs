@@ -121,7 +121,6 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
         _status.Text = message;
         _status.Tone = UiTextTone.Error;
         _status.IsVisible = true;
-        _host.Root.InvalidateVisual();
     }
 
     internal void ShowUninstallConfirmation()

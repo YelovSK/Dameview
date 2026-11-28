@@ -162,10 +162,7 @@ internal sealed class InstallerApp : IDisposable
             return;
         }
 
-        if (_ui.HandleKey(input))
-        {
-            _window.RequestRepaint();
-        }
+        _ui.HandleKey(input);
     }
 
     private void HandleDpiChanged(float dpi)

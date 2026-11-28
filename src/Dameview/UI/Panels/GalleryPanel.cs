@@ -319,21 +319,17 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             case WindowPointerEventKind.Moved:
                 if (_pressedPath is not null)
                 {
-                    return new UiPointerResult(Consumed: true, NeedsRepaint: _drag.Move(input.Position));
+                    _drag.Move(input.Position);
+                    return new UiPointerResult(Consumed: true);
                 }
 
-                int hovered = HitTestItem(input.Position);
-                bool changed = _hoveredIndex != hovered;
-                SetHoveredIndex(hovered);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: changed);
+                SetHoveredIndex(HitTestItem(input.Position));
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Primary:
-                _pressedPath = HitTestPath(input.Position);
+                SetPressedPath(HitTestPath(input.Position));
                 _drag.Press(input.Position);
-                return new UiPointerResult(
-                    Consumed: true,
-                    NeedsRepaint: true,
-                    CapturePointer: _pressedPath is not null);
+                return new UiPointerResult(Consumed: true, CapturePointer: _pressedPath is not null);
 
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Middle:
                 if (HitTestPath(input.Position) is { } middleClicked)
@@ -354,26 +350,27 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             case WindowPointerEventKind.Released:
                 string? pressedPath = _pressedPath;
                 bool wasDragging = _drag.Release(input.Position);
-                _pressedPath = null;
+                SetPressedPath(null);
                 if (!wasDragging && pressedPath is not null && SamePath(pressedPath, HitTestPath(input.Position)))
                 {
                     _openImage(pressedPath);
                 }
 
-                return new UiPointerResult(Consumed: true, NeedsRepaint: pressedPath is not null);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Cancelled:
-                bool wasPressed = _pressedPath is not null;
                 _drag.Cancel(input.Position);
-                _pressedPath = null;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: wasPressed);
+                SetPressedPath(null);
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.Wheel:
                 // A notch scrolls half an item, which is small enough to stay readable.
-                float step = -input.WheelNotches * Layout.ItemScrollExtent;
-                return new UiPointerResult(
-                    Consumed: true,
-                    NeedsRepaint: _state.ScrollOffset.ScrollBy(step));
+                if (_state.ScrollOffset.ScrollBy(-input.WheelNotches * Layout.ItemScrollExtent))
+                {
+                    RequestUpdate();
+                }
+
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return new UiPointerResult(Consumed: true);
@@ -450,6 +447,18 @@ internal sealed class GalleryPanel : UiElement, IDisposable
                 _state.Entries[index].Name,
                 Layout.GetItemBounds(index, _state.ScrollOffset.Offset))
             : null;
+        InvalidateVisual();
+    }
+
+    private void SetPressedPath(string? path)
+    {
+        if (_pressedPath == path)
+        {
+            return;
+        }
+
+        _pressedPath = path;
+        InvalidateVisual();
     }
 
     private void DrawItem(in UiDrawContext context, RectangleF itemBounds, int index)

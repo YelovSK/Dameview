@@ -465,7 +465,7 @@ internal abstract class UiElement
     /// <summary>Determines whether the specified visual state is active.</summary>
     internal bool HasVisualState(UiVisualState state) => (VisualState & state) != 0;
 
-    /// <summary>Handles a pointer event and reports whether it was consumed or requires capture/repaint.</summary>
+    /// <summary>Handles a pointer event and reports whether it was consumed or wants the pointer captured.</summary>
     internal virtual UiPointerResult OnPointerEvent(in WindowPointerEvent input) => default;
     /// <summary>Handles a key event.</summary>
     /// <returns><see langword="true"/> when the event was handled and should not be routed further.</returns>
@@ -722,5 +722,4 @@ internal readonly record struct UiUpdateContext(
 /// <summary>Describes how a pointer handler consumed an event and affected routing.</summary>
 internal readonly record struct UiPointerResult(
     bool Consumed = false,
-    bool NeedsRepaint = false,
     bool CapturePointer = false);

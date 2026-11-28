@@ -55,21 +55,16 @@ internal abstract class InteractiveControl : UiElement
                 // We react on mouse down instead of mouse up,
                 // so that the UI feels more responsive.
                 Activate();
-                return new UiPointerResult(
-                    Consumed: true,
-                    NeedsRepaint: true,
-                    CapturePointer: Root is not null);
+                return new UiPointerResult(Consumed: true, CapturePointer: Root is not null);
 
-            case WindowPointerEventKind.Released when HasVisualState(UiVisualState.Pressed):
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
-
-            case WindowPointerEventKind.Cancelled when HasVisualState(UiVisualState.Pressed):
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+            case WindowPointerEventKind.Released or WindowPointerEventKind.Cancelled
+                when HasVisualState(UiVisualState.Pressed):
+                return new UiPointerResult(Consumed: true);
 
             case WindowPointerEventKind.DoubleClicked
                 when input.Button == PointerButton.Primary && isInside:
                 Activate();
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return default;

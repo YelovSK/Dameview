@@ -14,7 +14,6 @@ internal sealed class Scrollbar : UiElement
     private float _contentExtent;
     private float _viewportExtent;
     private float _offset;
-    private bool _dragging;
     private float _dragOffset;
 
     internal Scrollbar(Action<float> setOffset, UiOrientation orientation = UiOrientation.Vertical)
@@ -30,6 +29,21 @@ internal sealed class Scrollbar : UiElement
         MathF.Min(ThumbMinimumHeight, TrackHeight),
         TrackHeight);
     internal RectangleF ThumbBounds => GetThumbBounds();
+
+    private bool IsDragging
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            InvalidateVisual();
+        }
+    }
 
     internal override bool IsHitTestVisible => HasOverflow;
     internal override bool PreservesFocusOnPointerPress => true;
@@ -59,7 +73,7 @@ internal sealed class Scrollbar : UiElement
         }
 
         _orientation = orientation;
-        _dragging = false;
+        IsDragging = false;
         InvalidateVisual();
     }
 
@@ -83,8 +97,8 @@ internal sealed class Scrollbar : UiElement
             0.55f);
         context.FillRoundedRectangle(
             new RoundedRectangle(GetThumbBounds(), 4.0f, 4.0f),
-            _dragging ? context.Palette.Accent : context.Palette.SecondaryText,
-            _dragging ? 0.95f : 0.75f);
+            IsDragging ? context.Palette.Accent : context.Palette.SecondaryText,
+            IsDragging ? 0.95f : 0.75f);
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
@@ -94,7 +108,7 @@ internal sealed class Scrollbar : UiElement
         {
             case WindowPointerEventKind.Pressed when input.Button == PointerButton.Primary:
                 RectangleF thumb = GetLayoutThumbBounds();
-                _dragging = true;
+                IsDragging = true;
                 _dragOffset = thumb.Contains(position)
                     ? position.Y - thumb.Y
                     : thumb.Height / 2.0f;
@@ -103,19 +117,15 @@ internal sealed class Scrollbar : UiElement
                     SetOffsetFromThumbTop(position.Y - _dragOffset - TrackPadding);
                 }
 
-                return new UiPointerResult(Consumed: true, CapturePointer: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true, CapturePointer: true);
 
-            case WindowPointerEventKind.Moved when _dragging:
+            case WindowPointerEventKind.Moved when IsDragging:
                 SetOffsetFromThumbTop(position.Y - _dragOffset - TrackPadding);
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                return new UiPointerResult(Consumed: true);
 
-            case WindowPointerEventKind.Released when _dragging:
-                _dragging = false;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
-
-            case WindowPointerEventKind.Cancelled when _dragging:
-                _dragging = false;
-                return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+            case WindowPointerEventKind.Released or WindowPointerEventKind.Cancelled when IsDragging:
+                IsDragging = false;
+                return new UiPointerResult(Consumed: true);
 
             default:
                 return default;

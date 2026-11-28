@@ -92,7 +92,7 @@ internal sealed class WindowButtons : UiElement
             switch (input.Kind)
             {
                 case WindowPointerEventKind.Pressed when input.Button == PointerButton.Primary:
-                    return new UiPointerResult(Consumed: true, NeedsRepaint: true, CapturePointer: true);
+                    return new UiPointerResult(Consumed: true, CapturePointer: true);
 
                 case WindowPointerEventKind.Released when HasVisualState(UiVisualState.Pressed):
                     if (new RectangleF(PointF.Empty, Bounds.Size).Contains(input.Position))
@@ -100,10 +100,10 @@ internal sealed class WindowButtons : UiElement
                         Activate();
                     }
 
-                    return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                    return new UiPointerResult(Consumed: true);
 
                 case WindowPointerEventKind.Cancelled when HasVisualState(UiVisualState.Pressed):
-                    return new UiPointerResult(Consumed: true, NeedsRepaint: true);
+                    return new UiPointerResult(Consumed: true);
 
                 default:
                     return default;
