@@ -21,8 +21,8 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     private readonly IImagePipeline _images;
     private readonly PreviewPanel _panel;
-    private IDisposable? _request;
-    private CachedBitmapLease? _lease;
+    // Kept after the tab is left while the panel fades out, since the panel still draws it.
+    private ImageRequest? _thumbnail;
     private string? _path;
     // Outlives the path while the panel fades out.
     private string _caption = string.Empty;
@@ -31,7 +31,6 @@ internal sealed class TabPreview : UiElement, IDisposable
     private RectangleF _tabBounds;
     private long _hoverStarted;
     private bool _waiting;
-    private int _version;
 
     internal TabPreview(IImagePipeline images)
     {
@@ -64,14 +63,12 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     internal void Hide()
     {
-        if (_path is null && !_waiting && _request is null)
+        if (_thumbnail is { IsCompleted: false })
         {
-            return;
+            _thumbnail.Dispose();
+            _thumbnail = null;
         }
 
-        _version++;
-        _request?.Dispose();
-        _request = null;
         _path = null;
         _waiting = false;
         _panel.IsPresent = false;
@@ -92,11 +89,10 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        // The panel draws the thumbnail until it has faded out, so it is released only after.
-        if (_lease is not null && _path is null && !_panel.IsVisible)
+        if (_path is null && !_panel.IsVisible)
         {
-            _lease.Dispose();
-            _lease = null;
+            _thumbnail?.Dispose();
+            _thumbnail = null;
         }
 
         if (!_waiting || _path is null || Root is not { } root || root.Time.GetElapsedTime(_hoverStarted) < HoverDelay)
@@ -105,21 +101,10 @@ internal sealed class TabPreview : UiElement, IDisposable
         }
 
         _waiting = false;
-        int version = _version;
-        string path = _path;
-        IDisposable request = _images.RequestThumbnail(
-            path,
+        _thumbnail = _images.RequestThumbnail(
+            _path,
             ImagePriority.Display,
-            lease => CompleteThumbnail(version, lease));
-        if (_version == version && _lease is null)
-        {
-            _request = request;
-        }
-        else
-        {
-            request.Dispose();
-        }
-
+            thumbnail => _panel.IsPresent = thumbnail.Bitmap is not null);
         return false;
     }
 
@@ -138,28 +123,10 @@ internal sealed class TabPreview : UiElement, IDisposable
         return new RectangleF(x, anchor.Bottom + GapDips, width, height);
     }
 
-    private void CompleteThumbnail(int version, CachedBitmapLease lease)
-    {
-        if (_version != version || _path is null)
-        {
-            lease.Dispose();
-            return;
-        }
-
-        _request?.Dispose();
-        _request = null;
-        _lease?.Dispose();
-        _lease = lease;
-        _panel.IsPresent = true;
-    }
-
     private void Reset()
     {
-        _version++;
-        _request?.Dispose();
-        _request = null;
-        _lease?.Dispose();
-        _lease = null;
+        _thumbnail?.Dispose();
+        _thumbnail = null;
         _path = null;
         _waiting = false;
         _panel.IsPresent = false;
@@ -179,7 +146,7 @@ internal sealed class TabPreview : UiElement, IDisposable
 
         protected override void DrawCore(in UiDrawContext context)
         {
-            ID2D1Bitmap1? bitmap = _owner._lease?.Bitmap;
+            ID2D1Bitmap1? bitmap = _owner._thumbnail?.Bitmap;
             if (bitmap is null || Bounds.Width <= 2.0f * PaddingDips || Bounds.Height <= 2.0f * PaddingDips)
             {
                 return;

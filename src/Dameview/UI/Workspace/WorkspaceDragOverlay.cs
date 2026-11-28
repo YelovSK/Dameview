@@ -28,8 +28,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     private bool _previewPlaced;
     private string _label = string.Empty;
     private bool _hasThumbnail;
-    private IDisposable? _thumbnailRequest;
-    private CachedBitmapLease? _thumbnail;
+    private ImageRequest? _thumbnail;
     private PointF _pointer;
     private RectangleF _insertionMarker;
 
@@ -48,14 +47,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
         _hasThumbnail = imagePath is not null;
         if (imagePath is not null)
         {
-            _thumbnailRequest = _images.RequestThumbnail(
-                imagePath,
-                ImagePriority.Display,
-                lease =>
-                {
-                    _thumbnail = lease;
-                    InvalidateVisual();
-                });
+            _thumbnail = _images.RequestThumbnail(imagePath, ImagePriority.Display, _ => InvalidateVisual());
         }
 
         IsVisible = true;
@@ -139,8 +131,6 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
 
     private void ReleaseThumbnail()
     {
-        _thumbnailRequest?.Dispose();
-        _thumbnailRequest = null;
         _thumbnail?.Dispose();
         _thumbnail = null;
     }

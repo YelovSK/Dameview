@@ -35,30 +35,20 @@ internal readonly record struct ImageKey(string Path, ImageVariant Variant)
 internal interface IImagePipeline
 {
     /// <summary>
-    /// Delivers the image to <paramref name="completed"/>, which takes ownership of the result.
-    /// A cached image is delivered before this returns. Disposing the returned handle means
-    /// the image is no longer wanted, and nothing is delivered after that.
+    /// Asks for an image, and calls <paramref name="completed"/> once the request has its result.
+    /// A cached image completes the request before this returns. Disposing the request means
+    /// the image is no longer wanted, and it is not completed after that.
     /// </summary>
-    /// <remarks>A preload may never be delivered, when there is no room to keep it.</remarks>
-    public IDisposable Request(ImageKey key, ImagePriority priority, Action<ImageLoadResult> completed);
+    /// <remarks>A preload may never complete, when there is no room to keep it.</remarks>
+    public ImageRequest Request(ImageKey key, ImagePriority priority, Action<ImageRequest>? completed = null);
 }
 
 internal static class ImagePipelineExtensions
 {
-    /// <summary>Requests a thumbnail, which is best-effort: failures are not delivered.</summary>
-    internal static IDisposable RequestThumbnail(
+    internal static ImageRequest RequestThumbnail(
         this IImagePipeline pipeline,
         string path,
         ImagePriority priority,
-        Action<CachedBitmapLease> completed) =>
-        pipeline.Request(
-            new ImageKey(path, ImageVariant.Thumbnail),
-            priority,
-            result =>
-            {
-                if (result is ImageLoaded { Representation: CachedBitmapLease lease })
-                {
-                    completed(lease);
-                }
-            });
+        Action<ImageRequest>? completed = null) =>
+        pipeline.Request(new ImageKey(path, ImageVariant.Thumbnail), priority, completed);
 }

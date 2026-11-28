@@ -18,8 +18,8 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var results = new List<ImageLoadResult>();
 
-        using IDisposable first = harness.Pipeline.Request(Full("image"), ImagePriority.Display, results.Add);
-        using IDisposable second = harness.Pipeline.Request(Full("image"), ImagePriority.Gallery, results.Add);
+        using ImageRequest first = harness.Pipeline.Request(Full("image"), ImagePriority.Display, request => results.Add(request.TakeResult()));
+        using ImageRequest second = harness.Pipeline.Request(Full("image"), ImagePriority.Gallery, request => results.Add(request.TakeResult()));
         release.Set();
         harness.PumpUntil(() => results.Count == 2);
 
@@ -32,27 +32,35 @@ public sealed class ImagePipelineTests
     }
 
     [TestMethod]
-    public void CachedImageIsDeliveredBeforeRequestReturns()
+    public void CachedImageCompletesTheRequestBeforeItReturns()
     {
         var source = new FakeSource(_ => PipelineHarness.CreateImage());
         using var harness = new PipelineHarness(source);
-        ImageLoaded? first = null;
-        using IDisposable request = harness.Pipeline.Request(
-            Full("image"),
-            ImagePriority.Display,
-            result => first = (ImageLoaded)result);
-        harness.PumpUntil(() => first is not null);
-        first!.Dispose();
+        using (ImageRequest first = harness.Pipeline.Request(Full("image"), ImagePriority.Display))
+        {
+            harness.PumpUntil(() => first.IsCompleted);
+        }
 
-        ImageLoaded? second = null;
-        using IDisposable again = harness.Pipeline.Request(
-            Full("IMAGE"),
-            ImagePriority.Display,
-            result => second = (ImageLoaded)result);
+        bool completed = false;
+        using ImageRequest again = harness.Pipeline.Request(Full("IMAGE"), ImagePriority.Display, _ => completed = true);
 
-        Assert.IsNotNull(second);
+        Assert.IsTrue(completed);
+        Assert.IsInstanceOfType<ImageLoaded>(again.Result);
         CollectionAssert.AreEqual(new[] { "image" }, source.Loaded);
-        second.Dispose();
+    }
+
+    [TestMethod]
+    public void RequestKeepsItsImageUntilTakenOrDisposed()
+    {
+        using var harness = new PipelineHarness(new FakeSource(_ => PipelineHarness.CreateImage()));
+        ImageRequest request = harness.Pipeline.Request(Full("image"), ImagePriority.Display);
+        harness.PumpUntil(() => request.IsCompleted);
+
+        var loaded = (ImageLoaded)request.TakeResult();
+        Assert.IsNull(request.Result);
+        request.Dispose();
+        Assert.IsInstanceOfType<CachedBitmapLease>(loaded.Representation);
+        loaded.Dispose();
     }
 
     [TestMethod]
@@ -73,11 +81,11 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable blocker = harness.Pipeline.Request(Full("blocker"), ImagePriority.Display, delivered.Add);
+        using ImageRequest blocker = harness.Pipeline.Request(Full("blocker"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         Assert.IsTrue(blockerStarted.Wait(TimeSpan.FromSeconds(5)));
-        using IDisposable earlier = harness.Pipeline.Request(Full("earlier"), ImagePriority.Gallery, delivered.Add);
-        using IDisposable gallery = harness.Pipeline.Request(Full("promoted"), ImagePriority.Gallery, delivered.Add);
-        using IDisposable display = harness.Pipeline.Request(Full("promoted"), ImagePriority.Display, delivered.Add);
+        using ImageRequest earlier = harness.Pipeline.Request(Full("earlier"), ImagePriority.Gallery, request => delivered.Add(request.TakeResult()));
+        using ImageRequest gallery = harness.Pipeline.Request(Full("promoted"), ImagePriority.Gallery, request => delivered.Add(request.TakeResult()));
+        using ImageRequest display = harness.Pipeline.Request(Full("promoted"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         releaseBlocker.Set();
         harness.PumpUntil(() => delivered.Count == 4);
 
@@ -115,10 +123,10 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable blocker = harness.Pipeline.Request(Full("blocker"), ImagePriority.Display, delivered.Add);
+        using ImageRequest blocker = harness.Pipeline.Request(Full("blocker"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         Assert.IsTrue(blockerStarted.Wait(TimeSpan.FromSeconds(5)));
-        harness.Pipeline.Request(Full("stale"), ImagePriority.Display, delivered.Add).Dispose();
-        using IDisposable current = harness.Pipeline.Request(Full("current"), ImagePriority.Display, delivered.Add);
+        harness.Pipeline.Request(Full("stale"), ImagePriority.Display, request => delivered.Add(request.TakeResult())).Dispose();
+        using ImageRequest current = harness.Pipeline.Request(Full("current"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         releaseBlocker.Set();
         harness.PumpUntil(() => delivered.Count == 2);
 
@@ -135,9 +143,9 @@ public sealed class ImagePipelineTests
             : PipelineHarness.CreateImage()));
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable first = harness.Pipeline.Request(Full("image"), ImagePriority.Display, delivered.Add);
+        using ImageRequest first = harness.Pipeline.Request(Full("image"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         harness.PumpUntil(() => delivered.Count == 1);
-        using IDisposable second = harness.Pipeline.Request(Full("image"), ImagePriority.Display, delivered.Add);
+        using ImageRequest second = harness.Pipeline.Request(Full("image"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         harness.PumpUntil(() => delivered.Count == 2);
 
         Assert.IsInstanceOfType<ImageLoadFailed>(delivered[0]);
@@ -159,9 +167,9 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable preload = harness.Pipeline.Request(Full("image"), ImagePriority.Preload, delivered.Add);
+        using ImageRequest preload = harness.Pipeline.Request(Full("image"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
         Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
-        using IDisposable display = harness.Pipeline.Request(Full("image"), ImagePriority.Display, delivered.Add);
+        using ImageRequest display = harness.Pipeline.Request(Full("image"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         release.Set();
         harness.PumpUntil(() => delivered.Count == 2);
 
@@ -182,7 +190,7 @@ public sealed class ImagePipelineTests
         });
         using var harness = new PipelineHarness(source);
 
-        IDisposable request = harness.Pipeline.Request(Full("image"), ImagePriority.Display, _ => { });
+        ImageRequest request = harness.Pipeline.Request(Full("image"), ImagePriority.Display, _ => { });
         Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
         request.Dispose();
         release.Set();
@@ -211,9 +219,9 @@ public sealed class ImagePipelineTests
 
         try
         {
-            using IDisposable preload = harness.Pipeline.Request(Full("preload"), ImagePriority.Preload, delivered.Add);
+            using ImageRequest preload = harness.Pipeline.Request(Full("preload"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
             Assert.IsTrue(preloadStarted.Wait(TimeSpan.FromSeconds(5)));
-            using IDisposable display = harness.Pipeline.Request(Full("display"), ImagePriority.Display, delivered.Add);
+            using ImageRequest display = harness.Pipeline.Request(Full("display"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
             harness.PumpUntil(() => delivered.Count == 1);
 
             Assert.AreEqual("display", delivered[0].Path);
@@ -242,12 +250,12 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source, fullCacheBytes: 900);
         var delivered = new List<ImageLoadResult>();
 
-        IDisposable[] preloads =
+        ImageRequest[] preloads =
         [
-            harness.Pipeline.Request(Full("first"), ImagePriority.Preload, delivered.Add),
-            harness.Pipeline.Request(Full("second"), ImagePriority.Preload, delivered.Add),
-            harness.Pipeline.Request(Full("third"), ImagePriority.Preload, delivered.Add),
-            harness.Pipeline.Request(Full("small"), ImagePriority.Preload, delivered.Add),
+            harness.Pipeline.Request(Full("first"), ImagePriority.Preload, request => delivered.Add(request.TakeResult())),
+            harness.Pipeline.Request(Full("second"), ImagePriority.Preload, request => delivered.Add(request.TakeResult())),
+            harness.Pipeline.Request(Full("third"), ImagePriority.Preload, request => delivered.Add(request.TakeResult())),
+            harness.Pipeline.Request(Full("small"), ImagePriority.Preload, request => delivered.Add(request.TakeResult())),
         ];
         harness.PumpUntil(() => delivered.Count == 3);
         harness.PumpPending();
@@ -277,8 +285,8 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable large = harness.Pipeline.Request(Full("large"), ImagePriority.Preload, delivered.Add);
-        using IDisposable small = harness.Pipeline.Request(Full("small"), ImagePriority.Preload, delivered.Add);
+        using ImageRequest large = harness.Pipeline.Request(Full("large"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+        using ImageRequest small = harness.Pipeline.Request(Full("small"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
         harness.PumpUntil(() => delivered.Count == 1);
         harness.PumpPending();
 
@@ -296,10 +304,10 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source, uploader: uploader);
         ImageLoaded? loaded = null;
 
-        using IDisposable request = harness.Pipeline.Request(
+        using ImageRequest request = harness.Pipeline.Request(
             Full("image"),
             ImagePriority.Display,
-            result => loaded = (ImageLoaded)result);
+            request => loaded = (ImageLoaded)request.TakeResult());
         harness.PumpUntil(() => loaded is not null);
 
         Assert.AreEqual(2, uploader.Uploads);
@@ -315,10 +323,10 @@ public sealed class ImagePipelineTests
         harness.Pipeline.HoldPreloads();
         ImageLoaded? loaded = null;
 
-        using IDisposable request = harness.Pipeline.Request(
+        using ImageRequest request = harness.Pipeline.Request(
             Full("image"),
             ImagePriority.Preload,
-            result => loaded = (ImageLoaded)result);
+            request => loaded = (ImageLoaded)request.TakeResult());
         harness.PumpPending();
         Assert.IsEmpty(source.Loaded);
 
@@ -337,14 +345,14 @@ public sealed class ImagePipelineTests
         harness.Pipeline.HoldPreloads();
         var delivered = new List<ImageLoaded>();
 
-        using IDisposable preload = harness.Pipeline.Request(
+        using ImageRequest preload = harness.Pipeline.Request(
             Full("image"),
             ImagePriority.Preload,
-            result => delivered.Add((ImageLoaded)result));
-        using IDisposable display = harness.Pipeline.Request(
+            request => delivered.Add((ImageLoaded)request.TakeResult()));
+        using ImageRequest display = harness.Pipeline.Request(
             Full("image"),
             ImagePriority.Display,
-            result => delivered.Add((ImageLoaded)result));
+            request => delivered.Add((ImageLoaded)request.TakeResult()));
         harness.PumpUntil(() => delivered.Count == 2);
 
         harness.Pipeline.ReleasePreloads();
@@ -364,7 +372,7 @@ public sealed class ImagePipelineTests
         harness.Pipeline.Request(
             Full("image"),
             ImagePriority.Preload,
-            result => ((ImageLoaded)result).Dispose()).Dispose();
+            request => ((ImageLoaded)request.TakeResult()).Dispose()).Dispose();
         harness.Pipeline.ReleasePreloads();
         harness.PumpPending();
 
@@ -384,8 +392,8 @@ public sealed class ImagePipelineTests
         var preloaded = new List<ImageLoadResult>();
         var displayed = new List<ImageLoadResult>();
 
-        using IDisposable preload = harness.Pipeline.Request(Full("large"), ImagePriority.Preload, preloaded.Add);
-        using IDisposable display = harness.Pipeline.Request(Full("large"), ImagePriority.Display, displayed.Add);
+        using ImageRequest preload = harness.Pipeline.Request(Full("large"), ImagePriority.Preload, request => preloaded.Add(request.TakeResult()));
+        using ImageRequest display = harness.Pipeline.Request(Full("large"), ImagePriority.Display, request => displayed.Add(request.TakeResult()));
         release.Set();
         harness.PumpUntil(() => displayed.Count == 1);
         harness.PumpPending();
@@ -408,8 +416,8 @@ public sealed class ImagePipelineTests
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
-        using IDisposable first = harness.Pipeline.Request(Full("large"), ImagePriority.Display, delivered.Add);
-        using IDisposable second = harness.Pipeline.Request(Full("large"), ImagePriority.Display, delivered.Add);
+        using ImageRequest first = harness.Pipeline.Request(Full("large"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+        using ImageRequest second = harness.Pipeline.Request(Full("large"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
         release.Set();
         harness.PumpUntil(() => delivered.Count == 2);
 

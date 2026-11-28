@@ -49,14 +49,15 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
     }
 
-    public IDisposable Request(ImageKey key, ImagePriority priority, Action<ImageLoadResult> completed)
+    public ImageRequest Request(ImageKey key, ImagePriority priority, Action<ImageRequest>? completed = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Store store = _stores[(int)key.Variant];
         if (store.Cache.TryAcquire(key.Path, out CachedBitmapLease? lease))
         {
-            completed(new ImageLoaded(key.Path, lease));
-            return Delivered.Instance;
+            var cached = new ImageRequest(completed, cancel: null);
+            cached.Complete(new ImageLoaded(key.Path, lease));
+            return cached;
         }
 
         if (!_jobs.TryGetValue(key, out Job? job))
@@ -84,7 +85,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             Start(job, loaded);
         }
 
-        return subscription;
+        return subscription.Request;
     }
 
     public void Dispose()
@@ -245,7 +246,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         attempt.Dispose();
         for (int index = 0; index < subscriptions.Length; index++)
         {
-            subscriptions[index].Deliver(new ImageLoaded(path, leases[index]));
+            subscriptions[index].Request.Complete(new ImageLoaded(path, leases[index]));
         }
 
         cache.Trim();
@@ -278,7 +279,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             Start(job);
         }
 
-        owner.Deliver(new ImageLoaded(job.Key.Path, image));
+        owner.Request.Complete(new ImageLoaded(job.Key.Path, image));
     }
 
     private void Fail(Job job, Attempt attempt, Exception exception)
@@ -288,7 +289,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         Log.Debug("Image", $"Could not load {job.Key.Variant} of '{Path.GetFileName(job.Key.Path)}'.", exception);
         foreach (Subscription subscription in job.Subscriptions.ToArray())
         {
-            subscription.Deliver(new ImageLoadFailed(job.Key.Path, exception));
+            subscription.Request.Complete(new ImageLoadFailed(job.Key.Path, exception));
         }
     }
 
@@ -486,45 +487,17 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
     }
 
-    private sealed class Subscription(
-        ImagePipeline owner,
-        Job job,
-        ImagePriority priority,
-        Action<ImageLoadResult> completed) : IDisposable
+    private sealed class Subscription
     {
-        private bool _done;
-
-        internal Job Job { get; } = job;
-        internal ImagePriority Priority { get; } = priority;
-
-        internal void Deliver(ImageLoadResult result)
+        internal Subscription(ImagePipeline owner, Job job, ImagePriority priority, Action<ImageRequest>? completed)
         {
-            if (_done)
-            {
-                (result as ImageLoaded)?.Dispose();
-                return;
-            }
-
-            _done = true;
-            completed(result);
+            Job = job;
+            Priority = priority;
+            Request = new ImageRequest(completed, () => owner.Unsubscribe(this));
         }
 
-        public void Dispose()
-        {
-            if (!_done)
-            {
-                _done = true;
-                owner.Unsubscribe(this);
-            }
-        }
-    }
-
-    private sealed class Delivered : IDisposable
-    {
-        internal static readonly Delivered Instance = new();
-
-        public void Dispose()
-        {
-        }
+        internal Job Job { get; }
+        internal ImagePriority Priority { get; }
+        internal ImageRequest Request { get; }
     }
 }

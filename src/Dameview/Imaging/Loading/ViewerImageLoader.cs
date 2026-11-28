@@ -8,47 +8,45 @@ namespace Dameview.Imaging.Loading;
 /// </summary>
 internal sealed class ViewerImageLoader(IImagePipeline pipeline) : IImageLoader
 {
-    private IDisposable? _full;
-    private IDisposable? _preview;
-    private List<PreloadedImage> _preloads = [];
+    private ImageRequest? _full;
+    private ImageRequest? _preview;
+    private List<ImageRequest> _preloads = [];
     private bool _disposed;
 
     public void Load(string path, Action<ImageLoadResult> completed)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        IDisposable? previous = _full;
-        _full = null;
+        ImageRequest? previous = _full;
         DropPreview();
-        bool loaded = false;
-        IDisposable full = pipeline.Request(
+        _full = pipeline.Request(
             new ImageKey(path, ImageVariant.Full),
             ImagePriority.Display,
-            result =>
+            request =>
             {
-                loaded = true;
-                _full = null;
                 DropPreview();
-                if (result is ImageLoadFailed failed)
+                if (request.Result is ImageLoadFailed failed)
                 {
                     Log.Error("Image", $"Failed to load '{Path.GetFileName(path)}'.", failed.Exception);
                 }
 
-                completed(result);
+                completed(request.TakeResult());
             });
         previous?.Dispose();
-        if (loaded)
+        if (_full.IsCompleted)
         {
             return;
         }
 
-        _full = full;
+        // Thumbnails are best-effort, so a failed one is not reported.
         _preview = pipeline.RequestThumbnail(
             path,
             ImagePriority.Display,
-            lease =>
+            request =>
             {
-                _preview = null;
-                completed(new ImageLoaded(path, lease, IsPreview: true));
+                if (request.Result is ImageLoaded)
+                {
+                    completed((ImageLoaded)request.TakeResult() with { IsPreview = true });
+                }
             });
     }
 
@@ -62,20 +60,11 @@ internal sealed class ViewerImageLoader(IImagePipeline pipeline) : IImageLoader
     public void Preload(IEnumerable<string?> paths)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        List<PreloadedImage> previous = _preloads;
-        _preloads = [];
-        foreach (string? path in paths)
-        {
-            if (!string.IsNullOrWhiteSpace(path))
-            {
-                var preload = new PreloadedImage();
-                preload.Request = pipeline.Request(
-                    new ImageKey(path, ImageVariant.Full),
-                    ImagePriority.Preload,
-                    result => preload.Image = result as ImageLoaded);
-                _preloads.Add(preload);
-            }
-        }
+        List<ImageRequest> previous = _preloads;
+        // A kept request keeps its image cached while it is still nearby.
+        _preloads = [.. paths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => pipeline.Request(new ImageKey(path!, ImageVariant.Full), ImagePriority.Preload))];
 
         // Dropped only now, so an image that is still wanted keeps loading instead of starting over.
         previous.ForEach(preload => preload.Dispose());
@@ -97,18 +86,5 @@ internal sealed class ViewerImageLoader(IImagePipeline pipeline) : IImageLoader
         _disposed = true;
         CancelLoad();
         _preloads.ForEach(preload => preload.Dispose());
-    }
-
-    // Holds on to the loaded image, so the cache keeps it while it is still nearby.
-    private sealed class PreloadedImage : IDisposable
-    {
-        internal IDisposable? Request { get; set; }
-        internal ImageLoaded? Image { get; set; }
-
-        public void Dispose()
-        {
-            Request?.Dispose();
-            Image?.Dispose();
-        }
     }
 }

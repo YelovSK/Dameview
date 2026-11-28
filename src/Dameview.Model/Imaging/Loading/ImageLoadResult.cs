@@ -2,7 +2,7 @@ namespace Dameview.Imaging.Loading;
 
 internal closed record ImageLoadResult(string Path);
 
-// Ownership transfers to the receiver when this result is delivered.
+// Owned by whoever holds it last, such as the request that loaded it or whoever took it from that request.
 internal sealed record ImageLoaded(
     string Path,
     ImageRepresentation Representation,

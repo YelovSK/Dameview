@@ -537,12 +537,8 @@ internal sealed class GalleryPanel : UiElement, IDisposable
                 continue;
             }
 
-            var slot = new GalleryItemSlot();
-            _slots.Add(path, slot);
-            slot.Request = _images.RequestThumbnail(
-                path,
-                ImagePriority.Gallery,
-                lease => CompleteThumbnail(path, slot, lease));
+            _slots.Add(path, new GalleryItemSlot(
+                _images.RequestThumbnail(path, ImagePriority.Gallery, _ => InvalidateVisual())));
         }
 
         foreach ((string path, GalleryItemSlot slot) in _slots)
@@ -555,18 +551,6 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         }
 
         _visiblePaths.Clear();
-    }
-
-    private void CompleteThumbnail(string path, GalleryItemSlot slot, CachedBitmapLease lease)
-    {
-        if (!_slots.TryGetValue(path, out GalleryItemSlot? current) || !ReferenceEquals(current, slot))
-        {
-            lease.Dispose();
-            return;
-        }
-
-        slot.SetSourceBitmap(lease);
-        InvalidateVisual();
     }
 
     private void RevealSelectionIfPending()

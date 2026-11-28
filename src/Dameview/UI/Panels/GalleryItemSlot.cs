@@ -7,26 +7,15 @@ using Vortice.Mathematics;
 namespace Dameview.UI.Panels;
 
 /// <summary>A visible gallery item's thumbnail and the scaled copy of it that gets drawn.</summary>
-internal sealed class GalleryItemSlot : IDisposable
+internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
 {
     private const float ThumbnailSharpness = 1.0f;
 
     private SizeI _displayPixelSize;
     private float _displayDpi;
     private ID2D1Bitmap1? _displayBitmap;
-    private CachedBitmapLease? _sourceLease;
 
-    internal IDisposable? Request { get; set; }
-    internal ID2D1Bitmap1? SourceBitmap => _sourceLease?.Bitmap;
-
-    internal void SetSourceBitmap(CachedBitmapLease lease)
-    {
-        Request?.Dispose();
-        Request = null;
-        _sourceLease?.Dispose();
-        _sourceLease = lease;
-        ClearDisplayBitmap();
-    }
+    internal ID2D1Bitmap1? SourceBitmap => thumbnail.Bitmap;
 
     /// <summary>Returns the last resampled thumbnail if it still fits the requested size.</summary>
     internal ID2D1Bitmap1? TryGetDisplayBitmap(float width, float height, float dpi) =>
@@ -62,9 +51,8 @@ internal sealed class GalleryItemSlot : IDisposable
 
     public void Dispose()
     {
-        Request?.Dispose();
         ClearDisplayBitmap();
-        _sourceLease?.Dispose();
+        thumbnail.Dispose();
     }
 
     /// <summary>Drops the scaled copy; the next draw rebuilds it from the thumbnail.</summary>
