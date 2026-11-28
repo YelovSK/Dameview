@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Numerics;
 using Dameview.UI.Animation;
 using Dameview.Win32.Input;
 
@@ -178,6 +179,20 @@ internal abstract class UiElement
     internal virtual float VisualScale => Transition is { } transition
         ? transition.HiddenScale + ((1.0f - transition.HiddenScale) * Presence)
         : 1.0f;
+
+    /// <summary>Places the element's own coordinates in its parent's, as drawn.</summary>
+    internal Matrix3x2 VisualTransform
+    {
+        get
+        {
+            PointF offset = VisualOffset;
+            var translation = Matrix3x2.CreateTranslation(Bounds.X + offset.X, Bounds.Y + offset.Y);
+            float scale = VisualScale;
+            return scale == 1.0f
+                ? translation
+                : Matrix3x2.CreateScale(scale, new Vector2(Bounds.Width / 2.0f, Bounds.Height / 2.0f)) * translation;
+        }
+    }
 
     /// <summary>Space kept clear around the element within the slot its parent gives it.</summary>
     internal UiThickness Margin
@@ -566,6 +581,8 @@ internal abstract class UiElement
 
     /// <inheritdoc cref="UiRoot.RequestUpdateAfter"/>
     protected void RequestUpdateAfter(TimeSpan delay) => Root?.RequestUpdateAfter(delay);
+    /// <summary>Asks for an update soon, which then decides for itself what to redraw.</summary>
+    protected void RequestUpdate() => Root?.RequestUpdate();
     /// <summary>Requests a redraw of this element without forcing layout.</summary>
     protected void InvalidateVisual() => Root?.InvalidateVisual(this);
     /// <summary>Requests layout and a redraw of this element from the owning root.</summary>
@@ -663,8 +680,7 @@ internal abstract class UiElement
             }
 
             visible.Intersect(new RectangleF(PointF.Empty, element.Bounds.Size));
-            PointF offset = element.VisualOffset;
-            visible.Offset(element.Bounds.X + offset.X, element.Bounds.Y + offset.Y);
+            visible = UiDrawContext.TransformBounds(element.VisualTransform, visible);
         }
 
         return visible;

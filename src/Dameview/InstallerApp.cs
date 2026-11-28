@@ -41,7 +41,7 @@ internal sealed class InstallerApp : IDisposable
             HandlePrimaryAction,
             HandleSecondaryAction,
             BeginUninstall);
-        _ui.Invalidated += _window.RequestRepaint;
+        _ui.FrameRequested += _window.RequestRepaintAfter;
         _ui.CursorChanged += _window.ApplyCursor;
         _window.RenderFrame += HandleRenderFrame;
         _window.Resized += HandleResize;
@@ -64,7 +64,7 @@ internal sealed class InstallerApp : IDisposable
 
     public void Dispose()
     {
-        _ui.Invalidated -= _window.RequestRepaint;
+        _ui.FrameRequested -= _window.RequestRepaintAfter;
         _ui.CursorChanged -= _window.ApplyCursor;
         _window.RenderFrame -= HandleRenderFrame;
         _window.Resized -= HandleResize;
@@ -187,11 +187,8 @@ internal sealed class InstallerApp : IDisposable
 
     private void HandleRenderFrame()
     {
-        bool animationContinues = _ui.Update();
+        _ui.BeginFrame();
         _renderer.Render(_ui);
-        if (animationContinues)
-        {
-            _window.RequestRepaint();
-        }
+        _ui.EndFrame();
     }
 }

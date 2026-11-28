@@ -101,10 +101,11 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
         _host.Root.SetFocus(_primaryButton);
     }
 
-    internal event Action? Invalidated
+    /// <inheritdoc cref="UiHost.FrameRequested"/>
+    internal event Action<TimeSpan>? FrameRequested
     {
-        add => _host.Root.Invalidated += value;
-        remove => _host.Root.Invalidated -= value;
+        add => _host.FrameRequested += value;
+        remove => _host.FrameRequested -= value;
     }
 
     internal event Action<WindowCursor>? CursorChanged
@@ -171,7 +172,10 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
 
     internal void SetDpi(float dpi) => _host.Root.SetDpi(dpi);
 
-    internal bool Update() => _host.Update();
+    /// <inheritdoc cref="UiHost.BeginFrame"/>
+    internal void BeginFrame() => _host.BeginFrame();
+
+    internal void EndFrame() => _host.EndFrame();
 
     // The installer is small and still repaints from outside the tree, so it redraws whole frames.
     public UiDirtyRegion PrepareFrame(Size pixelSize)

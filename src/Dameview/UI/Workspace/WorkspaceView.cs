@@ -152,6 +152,18 @@ internal sealed class WorkspaceView : UiElement, IDisposable
         }
     }
 
+    /// <summary>Catches the shown images up with their viewports, once the frame is laid out.</summary>
+    internal void PrepareImages()
+    {
+        foreach (ViewerPaneView paneView in _paneViews.Values)
+        {
+            if (paneView.IsVisible)
+            {
+                paneView.PrepareImage();
+            }
+        }
+    }
+
     protected override SizeF MeasureCore(SizeF availableSize)
     {
         _content?.Measure(availableSize);

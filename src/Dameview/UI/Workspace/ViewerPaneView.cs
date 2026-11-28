@@ -280,10 +280,12 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     /// <summary>Catches up with model changes nothing reported, once per frame before drawing.</summary>
     internal void RefreshFromModel()
     {
-        _imagePanel.FollowViewport();
         UpdateStatus();
         UpdateChromeVisibility();
     }
+
+    /// <inheritdoc cref="ImagePanel.PrepareFrame"/>
+    internal void PrepareImage() => _imagePanel.PrepareFrame();
 
     private void UpdateStatus()
     {

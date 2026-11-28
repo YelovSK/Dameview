@@ -394,8 +394,15 @@ internal sealed unsafe class AppWindow : IDisposable
         }
     }
 
+    /// <remarks>A later request replaces an earlier delayed one, except one for right away.</remarks>
     internal void RequestRepaintAfter(TimeSpan delay)
     {
+        if (delay <= TimeSpan.Zero)
+        {
+            RequestRepaint();
+            return;
+        }
+
         if (Handle == 0)
         {
             return;

@@ -162,21 +162,12 @@ internal readonly record struct UiDrawContext
     internal void DrawElement(UiElement element)
     {
         RectangleF bounds = element.Bounds;
-        PointF offset = element.VisualOffset;
         Matrix3x2 previousTransform = RenderTarget.Transform;
-        var transform = Matrix3x2.CreateTranslation(bounds.X + offset.X, bounds.Y + offset.Y);
-        float scale = element.VisualScale;
-        if (scale != 1.0f)
-        {
-            transform = Matrix3x2.CreateScale(scale, new Vector2(bounds.Width / 2.0f, bounds.Height / 2.0f))
-                * transform;
-        }
-
-        transform *= previousTransform;
+        Matrix3x2 transform = element.VisualTransform * previousTransform;
         RectangleF? drawn = null;
         if (CullBounds is { } cull)
         {
-            RectangleF visible = TransformBounds(transform, bounds.Size);
+            RectangleF visible = TransformBounds(transform, new RectangleF(PointF.Empty, bounds.Size));
             if (ClipBounds is { } clip)
             {
                 visible.Intersect(clip);
@@ -220,12 +211,12 @@ internal readonly record struct UiDrawContext
         }
     }
 
-    private static RectangleF TransformBounds(Matrix3x2 transform, SizeF size)
+    internal static RectangleF TransformBounds(Matrix3x2 transform, RectangleF rectangle)
     {
-        var topLeft = Vector2.Transform(Vector2.Zero, transform);
-        var topRight = Vector2.Transform(new Vector2(size.Width, 0.0f), transform);
-        var bottomLeft = Vector2.Transform(new Vector2(0.0f, size.Height), transform);
-        var bottomRight = Vector2.Transform(new Vector2(size.Width, size.Height), transform);
+        var topLeft = Vector2.Transform(new Vector2(rectangle.Left, rectangle.Top), transform);
+        var topRight = Vector2.Transform(new Vector2(rectangle.Right, rectangle.Top), transform);
+        var bottomLeft = Vector2.Transform(new Vector2(rectangle.Left, rectangle.Bottom), transform);
+        var bottomRight = Vector2.Transform(new Vector2(rectangle.Right, rectangle.Bottom), transform);
         var min = Vector2.Min(Vector2.Min(topLeft, topRight), Vector2.Min(bottomLeft, bottomRight));
         var max = Vector2.Max(Vector2.Max(topLeft, topRight), Vector2.Max(bottomLeft, bottomRight));
         return RectangleF.FromLTRB(min.X, min.Y, max.X, max.Y);

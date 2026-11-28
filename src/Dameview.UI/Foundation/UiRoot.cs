@@ -419,6 +419,9 @@ internal sealed class UiRoot
         }
     }
 
+    /// <summary>Asks for a frame without redrawing anything by itself.</summary>
+    internal void RequestUpdate() => Invalidated?.Invoke();
+
     /// <summary>Requests a redraw of the whole surface.</summary>
     internal void InvalidateVisual()
     {

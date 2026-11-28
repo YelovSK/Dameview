@@ -157,8 +157,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             windowButtons,
             _detailsReader);
         StartupTrace.Mark("ui");
-        _ui.Invalidated += _window.RequestRepaint;
-        _ui.UpdateRequested += ScheduleUpdate;
+        _ui.FrameRequested += _window.RequestRepaintAfter;
         _ui.CursorChanged += _window.ApplyCursor;
         _workspace.Changed += _ => UpdateTitle(_workspace.ActivePane);
         _workspace.PaneSessionStateChanged += UpdateTitle;
@@ -563,14 +562,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         }
     }
 
-    private void ScheduleUpdate()
-    {
-        if (_ui.NextUpdateDelay is { } delay)
-        {
-            _window.RequestRepaintAfter(delay);
-        }
-    }
-
     private void HandleRenderFrame()
     {
         long frameStarted = Stopwatch.GetTimestamp();
@@ -583,7 +574,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             : null;
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         int layoutPassesBefore = _ui.LayoutPasses;
-        bool animationContinues = _ui.Update();
+        _ui.BeginFrame();
         _workspace.SyncViewports();
         TimeSpan updateTime = Stopwatch.GetElapsedTime(frameStarted);
         RenderTiming timing = _renderer.Render(_ui, _performanceMonitor.Enabled);
@@ -602,15 +593,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             timing.SubmitTime,
             videoMemory,
             memory));
-
-        if (animationContinues)
-        {
-            _window.RequestRepaint();
-        }
-        else
-        {
-            ScheduleUpdate();
-        }
+        _ui.EndFrame();
     }
 }
 

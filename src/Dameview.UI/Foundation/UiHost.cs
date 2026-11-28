@@ -21,6 +21,10 @@ internal sealed class UiHost : IDisposable
     private readonly UiDrawTally _drawTally = new();
     private readonly UiDirtyRegion _changed = new();
     private ID2D1SolidColorBrush _brush;
+    // From the start of a frame until it has collected what changed, anything that changes is
+    // drawn by that frame, so it needs no frame of its own.
+    private bool _collecting;
+    private bool _continues;
 
     internal UiHost(
         UiElement content,
@@ -35,8 +39,13 @@ internal sealed class UiHost : IDisposable
         _textLayouts = new UiTextLayoutCache(directWriteFactory);
         _animationClock = new UiAnimationClock(timeProvider);
         Root = new UiRoot(content, dpi, _textLayouts, timeProvider);
+        Root.Invalidated += () => RequestFrame(TimeSpan.Zero);
+        Root.UpdateRequested += RequestDelayedFrame;
         Palette = palette;
     }
+
+    /// <summary>Raised when the tree needs a frame, right away or after the delay.</summary>
+    internal event Action<TimeSpan>? FrameRequested;
 
     internal UiRoot Root { get; }
     /// <summary>The context the tree draws with, which is replaced when the graphics device is.</summary>
@@ -77,18 +86,30 @@ internal sealed class UiHost : IDisposable
         }
     } = true;
 
-    /// <summary>Advances the tree's animations by the time since the previous update.</summary>
-    /// <returns><see langword="true"/> while another update is needed.</returns>
-    internal bool Update()
+    /// <summary>Starts a frame by advancing the tree's animations by the time since the previous one.</summary>
+    /// <remarks>Every frame ends with <see cref="EndFrame"/>, which asks for the next one when it is due.</remarks>
+    internal void BeginFrame()
     {
-        bool continues = Root.Update(_animationClock.GetNextFrame(AnimationsEnabled)) | RedrawFlashes.IsFading;
+        _collecting = true;
+        _continues = Root.Update(_animationClock.GetNextFrame(AnimationsEnabled)) | RedrawFlashes.IsFading;
         // The next animation starts from a still frame, not from however long the window idled.
-        if (!continues)
+        if (!_continues)
         {
             _animationClock.Reset();
         }
+    }
 
-        return continues;
+    internal void EndFrame()
+    {
+        _collecting = false;
+        if (_continues)
+        {
+            FrameRequested?.Invoke(TimeSpan.Zero);
+        }
+        else
+        {
+            RequestDelayedFrame();
+        }
     }
 
     /// <summary>Lays out the tree and returns the pixels that changed since the previous frame.</summary>
@@ -96,8 +117,25 @@ internal sealed class UiHost : IDisposable
     internal UiDirtyRegion PrepareFrame(Size pixelSize)
     {
         Root.CollectDirtyRegion(pixelSize, _changed);
+        _collecting = false;
         RedrawFlashes.Track(_changed);
         return _changed;
+    }
+
+    private void RequestFrame(TimeSpan delay)
+    {
+        if (!_collecting)
+        {
+            FrameRequested?.Invoke(delay);
+        }
+    }
+
+    private void RequestDelayedFrame()
+    {
+        if (Root.NextUpdateDelay is { } delay)
+        {
+            RequestFrame(delay);
+        }
     }
 
     /// <summary>Draws the tree within a region, which may be larger than what changed.</summary>

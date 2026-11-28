@@ -40,6 +40,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private Matrix3x2 _followedTransform;
     private long _settlesAt;
     private bool _awaitsSettle;
+    private bool _settling;
     private bool _pointerPressed;
     private PointF _panFrom;
     private double _wheelNotches;
@@ -64,7 +65,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         _presentationCache = new ImagePresentationCache(deviceContext);
         _viewport = viewport;
         _animator = animator;
-        _animator.Started += InvalidateVisual;
+        _animator.Started += RequestUpdate;
     }
 
     /// <summary>Whether zooming past 100% shows the image's pixels as squares instead of smoothing them.</summary>
@@ -90,8 +91,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
     internal SizeF ImageSize => _viewport.ImageSize;
     internal Exception? AnimationError => _imageAnimation?.Error;
 
-    /// <summary>Redraws if the viewport moved, whatever moved it, such as a pane it is synced with.</summary>
-    internal void FollowViewport()
+    /// <summary>
+    /// Catches up with the viewport once per frame, after layout and before drawing. Panning,
+    /// syncing with another pane and animation all move it from outside the UI.
+    /// </summary>
+    internal void PrepareFrame()
     {
         Matrix3x2 transform = _viewport.ImageTransform;
         if (transform != _followedTransform)
@@ -99,6 +103,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
             _followedTransform = transform;
             Root?.MarkDirty(this);
         }
+
+        // A preview is drawn without the rescale, so it never waits to settle.
+        _settling = !_isPreview
+            && (_cachedImage ?? _ownedImage) is { } image
+            && IsSettling(image, _viewport.GetImageTransform(new SizeF(image.PixelSize.Width, image.PixelSize.Height)));
     }
 
     internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
@@ -145,9 +154,9 @@ internal sealed class ImagePanel : UiElement, IDisposable
         ClearImage();
         _pointerPressed = false;
         _viewport = viewport;
-        _animator.Started -= InvalidateVisual;
+        _animator.Started -= RequestUpdate;
         _animator = animator;
-        _animator.Started += InvalidateVisual;
+        _animator.Started += RequestUpdate;
         _animator.SetViewportSize(_viewportPixelSize);
     }
 
@@ -294,7 +303,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         // Building the rescale is expensive, drawing one we already built is not. So while things
         // move, reuse a matching one if we have it and fall back to a plain draw if we don't.
-        bool settling = IsSettling(image, placement);
+        bool settling = _settling;
         if (Interpolation == BitmapInterpolationMode.NearestNeighbor)
         {
             // The resampled copy would smooth away exactly the pixels this is meant to show.
@@ -421,7 +430,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
                     _animator.BeginPan(_panFrom);
                 }
 
-                _animator.PanTo(pointer);
+                if (_animator.PanTo(pointer))
+                {
+                    RequestUpdate();
+                }
+
                 _panFrom = pointer;
                 return new UiPointerResult(Consumed: true, NeedsRepaint: true);
 
@@ -474,7 +487,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     public void Dispose()
     {
-        _animator.Started -= InvalidateVisual;
+        _animator.Started -= RequestUpdate;
         ClearImage();
         _presentationCache.Dispose();
         _scaleContext.Dispose();

@@ -177,10 +177,11 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         ApplyActivePaneState();
     }
 
-    internal event Action? Invalidated
+    /// <inheritdoc cref="UiHost.FrameRequested"/>
+    internal event Action<TimeSpan>? FrameRequested
     {
-        add => _host.Root.Invalidated += value;
-        remove => _host.Root.Invalidated -= value;
+        add => _host.FrameRequested += value;
+        remove => _host.FrameRequested -= value;
     }
 
     internal event Action<WindowCursor>? CursorChanged
@@ -193,13 +194,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     {
         get => _host.Palette;
         set => _host.Palette = value;
-    }
-    internal TimeSpan? NextUpdateDelay => _host.Root.NextUpdateDelay;
-
-    internal event Action? UpdateRequested
-    {
-        add => _host.Root.UpdateRequested += value;
-        remove => _host.Root.UpdateRequested -= value;
     }
     internal PaneLayoutArea PaneLayoutArea => new(
         MathF.Max(1.0f, _host.Root.DipsToPixels(_workspaceView.Bounds.Width)),
@@ -457,7 +451,10 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void EndResize() => _host.Root.EndResize();
 
-    internal bool Update() => _host.Update();
+    /// <inheritdoc cref="UiHost.BeginFrame"/>
+    internal void BeginFrame() => _host.BeginFrame();
+
+    internal void EndFrame() => _host.EndFrame();
 
     /// <summary>What the last frame spent laying the tree out, for the performance overlay.</summary>
     internal TimeSpan LastLayoutTime { get; private set; }
@@ -479,6 +476,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         long layoutStarted = Stopwatch.GetTimestamp();
         _host.Root.Arrange(pixelSize);
         LastLayoutTime = Stopwatch.GetElapsedTime(layoutStarted);
+
+        // Where an image lands depends on the size layout gave its pane.
+        _workspaceView.PrepareImages();
 
         // The tree is arranged by now, so this only collects what changed.
         return _host.PrepareFrame(pixelSize);
