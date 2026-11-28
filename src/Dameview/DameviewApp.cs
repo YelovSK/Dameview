@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing;
 using Dameview.App;
 using Dameview.Commands;
 using Dameview.Diagnostics;
@@ -53,7 +54,13 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         // Doesn't need the window, so it's created in parallel.
         Task<ID3D11Device> softwareDevice = Task.Run(
             static () => D2DRenderer.CreateDevice(DriverType.Warp));
-        _window = new AppWindow("Dameview", 1100, 720, startupSettings.Window, customTitleBar: true);
+        _window = new AppWindow(
+            "Dameview",
+            1100,
+            720,
+            startupSettings.Window,
+            customTitleBar: true,
+            minimumSizeDips: new Size(AppSettings.MinimumWindowWidth, AppSettings.MinimumWindowHeight));
         _uiContext = new WindowSynchronizationContext(_window.Post);
         SynchronizationContext.SetSynchronizationContext(_uiContext);
         _window.SetTitleBarTheme(dark: true, Themes.Dark.Palette.WindowCaptionColor, Themes.Dark.Palette.WindowTextColor);

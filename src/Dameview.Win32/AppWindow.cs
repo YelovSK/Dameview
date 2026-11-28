@@ -21,6 +21,7 @@ internal sealed unsafe class AppWindow : IDisposable
     private readonly ConcurrentQueue<Action> _postedActions = new();
     private readonly Utf16TextInputDecoder _textInputDecoder = new();
     private readonly bool _customTitleBar;
+    private readonly Size _minimumSizeDips;
     private Timer? _repaintTimer;
     private GCHandle _selfHandle;
     private Exception? _unhandledException;
@@ -40,14 +41,17 @@ internal sealed unsafe class AppWindow : IDisposable
     /// Leaves out the system title bar, so the app draws its own in the client area and says
     /// through <see cref="IsDragArea"/> where it drags the window.
     /// </param>
+    /// <param name="minimumSizeDips">The smallest the user can resize the window to, frame included.</param>
     internal AppWindow(
         string title,
         int width,
         int height,
         WindowPlacementState? placement = null,
-        bool customTitleBar = false)
+        bool customTitleBar = false,
+        Size minimumSizeDips = default)
     {
         _customTitleBar = customTitleBar;
+        _minimumSizeDips = minimumSizeDips;
         nint instance = GetModuleHandle(default(PCWSTR));
         if (instance == 0)
         {
@@ -294,9 +298,10 @@ internal sealed unsafe class AppWindow : IDisposable
             return;
         }
 
-        (int originX, int originY) = GetWorkAreaOrigin(Handle);
-        int left = placement.X - originX;
-        int top = placement.Y - originY;
+        (int offsetX, int offsetY) = GetWorkspaceOffset(
+            MonitorFromRect(ToRect(placement), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST));
+        int left = placement.X - offsetX;
+        int top = placement.Y - offsetY;
         WINDOWPLACEMENT native = new()
         {
             length = (uint)sizeof(WINDOWPLACEMENT),
@@ -333,13 +338,14 @@ internal sealed unsafe class AppWindow : IDisposable
         return CapturePlacement(Handle);
     }
 
-    private static (int X, int Y) GetWorkAreaOrigin(nint window)
+    // Workspace coordinates leave out the toolbars docked at the monitor's top or left edge,
+    // such as a taskbar placed there.
+    private static (int X, int Y) GetWorkspaceOffset(HMONITOR monitor)
     {
-        HMONITOR monitor = MonitorFromWindow((HWND)window, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
         MONITORINFO info = new() { cbSize = (uint)sizeof(MONITORINFO) };
         return monitor.IsNull || !GetMonitorInfo(monitor, ref info)
             ? (0, 0)
-            : (info.rcWork.left, info.rcWork.top);
+            : (info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
     }
 
     private static WindowPlacementState CapturePlacement(nint window)
@@ -362,11 +368,12 @@ internal sealed unsafe class AppWindow : IDisposable
     private static WindowPlacementState ToPlacementState(WINDOWPLACEMENT native, nint window)
     {
         RECT normal = native.rcNormalPosition;
-        (int originX, int originY) = GetWorkAreaOrigin(window);
+        (int offsetX, int offsetY) = GetWorkspaceOffset(
+            MonitorFromWindow((HWND)window, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST));
         return new WindowPlacementState
         {
-            X = normal.left + originX,
-            Y = normal.top + originY,
+            X = normal.left + offsetX,
+            Y = normal.top + offsetY,
             Width = normal.Width,
             Height = normal.Height,
             Maximized = native.showCmd == SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED,
@@ -545,17 +552,16 @@ internal sealed unsafe class AppWindow : IDisposable
 
     // CreateWindowEx doesn't pull a window back on screen the way SetWindowPlacement does,
     // so a placement saved on a monitor that's gone would open off-screen.
-    private static bool IsOnAnyMonitor(WindowPlacementState placement)
+    private static bool IsOnAnyMonitor(WindowPlacementState placement) =>
+        !MonitorFromRect(ToRect(placement), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONULL).IsNull;
+
+    private static RECT ToRect(WindowPlacementState placement) => new()
     {
-        RECT bounds = new()
-        {
-            left = placement.X,
-            top = placement.Y,
-            right = placement.X + placement.Width,
-            bottom = placement.Y + placement.Height,
-        };
-        return !MonitorFromRect(bounds, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONULL).IsNull;
-    }
+        left = placement.X,
+        top = placement.Y,
+        right = placement.X + placement.Width,
+        bottom = placement.Y + placement.Height,
+    };
 
     private static void RegisterWindowClass(nint instance)
     {
@@ -792,6 +798,13 @@ internal sealed unsafe class AppWindow : IDisposable
 
                 Resized?.Invoke(ClientWidth, ClientHeight);
                 RenderRequestedFrame();
+                return default;
+
+            case WM_GETMINMAXINFO when _minimumSizeDips != default:
+                var limits = (MINMAXINFO*)(nint)lParam;
+                float scale = GetDpiForWindow(window) / 96.0f;
+                limits->ptMinTrackSize.X = (int)MathF.Ceiling(_minimumSizeDips.Width * scale);
+                limits->ptMinTrackSize.Y = (int)MathF.Ceiling(_minimumSizeDips.Height * scale);
                 return default;
 
             case WM_ENTERSIZEMOVE:
