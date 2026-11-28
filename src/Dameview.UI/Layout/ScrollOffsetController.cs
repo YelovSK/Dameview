@@ -38,10 +38,12 @@ internal sealed class ScrollOffsetController
     internal bool SetImmediate(float offset) => _offset.SetValue(Math.Clamp(offset, 0.0f, _maximumOffset));
 
     /// <summary>Advances the current offset toward its target.</summary>
-    /// <returns><see langword="true"/> while the offset is still moving, including the frame it lands.</returns>
-    internal bool Update(in UiUpdateContext context)
+    /// <returns><see langword="true"/> while the offset is still moving.</returns>
+    internal bool Update(in UiUpdateContext context, out bool moved)
     {
         float before = Offset;
-        return _offset.Update(context) | (Offset != before);
+        bool continues = _offset.Update(context);
+        moved = Offset != before;
+        return continues;
     }
 }

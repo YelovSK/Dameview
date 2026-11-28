@@ -19,7 +19,7 @@ internal sealed class WorkspaceView : UiElement, IDisposable
     // A maximized pane leaves its split for a layer above the layout and grows from the slot it left.
     private readonly MaximizedLayer _maximizedLayer = new() { IsVisible = false };
     private readonly EmptySlot _maximizedSlot = new();
-    private readonly AnimatedFloat _maximizeProgress = new(0.0f, Motion.Snappy, completionDistance: 0.002f);
+    private readonly AnimatedFloat _maximizeProgress;
     private WorkspaceNode _root;
     private UiElement? _content;
     private TitleBarInsets? _titleBarInsets;
@@ -34,6 +34,7 @@ internal sealed class WorkspaceView : UiElement, IDisposable
         ArgumentNullException.ThrowIfNull(createSnapshot);
         _createPaneView = createPaneView;
         _createSnapshot = createSnapshot;
+        _maximizeProgress = new AnimatedFloat(0.0f, Motion.Snappy, completionDistance: 0.002f, changed: InvalidateLayout);
         _root = root;
         AddChild(_maximizedLayer);
         Rebuild(root, openingSplit: null);
@@ -73,7 +74,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
                 _maximizeProgress.SetTarget(0.0f);
                 SetOtherPanesVisible(true);
                 ApplyTitleBars();
-                InvalidateLayout();
             }
 
             return;
@@ -89,7 +89,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
 
         _maximizeProgress.SetTarget(1.0f);
         ApplyTitleBars();
-        InvalidateLayout();
     }
 
     internal void ApplyLayout(WorkspaceNode root, WorkspaceSplit? openingSplit = null)
@@ -196,13 +195,7 @@ internal sealed class WorkspaceView : UiElement, IDisposable
             return false;
         }
 
-        float previous = _maximizeProgress.Current;
         bool continues = _maximizeProgress.Update(context);
-        if (_maximizeProgress.Current != previous)
-        {
-            InvalidateLayout();
-        }
-
         if (!continues)
         {
             // Covered panes stop drawing and animating, but keep their views and images for the way back.

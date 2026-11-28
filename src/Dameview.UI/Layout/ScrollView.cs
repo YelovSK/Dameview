@@ -96,14 +96,14 @@ internal sealed class ScrollView : UiElement
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        if (!_scrollOffset.Update(context))
+        bool continues = _scrollOffset.Update(context, out bool moved);
+        if (moved)
         {
-            return false;
+            ArrangeContent(Bounds.Size, _contentWidth);
+            _scrollbar.SetMetrics(_contentHeight, Bounds.Height, _scrollOffset.Offset);
         }
 
-        ArrangeContent(Bounds.Size, _contentWidth);
-        _scrollbar.SetMetrics(_contentHeight, Bounds.Height, _scrollOffset.Offset);
-        return true;
+        return continues;
     }
 
     private bool HasOverflow => MathF.Max(0.0f, _contentHeight - Bounds.Height) > 0.0f;

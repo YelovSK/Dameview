@@ -18,8 +18,6 @@ internal abstract class UiElement
     private readonly List<AnimatedFloat> _animations = [];
     // How far the element has entered, easing toward IsPresent. Only exists with a Transition.
     private AnimatedFloat? _presence;
-    // The frame an animation finishes on still moves it, so it is redrawn once more after.
-    private bool _changedLastUpdate;
 
     internal RectangleF Bounds { get; private set; }
     internal SizeF DesiredSize { get; private set; }
@@ -94,7 +92,7 @@ internal abstract class UiElement
             if (!keepsMotion)
             {
                 _presence = value is { } transition
-                    ? new AnimatedFloat(IsPresent ? 1.0f : 0.0f, transition.Motion)
+                    ? new AnimatedFloat(IsPresent ? 1.0f : 0.0f, transition.Motion, changed: OnPresenceChanged)
                     : null;
             }
         }
@@ -144,7 +142,6 @@ internal abstract class UiElement
             }
 
             _presence.SetTarget(target);
-            InvalidateVisual();
         }
     } = true;
 
@@ -320,22 +317,13 @@ internal abstract class UiElement
             return false;
         }
 
-        bool animating = UpdatePresence(context);
+        bool continues = UpdatePresence(context);
         foreach (AnimatedFloat animation in _animations)
         {
-            animating |= animation.Update(context);
+            continues |= animation.Update(context);
         }
 
-        // Many elements tick only to wait for something, so that alone redraws only elements that paint.
-        bool ticking = UpdateCore(context);
-        bool changing = animating || (ticking && PaintedLastDraw);
-        if (changing || _changedLastUpdate)
-        {
-            Root?.MarkDirty(this);
-        }
-
-        _changedLastUpdate = changing;
-        bool continues = animating | ticking;
+        continues |= UpdateCore(context);
         foreach (UiElement child in _children)
         {
             continues |= child.UpdateTree(context);
@@ -574,7 +562,7 @@ internal abstract class UiElement
     /// <summary>Creates a value that this element advances on every update, before <see cref="UpdateCore"/>.</summary>
     protected AnimatedFloat Animate(float initialValue, Motion motion, float completionDistance = 0.001f)
     {
-        var animation = new AnimatedFloat(initialValue, motion, completionDistance);
+        var animation = new AnimatedFloat(initialValue, motion, completionDistance, InvalidateVisual);
         _animations.Add(animation);
         return animation;
     }
@@ -634,6 +622,15 @@ internal abstract class UiElement
     /// <summary>Called when focus enters or leaves this element's subtree.</summary>
     protected virtual void OnFocusWithinChanged() { }
 
+    private void OnPresenceChanged()
+    {
+        InvalidateVisual();
+        if (Transition is { Collapse: true })
+        {
+            InvalidateLayout();
+        }
+    }
+
     private bool UpdatePresence(in UiUpdateContext context)
     {
         if (_presence is null)
@@ -641,13 +638,7 @@ internal abstract class UiElement
             return false;
         }
 
-        float previous = _presence.Current;
         bool continues = _presence.Update(context);
-        if (_presence.Current != previous && Transition is { Collapse: true })
-        {
-            InvalidateLayout();
-        }
-
         if (!continues && !IsPresent)
         {
             IsVisible = false;

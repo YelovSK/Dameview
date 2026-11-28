@@ -6,17 +6,21 @@ namespace Dameview.UI.Animation;
 internal sealed class AnimatedFloat
 {
     private readonly float _completionDistance;
+    private readonly Action? _changed;
     private float _velocity;
 
+    /// <param name="changed">Called when the value or its target changes.</param>
     internal AnimatedFloat(
         float initialValue,
         Motion motion,
-        float completionDistance = 0.001f)
+        float completionDistance = 0.001f,
+        Action? changed = null)
     {
         Current = initialValue;
         Target = initialValue;
         Motion = motion;
         _completionDistance = completionDistance;
+        _changed = changed;
     }
 
     /// <summary>How the value springs. Changing it mid-animation keeps the current speed.</summary>
@@ -32,6 +36,7 @@ internal sealed class AnimatedFloat
         }
 
         Target = target;
+        _changed?.Invoke();
         return true;
     }
 
@@ -45,6 +50,7 @@ internal sealed class AnimatedFloat
         Current = value;
         Target = value;
         _velocity = 0.0f;
+        _changed?.Invoke();
         return true;
     }
 
@@ -63,7 +69,12 @@ internal sealed class AnimatedFloat
 
         if (context.ElapsedSeconds > 0.0)
         {
+            float previous = Current;
             Step(context.ElapsedSeconds);
+            if (Current != previous)
+            {
+                _changed?.Invoke();
+            }
         }
 
         return !IsSettled;

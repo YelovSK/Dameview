@@ -23,8 +23,8 @@ internal sealed class TextInput : UiElement
 
     // Both edges of the drawn caret glide toward the layout position of CaretIndex. The tail
     // lags behind, so the caret stretches while it moves fast and shrinks back as it settles.
-    private readonly AnimatedFloat _caretHead = new(0.0f, CaretHeadMotion, completionDistance: 0.05f);
-    private readonly AnimatedFloat _caretTail = new(0.0f, Motion.Snappy, completionDistance: 0.05f);
+    private readonly AnimatedFloat _caretHead;
+    private readonly AnimatedFloat _caretTail;
     // Only a caret that stayed on screen glides; one that just appeared jumps into place.
     private bool _caretGlides;
     private string _text = string.Empty;
@@ -35,6 +35,8 @@ internal sealed class TextInput : UiElement
     internal TextInput(string placeholder = "")
     {
         Placeholder = placeholder;
+        _caretHead = new AnimatedFloat(0.0f, CaretHeadMotion, completionDistance: 0.05f, changed: InvalidateVisual);
+        _caretTail = new AnimatedFloat(0.0f, Motion.Snappy, completionDistance: 0.05f, changed: InvalidateVisual);
     }
 
     internal event Action<string>? TextChanged;

@@ -45,7 +45,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private PointF _panFrom;
     private double _wheelNotches;
     private bool _isPreview;
-    private readonly AnimatedFloat _previewFade = new(0.0f, Motion.Snappy);
+    private readonly AnimatedFloat _previewFade;
     private const float PreviewBlurStandardDeviation = 0.75f;
     private System.Drawing.Size _viewportPixelSize;
 
@@ -59,6 +59,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         _contextMenuRequested = contextMenuRequested;
         _navigate = navigate;
+        _previewFade = new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual);
         _deviceContext = deviceContext;
         _uploader = uploader;
         _scaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
@@ -518,7 +519,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         _previewFade.SetValue(1.0f);
         _previewFade.SetTarget(0.0f);
-        InvalidateVisual();
     }
 
     private void ClearPreviewTransition()

@@ -408,13 +408,13 @@ internal sealed class GalleryPanel : UiElement, IDisposable
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        if (!_state.ScrollOffset.Update(context))
+        bool continues = _state.ScrollOffset.Update(context, out bool moved);
+        if (moved)
         {
-            return false;
+            OnScrolled();
         }
 
-        OnScrolled();
-        return true;
+        return continues;
     }
 
     protected override void OnVisualStateChanged()
@@ -581,7 +581,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         }
         else if (_state.ScrollOffset.SetTarget(offset))
         {
-            InvalidateVisual();
+            RequestUpdate();
         }
     }
 

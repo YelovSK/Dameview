@@ -136,7 +136,7 @@ internal sealed class ViewerTabStrip : UiElement
         {
             SetHoveredTab(-1);
             _hoveringClose = false;
-            _hoverAmounts = [.. _tabs.Select(_ => new AnimatedFloat(0.0f, Motion.Snappy))];
+            _hoverAmounts = [.. _tabs.Select(_ => new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual))];
         }
 
         _drawnTabWidth.SetTarget(TabWidth);
@@ -293,18 +293,19 @@ internal sealed class ViewerTabStrip : UiElement
     protected override bool UpdateCore(in UiUpdateContext context)
     {
         _addButton.Arrange(GetAddButtonBounds());
-        bool hoverChanging = false;
+        bool continues = false;
         foreach (AnimatedFloat hoverAmount in _hoverAmounts)
         {
-            hoverChanging |= hoverAmount.Update(context);
+            continues |= hoverAmount.Update(context);
         }
 
-        if (hoverChanging)
+        continues |= _scrollOffset.Update(context, out bool scrolled);
+        if (scrolled)
         {
             InvalidateVisual();
         }
 
-        return _scrollOffset.Update(context) | hoverChanging;
+        return continues;
     }
 
     protected override void OnVisualStateChanged()

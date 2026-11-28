@@ -23,8 +23,8 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     private readonly IImagePipeline _images;
     // Where the dragged item would land. It glides between landing spots and fades
     // in and out as the pointer enters or leaves one.
-    private readonly AnimatedRectangle _preview = new(Motion.Snappy);
-    private readonly AnimatedFloat _previewOpacity = new(0.0f, Motion.Snappy);
+    private readonly AnimatedRectangle _preview;
+    private readonly AnimatedFloat _previewOpacity;
     private bool _previewPlaced;
     private string _label = string.Empty;
     private bool _hasThumbnail;
@@ -35,6 +35,8 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     internal WorkspaceDragOverlay(IImagePipeline images)
     {
         _images = images;
+        _preview = new AnimatedRectangle(Motion.Snappy, changed: InvalidateVisual);
+        _previewOpacity = new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual);
         IsVisible = false;
     }
 

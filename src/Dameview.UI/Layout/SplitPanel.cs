@@ -34,12 +34,13 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
         }
 
         _orientation = orientation;
-        _ratio = new AnimatedFloat(ratio, Motion.Snappy);
+        _ratio = new AnimatedFloat(ratio, Motion.Snappy, changed: InvalidateLayout);
         _ratioChanged = ratioChanged;
         _transition = new AnimatedFloat(
             animateOpening ? 0.0f : 1.0f,
             Motion.Snappy,
-            completionDistance: 0.002f);
+            completionDistance: 0.002f,
+            changed: InvalidateLayout);
         _transition.SetTarget(1.0f);
         _resizer = new SplitResizer(this);
         SetPanes(firstPane, secondPane);
@@ -72,10 +73,7 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
             throw new ArgumentOutOfRangeException(nameof(ratio));
         }
 
-        if (_ratio.SetTarget(ratio))
-        {
-            InvalidateLayout();
-        }
+        _ratio.SetTarget(ratio);
     }
 
     /// <summary>Swaps one pane for another in the same place.</summary>
@@ -121,7 +119,6 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
         _collapseCompleted = completed;
         _collapsingFirstPane = collapseFirstPane;
         _transition.SetTarget(0.0f);
-        InvalidateLayout();
     }
 
     internal (UiElement First, UiElement Second) DetachChildren()
@@ -197,21 +194,15 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        float previous = _transition.Current;
-        bool continues = _transition.Update(context);
-        float previousRatio = _ratio.Current;
-        continues |= _ratio.Update(context);
-        if (_transition.Current != previous || _ratio.Current != previousRatio)
-        {
-            InvalidateLayout();
-        }
-
+        bool continues = _transition.Update(context) | _ratio.Update(context);
         if (_collapsing && _transition.Current == 0.0f)
         {
             _collapsing = false;
             Action? completed = _collapseCompleted;
             _collapseCompleted = null;
             completed?.Invoke();
+            // Ancestors waiting for the collapse, which update before this, see it on the next update.
+            RequestUpdate();
         }
 
         return continues;
@@ -306,7 +297,6 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
         }
 
         _ratioChanged?.Invoke(ratio);
-        InvalidateLayout();
     }
 
     /// <param name="Panes">What the panes need, which can be shared out when room runs short.</param>
