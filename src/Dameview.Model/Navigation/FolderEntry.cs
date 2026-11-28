@@ -6,5 +6,5 @@ internal sealed record FolderEntry(
     DateTime CreationTimeUtc,
     DateTime LastWriteTimeUtc)
 {
-    internal string Name => Path.GetFileName(FullName);
+    internal string Name { get; } = Path.GetFileName(FullName);
 }
