@@ -52,6 +52,13 @@ internal sealed class ViewerImageLoader(IImagePipeline pipeline) : IImageLoader
             });
     }
 
+    public void CancelLoad()
+    {
+        _full?.Dispose();
+        _full = null;
+        DropPreview();
+    }
+
     public void Preload(IEnumerable<string?> paths)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -88,8 +95,7 @@ internal sealed class ViewerImageLoader(IImagePipeline pipeline) : IImageLoader
         }
 
         _disposed = true;
-        _full?.Dispose();
-        DropPreview();
+        CancelLoad();
         _preloads.ForEach(preload => preload.Dispose());
     }
 

@@ -28,11 +28,39 @@ internal sealed class FolderNavigator
         _currentIndex = -1;
     }
 
-    internal void SetFiles(IEnumerable<FolderEntry> files, string? currentPath)
+    /// <summary>Replaces the files with a fresh listing, such as a rescan's.</summary>
+    /// <returns>
+    /// The file that became current because the current one is gone, which is the next one that
+    /// is still there. Null when the current file is still there or nothing is left to replace it.
+    /// </returns>
+    internal string? ReplaceFiles(IEnumerable<FolderEntry> files)
     {
-        _files = [.. files.Select(file => new NavigationEntry(file.FullName, file))];
+        FolderEntry[] listing = [.. files];
+        HashSet<string> remaining = [with(_pathComparer), .. listing.Select(file => file.FullName)];
+        string? currentPath = _currentIndex >= 0 ? _files[_currentIndex].Path : null;
+
+        // A current file that was never listed, such as one the scan skipped, is not gone.
+        bool currentIsGone = CurrentEntry is not null && !remaining.Contains(currentPath!);
+        string? successor = currentIsGone ? NextPathWhere(remaining.Contains) : null;
+
+        _files = [.. listing.Select(file => new NavigationEntry(file.FullName, file))];
         SortFiles(_files, Sort);
-        SetCurrent(currentPath);
+        SetCurrent(successor ?? currentPath);
+        return successor;
+    }
+
+    private string? NextPathWhere(Func<string, bool> condition)
+    {
+        for (int distance = 1; distance < _files.Length; distance++)
+        {
+            NavigationEntry file = _files[(_currentIndex + distance) % _files.Length];
+            if (Matches(file) && condition(file.Path))
+            {
+                return file.Path;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Adds files found after those already known, such as a later batch of a scan.</summary>

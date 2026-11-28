@@ -797,6 +797,10 @@ public sealed class ViewerWorkspaceTests
         {
         }
 
+        public void CancelLoad()
+        {
+        }
+
         public void Preload(IEnumerable<string?> paths)
         {
         }

@@ -365,6 +365,11 @@ public sealed class ViewerSessionTests
             _completed = completed;
         }
 
+        public void CancelLoad()
+        {
+            _completed = null;
+        }
+
         public void Preload(IEnumerable<string?> paths)
         {
             Preloads = [.. paths];

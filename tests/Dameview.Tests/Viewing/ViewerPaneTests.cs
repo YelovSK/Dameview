@@ -107,6 +107,10 @@ public sealed class ViewerPaneTests
         {
         }
 
+        public void CancelLoad()
+        {
+        }
+
         public void Preload(IEnumerable<string?> paths)
         {
         }

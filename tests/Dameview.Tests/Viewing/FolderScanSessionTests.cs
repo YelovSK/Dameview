@@ -172,6 +172,37 @@ public sealed class FolderScanSessionTests
     }
 
     [TestMethod]
+    public void DeletingTheShownImageWithItsNeighbourShowsTheNextImageLeft()
+    {
+        using var fixture = new Fixture();
+        fixture.Session.OpenImage(Fixture.Second);
+        fixture.Scanner.Complete(0, Fixture.First, Fixture.Second, Fixture.Third);
+        fixture.DeliverScan();
+
+        fixture.Watcher.RaiseDeleted(Fixture.Second);
+        fixture.Scanner.Complete(1, Fixture.First);
+        fixture.DeliverScan();
+
+        Assert.AreEqual(Fixture.First, fixture.Loader.Path);
+        Assert.AreEqual(Fixture.First, fixture.Session.State.CurrentEntry!.FullName);
+        Assert.HasCount(1, fixture.Session.State.FolderEntries);
+    }
+
+    [TestMethod]
+    public void OpeningAFolderWhileAnImageLoadsShowsTheFoldersFirstImage()
+    {
+        using var fixture = new Fixture();
+        fixture.Session.OpenImage(Fixture.First);
+        fixture.Session.OpenImage(Path.GetTempPath());
+        Assert.IsFalse(fixture.Loader.IsLoading);
+
+        fixture.Scanner.Complete(1, Fixture.Third);
+        fixture.DeliverScan();
+        Assert.AreEqual(Fixture.Third, fixture.Loader.Path);
+        Assert.AreEqual(Fixture.Third, fixture.Session.State.RequestedPath);
+    }
+
+    [TestMethod]
     public void OpeningImageInTheWatchedFolderDoesNotRescan()
     {
         using var fixture = new Fixture();
@@ -608,12 +639,18 @@ public sealed class FolderScanSessionTests
         internal string Path { get; private set; } = string.Empty;
         internal int LoadCount { get; private set; }
         internal string?[] Preloads { get; private set; } = [];
+        internal bool IsLoading => _completed is not null;
 
         public void Load(string path, Action<ImageLoadResult> completed)
         {
             Path = path;
             LoadCount++;
             _completed = completed;
+        }
+
+        public void CancelLoad()
+        {
+            _completed = null;
         }
 
         public void Preload(IEnumerable<string?> paths)

@@ -14,7 +14,8 @@ public sealed class FolderNavigatorTests
         string last = directory.CreateFile("c.jpg", 1);
 
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, middle);
+        navigator.SetCurrent(middle);
+        navigator.ReplaceFiles(directory.Files);
 
         Assert.AreEqual(middle, navigator.CurrentEntry!.FullName);
         Assert.AreEqual(last, navigator.GetRelativePaths([1]).Single());
@@ -33,7 +34,8 @@ public sealed class FolderNavigatorTests
         string last = directory.CreateFile("c.jpg", 1);
 
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, middle);
+        navigator.SetCurrent(middle);
+        navigator.ReplaceFiles(directory.Files);
 
         CollectionAssert.AreEqual(
             new[] { last, first },
@@ -49,7 +51,8 @@ public sealed class FolderNavigatorTests
         string catB = directory.CreateFile("CAT-b.jpg", 1);
 
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, dog);
+        navigator.SetCurrent(dog);
+        navigator.ReplaceFiles(directory.Files);
         navigator.NameFilter = "cat";
 
         Assert.AreEqual(dog, navigator.CurrentEntry!.FullName);
@@ -71,7 +74,8 @@ public sealed class FolderNavigatorTests
         string larger = directory.CreateFile("b.jpg", 10);
 
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, smaller);
+        navigator.SetCurrent(smaller);
+        navigator.ReplaceFiles(directory.Files);
         navigator.SetSort(FolderSort.SizeLargest);
 
         Assert.AreEqual(larger, navigator.GetRelativePaths([-1]).Single());
@@ -85,7 +89,8 @@ public sealed class FolderNavigatorTests
         string loaded = directory.CreateFile("b.unknown", 1);
 
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, loaded);
+        navigator.SetCurrent(loaded);
+        navigator.ReplaceFiles(directory.Files);
 
         Assert.IsNull(navigator.CurrentEntry);
         CollectionAssert.AreEqual(new[] { predicted }, navigator.GetFiles().Select(file => file.FullName).ToArray());
@@ -103,7 +108,8 @@ public sealed class FolderNavigatorTests
         string middle = directory.CreateFile("b.jpg", 1);
         string last = directory.CreateFile("c.jpg", 1);
         var navigator = new FolderNavigator();
-        navigator.SetFiles(directory.Files, first);
+        navigator.SetCurrent(first);
+        navigator.ReplaceFiles(directory.Files);
 
         Assert.AreEqual(middle, navigator.MoveToNextPath());
         Assert.AreEqual(last, navigator.MoveToNextPath());
@@ -131,6 +137,35 @@ public sealed class FolderNavigatorTests
         Assert.AreEqual(current, navigator.CurrentEntry!.FullName);
         Assert.AreEqual(nested, navigator.GetRelativePaths([1]).Single());
         Assert.AreEqual(first, navigator.GetRelativePaths([-1]).Single());
+    }
+
+    [TestMethod]
+    public void ReplacingFilesMovesPastRemovedFilesInTheOldOrder()
+    {
+        const string first = @"C:\images\a.jpg";
+        const string current = @"C:\images\b.jpg";
+        const string removed = @"C:\images\c.jpg";
+        const string last = @"C:\images\d.jpg";
+        var navigator = new FolderNavigator();
+        navigator.SetCurrent(current);
+        navigator.ReplaceFiles([Entry(first), Entry(current), Entry(removed), Entry(last)]);
+
+        Assert.AreEqual(last, navigator.ReplaceFiles([Entry(first), Entry(last)]));
+        Assert.AreEqual(last, navigator.CurrentEntry!.FullName);
+        Assert.IsNull(navigator.ReplaceFiles([Entry(first), Entry(last)]));
+    }
+
+    [TestMethod]
+    public void ReplacingFilesKeepsACurrentFileTheyNeverListed()
+    {
+        const string listed = @"C:\images\a.jpg";
+        const string unlisted = @"C:\images\b.unknown";
+        var navigator = new FolderNavigator();
+        navigator.SetCurrent(unlisted);
+
+        Assert.IsNull(navigator.ReplaceFiles([Entry(listed)]));
+        Assert.AreEqual(listed, navigator.MoveToNextPath());
+        Assert.AreEqual(unlisted, navigator.MoveToNextPath());
     }
 
     private static FolderEntry Entry(string path) => new(path, 1, default, default);

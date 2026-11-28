@@ -160,6 +160,7 @@ internal sealed class ViewerSession : IDisposable
         }
         catch (Exception exception) when (IsRecoverablePathError(exception))
         {
+            _imageLoader.CancelLoad();
             _folderNavigator.Clear();
             _folderMonitor.Close();
             State = State with
@@ -179,6 +180,7 @@ internal sealed class ViewerSession : IDisposable
         // A filter was typed for the folder it narrows, so another folder starts without one.
         if (isFolder)
         {
+            _imageLoader.CancelLoad();
             StoreNameFilter(string.Empty);
             OpenFolder(new FolderScope(directoryPath, State.FlattensFolder), imagePath: null);
             State = State with
@@ -298,6 +300,7 @@ internal sealed class ViewerSession : IDisposable
             return;
         }
 
+        string? imageToOpen = null;
         if (update.Error is null)
         {
             if (update.Appended)
@@ -306,15 +309,7 @@ internal sealed class ViewerSession : IDisposable
             }
             else
             {
-                bool wasRemoved = _folderNavigator.CurrentEntry is { } shown && !update.Entries.Any(
-                    entry => string.Equals(entry.FullName, shown.FullName, StringComparison.OrdinalIgnoreCase));
-
-                if (wasRemoved)
-                {
-                    OpenNavigatedImage(_folderNavigator.MoveToNextPath());
-                }
-
-                _folderNavigator.SetFiles(update.Entries, State.RequestedPath);
+                imageToOpen = _folderNavigator.ReplaceFiles(update.Entries);
             }
         }
 
@@ -336,9 +331,13 @@ internal sealed class ViewerSession : IDisposable
         // A folder opened on its own shows the first image found, or says why there is none.
         if (State.RequestedPath is null && State.FolderEntries.Length > 0)
         {
-            string first = State.FolderEntries[0].FullName;
-            _folderNavigator.SetCurrent(first);
-            BeginImageLoad(first);
+            imageToOpen = State.FolderEntries[0].FullName;
+            _folderNavigator.SetCurrent(imageToOpen);
+        }
+
+        if (imageToOpen is not null)
+        {
+            BeginImageLoad(imageToOpen);
             return;
         }
 
