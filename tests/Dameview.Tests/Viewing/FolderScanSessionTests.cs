@@ -193,6 +193,7 @@ public sealed class FolderScanSessionTests
     {
         using var fixture = new Fixture();
         fixture.Session.OpenImage(Fixture.First);
+        fixture.Scanner.WaitForRequest(0);
         fixture.Session.OpenImage(Path.GetTempPath());
         Assert.IsFalse(fixture.Loader.IsLoading);
 
