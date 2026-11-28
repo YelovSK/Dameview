@@ -114,19 +114,21 @@ public sealed class ViewerWorkspaceTests
     public void LayoutChangesIdentifyOnlyANewlyOpeningSplit()
     {
         using var workspace = new ViewerWorkspace(CreateTab);
-        var changes = new List<WorkspaceSplit?>();
-        workspace.LayoutChanged += changes.Add;
+        var changes = new List<WorkspaceChange>();
+        workspace.Changed += changes.Add;
 
         ViewerPane second = workspace.SplitPane(
             workspace.ActivePane,
             WorkspaceSplitOrientation.Horizontal);
 
         Assert.HasCount(1, changes);
-        Assert.AreSame(workspace.Root, changes[0]);
+        Assert.IsTrue(changes[0].LayoutChanged);
+        Assert.AreSame(workspace.Root, changes[0].OpeningSplit);
 
         Assert.IsTrue(workspace.RemovePane(second));
         Assert.HasCount(2, changes);
-        Assert.IsNull(changes[1]);
+        Assert.IsTrue(changes[1].LayoutChanged);
+        Assert.IsNull(changes[1].OpeningSplit);
     }
 
     [TestMethod]
@@ -138,7 +140,7 @@ public sealed class ViewerWorkspaceTests
         ViewerPane third = workspace.SplitPane(first, WorkspaceSplitOrientation.Vertical);
         workspace.SplitPane(first, WorkspaceSplitOrientation.Vertical);
         int ratioChanges = 0;
-        workspace.PaneRatiosChanged += () => ratioChanges++;
+        workspace.Changed += change => ratioChanges += change.RatiosChanged ? 1 : 0;
 
         workspace.BalancePanes();
 
@@ -163,7 +165,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(CreateTab) { AutoBalancePanes = autoBalance };
         ViewerPane first = workspace.ActivePane;
         int ratioChanges = 0;
-        workspace.PaneRatiosChanged += () => ratioChanges++;
+        workspace.Changed += change => ratioChanges += change.RatiosChanged ? 1 : 0;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
 
@@ -213,15 +215,17 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(CreateTab);
         workspace.SplitPane(workspace.ActivePane, WorkspaceSplitOrientation.Vertical);
-        var changes = new List<WorkspaceSplit?>();
-        workspace.LayoutChanged += changes.Add;
+        var changes = new List<WorkspaceChange>();
+        workspace.Changed += changes.Add;
 
         workspace.OptimizePaneLayout(LayoutArea(2000.0f, 1000.0f));
 
         WorkspaceSplit root = Assert.IsInstanceOfType<WorkspaceSplit>(workspace.Root);
         Assert.AreEqual(WorkspaceSplitOrientation.Horizontal, root.Orientation);
         Assert.AreEqual(0.5f, root.Ratio);
-        CollectionAssert.AreEqual(new WorkspaceSplit?[] { null }, changes);
+        Assert.HasCount(1, changes);
+        Assert.IsTrue(changes[0].LayoutChanged);
+        Assert.IsNull(changes[0].OpeningSplit);
     }
 
     [TestMethod]
@@ -324,18 +328,18 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(CreateTab);
         ViewerPane second = workspace.SplitPane(workspace.ActivePane, WorkspaceSplitOrientation.Horizontal);
-        var activeTabChanges = new List<ViewerPane>();
-        var tabChanges = new List<ViewerPane>();
-        workspace.PaneActiveTabChanged += activeTabChanges.Add;
-        workspace.PaneTabsChanged += tabChanges.Add;
+        workspace.SelectPane(second);
+        var changes = new List<WorkspaceChange>();
+        workspace.Changed += changes.Add;
 
-        second.AddTab(CreateTab());
+        workspace.OpenImageInNewTab(@"C:\second\other.png");
         workspace.SelectTab(second, 1);
 
-        // Which pane raised them is the point; how many times is an implementation detail.
-        CollectionAssert.AreEqual(new[] { second }, activeTabChanges);
-        Assert.IsNotEmpty(tabChanges);
-        Assert.IsTrue(tabChanges.All(pane => ReferenceEquals(pane, second)));
+        Assert.HasCount(2, changes);
+        CollectionAssert.AreEqual(new[] { second }, changes[0].TabsChanged.ToArray());
+        Assert.IsEmpty(changes[0].ActiveTabChanged);
+        CollectionAssert.AreEqual(new[] { second }, changes[1].TabsChanged.ToArray());
+        CollectionAssert.AreEqual(new[] { second }, changes[1].ActiveTabChanged.ToArray());
     }
 
     [TestMethod]
@@ -346,7 +350,7 @@ public sealed class ViewerWorkspaceTests
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.SelectPane(second);
         int focusChanges = 0;
-        workspace.ActivePaneChanged += _ => focusChanges++;
+        workspace.Changed += change => focusChanges += change.ActivePaneChanged ? 1 : 0;
 
         Assert.IsTrue(workspace.RemovePane(second));
 
@@ -363,7 +367,7 @@ public sealed class ViewerWorkspaceTests
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerSession secondSession = second.ActiveSession;
         bool readableDuringLayoutChange = false;
-        workspace.LayoutChanged += _ =>
+        workspace.Changed += _ =>
         {
             secondSession.OpenImage(@"C:\second\during.png");
             readableDuringLayoutChange = true;
@@ -449,10 +453,10 @@ public sealed class ViewerWorkspaceTests
         Assert.AreEqual(@"C:\moved\image.png", moved.Session.State.RequestedPath);
         int sourceChanges = 0;
         int targetChanges = 0;
-        workspace.PaneTabsChanged += pane =>
+        workspace.Changed += change =>
         {
-            sourceChanges += ReferenceEquals(pane, source) ? 1 : 0;
-            targetChanges += ReferenceEquals(pane, target) ? 1 : 0;
+            sourceChanges += change.TabsChanged.Count(pane => ReferenceEquals(pane, source));
+            targetChanges += change.TabsChanged.Count(pane => ReferenceEquals(pane, target));
         };
         moved.Session.OpenImage(@"C:\moved\other.png");
         Assert.AreEqual(@"C:\moved\other.png", target.ActiveSession.State.RequestedPath);
@@ -476,6 +480,43 @@ public sealed class ViewerWorkspaceTests
         Assert.AreSame(target, workspace.Root);
         Assert.AreSame(target, workspace.ActivePane);
         Assert.AreSame(moved, target.ActiveTab);
+    }
+
+    [TestMethod]
+    public void MovingTheLastTabReportsOneChangeOnlyOnceTheSourcePaneIsGone()
+    {
+        using var workspace = new ViewerWorkspace(CreateTab);
+        ViewerPane source = workspace.ActivePane;
+        ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
+        var changes = new List<WorkspaceChange>();
+        workspace.Changed += change =>
+        {
+            Assert.IsTrue(workspace.Root.Panes.All(pane => pane.Count > 0));
+            Assert.IsTrue(workspace.Root.Panes.Contains(workspace.ActivePane));
+            changes.Add(change);
+        };
+
+        Assert.IsTrue(workspace.MoveTab(source, source.ActiveTab, new WorkspaceTabDropTarget(target, 1)));
+
+        Assert.HasCount(1, changes);
+        Assert.IsTrue(changes[0].LayoutChanged);
+        Assert.IsTrue(changes[0].ActivePaneChanged);
+        CollectionAssert.AreEqual(new[] { target }, changes[0].ActiveTabChanged.ToArray());
+    }
+
+    [TestMethod]
+    public void MovingATabToAnIndexPastTheTargetsTabsMovesNothing()
+    {
+        using var workspace = new ViewerWorkspace(CreateTab);
+        ViewerPane source = workspace.ActivePane;
+        ViewerTab moved = source.ActiveTab;
+        ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
+
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+            () => workspace.MoveTab(source, moved, new WorkspaceTabDropTarget(target, 5)));
+
+        Assert.AreSame(moved, source.ActiveTab);
+        Assert.IsTrue(workspace.Root.Panes.Contains(source));
     }
 
     [TestMethod]
@@ -506,7 +547,7 @@ public sealed class ViewerWorkspaceTests
         ViewerTab moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         int layoutChanges = 0;
-        workspace.LayoutChanged += _ => layoutChanges++;
+        workspace.Changed += change => layoutChanges += change.LayoutChanged ? 1 : 0;
 
         Assert.IsTrue(workspace.MoveTab(
             source,
@@ -731,7 +772,7 @@ public sealed class ViewerWorkspaceTests
         ViewerPane first = workspace.ActivePane;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         int changes = 0;
-        workspace.MaximizedPaneChanged += () => changes++;
+        workspace.Changed += change => changes += change.MaximizedPaneChanged ? 1 : 0;
 
         workspace.ToggleMaximizedPane();
         Assert.AreSame(first, workspace.MaximizedPane);
@@ -774,7 +815,7 @@ public sealed class ViewerWorkspaceTests
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.ToggleMaximizedPane();
         ViewerPane? maximizedDuringChange = first;
-        workspace.LayoutChanged += _ => maximizedDuringChange = workspace.MaximizedPane;
+        workspace.Changed += _ => maximizedDuringChange = workspace.MaximizedPane;
 
         workspace.SplitPane(first, WorkspaceSplitOrientation.Vertical);
 

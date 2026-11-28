@@ -170,14 +170,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         };
         _host.Root.ToolTipTargetChanged += _toolTipHost.Show;
         _host.Root.ToolTipTargetChanged += _tabPreview.Show;
-        workspace.ActivePaneChanged += HandleActivePaneChanged;
-        workspace.LayoutChanged += HandleLayoutChanged;
-        workspace.PaneRatiosChanged += HandlePaneRatiosChanged;
-        workspace.PaneActiveTabChanged += HandleActiveTabChanged;
+        workspace.Changed += HandleWorkspaceChanged;
         workspace.PaneSessionStateChanged += HandleSessionStateChanged;
-        workspace.PaneTabsChanged += pane => _workspaceView.FindPaneView(pane)?.ApplyTabs();
         workspace.ViewportSyncChanged += ApplyPaneButtons;
-        workspace.MaximizedPaneChanged += HandleMaximizedPaneChanged;
 
         ApplyActivePaneState();
     }
@@ -213,30 +208,57 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _chromeVisible ? _host.Root.DipsToPixels(ViewerPaneView.TabRowHeightDips) : 0.0f,
         _host.Root.DipsToPixels(SplitPanel.MinimumPaneSizeDips));
 
-    private ViewerPaneView ActivePaneView => _workspaceView.FindPaneView(_workspace.ActivePane)
-        ?? throw new InvalidOperationException("The active pane view is not attached.");
+    private ViewerPaneView ActivePaneView => PaneView(_workspace.ActivePane);
 
-    private void HandleActivePaneChanged(ViewerPane pane)
-    {
-        _host.Root.ClearPointer();
-        _workspaceView.SetActivePane(pane);
-        HandleSessionStateChanged(pane);
-    }
+    // The workspace reports a change only once every pane in its layout has a view to show it.
+    private ViewerPaneView PaneView(ViewerPane pane) => _workspaceView.FindPaneView(pane)
+        ?? throw new InvalidOperationException("The pane has no view.");
 
-    private void HandleLayoutChanged(WorkspaceSplit? openingSplit)
+    // In this order, since each step reads what the one before it set up.
+    private void HandleWorkspaceChanged(WorkspaceChange change)
     {
-        _host.Root.ClearPointer();
-        _workspaceView.ApplyLayout(_workspace.Root, openingSplit);
-        _workspaceView.SetActivePane(_workspace.ActivePane);
-        ApplyTitleBar();
-        ApplyPaneButtons();
-    }
+        bool arrangementChanged = change.LayoutChanged || change.RatiosChanged || change.MaximizedPaneChanged || change.ActivePaneChanged;
+        if (arrangementChanged)
+        {
+            _host.Root.ClearPointer();
+        }
 
-    private void HandleMaximizedPaneChanged()
-    {
-        _host.Root.ClearPointer();
-        _workspaceView.SetMaximizedPane(_workspace.MaximizedPane);
-        ApplyPaneButtons();
+        if (change.LayoutChanged)
+        {
+            // Rebuilding the layout also ends any maximize.
+            _workspaceView.ApplyLayout(_workspace.Root, change.OpeningSplit);
+            ApplyTitleBar();
+        }
+        else if (change.RatiosChanged)
+        {
+            _workspaceView.ApplyPaneRatios(_workspace.Root);
+        }
+        else if (change.MaximizedPaneChanged)
+        {
+            _workspaceView.SetMaximizedPane(_workspace.MaximizedPane);
+        }
+
+        foreach (ViewerPane pane in change.ActiveTabChanged)
+        {
+            PaneView(pane).BindTab(pane.ActiveTab);
+            HandleSessionStateChanged(pane);
+        }
+
+        foreach (ViewerPane pane in change.TabsChanged)
+        {
+            PaneView(pane).ApplyTabs();
+        }
+
+        if (change.LayoutChanged || change.ActivePaneChanged)
+        {
+            _workspaceView.SetActivePane(_workspace.ActivePane);
+            HandleSessionStateChanged(_workspace.ActivePane);
+        }
+
+        if (change.LayoutChanged || change.MaximizedPaneChanged)
+        {
+            ApplyPaneButtons();
+        }
     }
 
     private void ApplyPaneButtons()
@@ -250,21 +272,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         }
     }
 
-    private void HandlePaneRatiosChanged()
-    {
-        _host.Root.ClearPointer();
-        _workspaceView.ApplyPaneRatios(_workspace.Root);
-    }
-
-    private void HandleActiveTabChanged(ViewerPane pane)
-    {
-        _workspaceView.FindPaneView(pane)?.BindTab(pane.ActiveTab);
-        HandleSessionStateChanged(pane);
-    }
-
     private void HandleSessionStateChanged(ViewerPane pane)
     {
-        _workspaceView.FindPaneView(pane)?.ApplyState(pane.ActiveSession.State);
+        PaneView(pane).ApplyState(pane.ActiveSession.State);
         if (ReferenceEquals(pane, _workspace.ActivePane))
         {
             ApplyActivePaneState();

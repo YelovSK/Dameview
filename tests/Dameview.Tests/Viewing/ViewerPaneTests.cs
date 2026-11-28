@@ -83,7 +83,7 @@ public sealed class ViewerPaneTests
         int stateChanges = 0;
         int tabChanges = 0;
         pane.ActiveSessionStateChanged += () => stateChanges++;
-        pane.TabsChanged += () => tabChanges++;
+        pane.TabPathChanged += () => tabChanges++;
 
         tab.Session.OpenImage(@"C:\first\image.png");
         Assert.AreEqual(1, tabChanges);

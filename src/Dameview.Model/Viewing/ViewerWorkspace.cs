@@ -10,6 +10,8 @@ internal sealed class ViewerWorkspace : IDisposable
     private readonly Func<ViewerTab> _createTab;
     private readonly List<ClosedTab> _closedTabs = [];
     private readonly List<ImageViewport> _shownViewports = [];
+    // How the workspace looked when the operation under way began.
+    private WorkspaceChange.Snapshot? _beforeEdit;
     private ViewportSync? _viewportSync;
     private FolderSort _sort = FolderSort.NameAscending;
     private double _zoomStep = ImageViewport.DefaultZoomStep;
@@ -23,16 +25,11 @@ internal sealed class ViewerWorkspace : IDisposable
         AttachPane(ActivePane);
     }
 
-    internal event Action<ViewerPane>? ActivePaneChanged;
-    /// <summary>Raised when panes are added, removed or rearranged, which also ends any maximize.</summary>
+    /// <summary>Raised once after each operation that changed the panes, their tabs, or which pane is active or maximized.</summary>
     /// <remarks>A removed pane is disposed only after this returns, so listeners can still read it.</remarks>
-    internal event Action<WorkspaceSplit?>? LayoutChanged;
-    internal event Action? PaneRatiosChanged;
-    internal event Action<ViewerPane>? PaneActiveTabChanged;
+    internal event Action<WorkspaceChange>? Changed;
     internal event Action<ViewerPane>? PaneSessionStateChanged;
-    internal event Action<ViewerPane>? PaneTabsChanged;
     internal event Action? ViewportSyncChanged;
-    internal event Action? MaximizedPaneChanged;
 
     internal WorkspaceNode Root { get; private set; }
     internal ViewerPane ActivePane { get; private set; }
@@ -59,9 +56,10 @@ internal sealed class ViewerWorkspace : IDisposable
 
     internal void ToggleMaximizedPane()
     {
+        using EditScope edit = Edit();
         if (MaximizedPane is not null || IsSplit)
         {
-            SetMaximizedPane(MaximizedPane is null ? ActivePane : null);
+            MaximizedPane = MaximizedPane is null ? ActivePane : null;
         }
     }
 
@@ -81,14 +79,20 @@ internal sealed class ViewerWorkspace : IDisposable
     internal void OpenImage(string path) => ActiveSession.OpenImage(path);
     internal void SelectImage(string path) => ActiveSession.SelectImage(path);
 
-    internal void OpenImageInNewTab(string path) => ActivePane.AddTab(CreateTab(path));
+    internal void OpenImageInNewTab(string path)
+    {
+        using EditScope edit = Edit();
+        ActivePane.AddTab(CreateTab(path));
+    }
 
     /// <summary>Opens each image in a new tab of the active pane and selects the first of them.</summary>
     /// <returns>Whether any tab was opened.</returns>
     internal bool OpenImagesInNewTabs(IEnumerable<string> paths)
     {
+        string[] listed = [.. paths];
+        using EditScope edit = Edit();
         bool opened = false;
-        foreach (string path in paths)
+        foreach (string path in listed)
         {
             ActivePane.InsertTab(CreateTab(path), ActivePane.Count, select: !opened);
             opened = true;
@@ -101,6 +105,8 @@ internal sealed class ViewerWorkspace : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         EnsureContains(target.Pane);
+        EnsureInsertable(target);
+        using EditScope edit = Edit();
         switch (target)
         {
             case WorkspaceTabDropTarget tabTarget:
@@ -126,6 +132,8 @@ internal sealed class ViewerWorkspace : IDisposable
             throw new ArgumentException("The tab does not belong to the source pane.", nameof(tab));
         }
 
+        EnsureInsertable(target);
+        using EditScope edit = Edit();
         switch (target)
         {
             case WorkspaceTabDropTarget tabTarget:
@@ -173,18 +181,28 @@ internal sealed class ViewerWorkspace : IDisposable
 
         copy.Session.SetNameFilter(state.NameFilter);
 
+        using EditScope edit = Edit();
         pane.InsertTab(copy, pane.Count, select: true);
     }
 
     internal void SelectTab(ViewerPane pane, int index)
     {
         EnsureContains(pane);
+        using EditScope edit = Edit();
         pane.SelectTab(index);
+    }
+
+    /// <summary>Selects a tab of the active pane relative to its active one, wrapping around.</summary>
+    internal void SelectRelativeTab(int offset)
+    {
+        using EditScope edit = Edit();
+        ActivePane.SelectRelativeTab(offset);
     }
 
     internal bool CloseTab(ViewerPane pane, int index)
     {
         EnsureContains(pane);
+        using EditScope edit = Edit();
         string? path = pane.Tabs[index].Session.State.RequestedPath;
         // A pane refuses to close its last tab, so the pane goes instead and takes the tab with it.
         bool closed = pane.CloseTab(index);
@@ -200,6 +218,7 @@ internal sealed class ViewerWorkspace : IDisposable
             return false;
         }
 
+        using EditScope edit = Edit();
         ClosedTab closed = _closedTabs[^1];
         _closedTabs.RemoveAt(_closedTabs.Count - 1);
 
@@ -217,20 +236,19 @@ internal sealed class ViewerWorkspace : IDisposable
         WorkspacePaneDropSide side = orientation == WorkspaceSplitOrientation.Horizontal
             ? WorkspacePaneDropSide.Right
             : WorkspacePaneDropSide.Bottom;
+        using EditScope edit = Edit();
         return SplitPane(pane, side, CreateTab(pane.ActiveSession.State.RequestedPath));
     }
 
     internal void BalancePanes()
     {
-        (_, bool changed) = BalanceSubtree(Root);
-        if (changed)
-        {
-            PaneRatiosChanged?.Invoke();
-        }
+        using EditScope edit = Edit();
+        BalanceSubtree(Root);
     }
 
     internal void OptimizePaneLayout(PaneLayoutArea area)
     {
+        using EditScope edit = Edit();
         WorkspaceNode optimized = PaneLayoutOptimizer.Optimize(
             Root,
             area,
@@ -238,18 +256,14 @@ internal sealed class ViewerWorkspace : IDisposable
                 ? pane.ActiveSession.Viewport.ImageSize
                 : SizeF.Empty);
 
+        // The same splits keep their identity, which the view's panels are keyed by.
         if (HasSameTopology(Root, optimized))
         {
-            if (ApplyRatios(Root, optimized))
-            {
-                PaneRatiosChanged?.Invoke();
-            }
-
+            ApplyRatios(Root, optimized);
             return;
         }
 
         ReplaceNode(Root, optimized);
-        LayoutChanged?.Invoke(null);
     }
 
     internal void SelectPane(ViewerPane pane)
@@ -260,39 +274,23 @@ internal sealed class ViewerWorkspace : IDisposable
             return;
         }
 
-        if (MaximizedPane is not null)
-        {
-            SetMaximizedPane(null);
-        }
-
+        using EditScope edit = Edit();
+        MaximizedPane = null;
         ActivePane = pane;
-        ActivePaneChanged?.Invoke(pane);
     }
 
-    private void SetMaximizedPane(ViewerPane? pane)
-    {
-        MaximizedPane = pane;
-        MaximizedPaneChanged?.Invoke();
-    }
-
-    private static (int PaneCount, bool Changed) BalanceSubtree(WorkspaceNode node)
+    /// <returns>How many panes the node holds.</returns>
+    private static int BalanceSubtree(WorkspaceNode node)
     {
         if (node is not WorkspaceSplit split)
         {
-            return (1, false);
+            return 1;
         }
 
-        (int firstPaneCount, bool firstChanged) = BalanceSubtree(split.First);
-        (int secondPaneCount, bool secondChanged) = BalanceSubtree(split.Second);
-        int paneCount = firstPaneCount + secondPaneCount;
-        float ratio = (float)firstPaneCount / paneCount;
-        bool changed = split.Ratio != ratio;
-        if (changed)
-        {
-            split.SetRatio(ratio);
-        }
-
-        return (paneCount, changed || firstChanged || secondChanged);
+        int firstPaneCount = BalanceSubtree(split.First);
+        int paneCount = firstPaneCount + BalanceSubtree(split.Second);
+        split.SetRatio((float)firstPaneCount / paneCount);
+        return paneCount;
     }
 
     private static bool HasSameTopology(WorkspaceNode current, WorkspaceNode replacement)
@@ -309,23 +307,14 @@ internal sealed class ViewerWorkspace : IDisposable
             && HasSameTopology(currentSplit.Second, replacementSplit.Second);
     }
 
-    private static bool ApplyRatios(WorkspaceNode current, WorkspaceNode replacement)
+    private static void ApplyRatios(WorkspaceNode current, WorkspaceNode replacement)
     {
-        if (current is not WorkspaceSplit currentSplit
-            || replacement is not WorkspaceSplit replacementSplit)
-        {
-            return false;
-        }
-
-        bool changed = currentSplit.Ratio != replacementSplit.Ratio;
-        if (changed)
+        if (current is WorkspaceSplit currentSplit && replacement is WorkspaceSplit replacementSplit)
         {
             currentSplit.SetRatio(replacementSplit.Ratio);
+            ApplyRatios(currentSplit.First, replacementSplit.First);
+            ApplyRatios(currentSplit.Second, replacementSplit.Second);
         }
-
-        return ApplyRatios(currentSplit.First, replacementSplit.First)
-            | ApplyRatios(currentSplit.Second, replacementSplit.Second)
-            | changed;
     }
 
     internal bool RemovePane(ViewerPane pane)
@@ -336,6 +325,7 @@ internal sealed class ViewerWorkspace : IDisposable
             return false;
         }
 
+        using EditScope edit = Edit();
         bool wasActive = ReferenceEquals(ActivePane, pane);
         WorkspaceNode sibling = RemovePaneNode(pane);
         if (wasActive)
@@ -343,8 +333,6 @@ internal sealed class ViewerWorkspace : IDisposable
             SelectPane(sibling.FirstPane);
         }
 
-        LayoutChanged?.Invoke(null);
-        pane.Dispose();
         return true;
     }
 
@@ -406,16 +394,6 @@ internal sealed class ViewerWorkspace : IDisposable
 
     private ViewerPane SplitPane(ViewerPane pane, WorkspacePaneDropSide side, ViewerTab initialTab)
     {
-        (ViewerPane newPane, WorkspaceSplit split) = InsertSplit(pane, side, initialTab);
-        LayoutChanged?.Invoke(split);
-        return newPane;
-    }
-
-    private (ViewerPane Pane, WorkspaceSplit Split) InsertSplit(
-        ViewerPane pane,
-        WorkspacePaneDropSide side,
-        ViewerTab initialTab)
-    {
         (WorkspaceSplitOrientation orientation, bool newPaneFirst) = GetSplitPlacement(side);
         var newPane = new ViewerPane(initialTab);
         AttachPane(newPane);
@@ -425,8 +403,7 @@ internal sealed class ViewerWorkspace : IDisposable
             newPaneFirst ? pane : newPane);
         ReplaceNode(pane, split);
         Balance();
-
-        return (newPane, split);
+        return newPane;
     }
 
     private void MoveTabBetweenPanes(
@@ -436,7 +413,7 @@ internal sealed class ViewerWorkspace : IDisposable
         int insertionIndex)
     {
         bool removeSourcePane = sourcePane.Count == 1;
-        sourcePane.DetachTab(tab, notify: !removeSourcePane);
+        sourcePane.DetachTab(tab);
         InsertDroppedTab(targetPane, tab, insertionIndex);
         SelectPane(targetPane);
         if (removeSourcePane)
@@ -452,7 +429,7 @@ internal sealed class ViewerWorkspace : IDisposable
         pane.InsertTab(tab, insertionIndex, select: true);
         if (placeholder is not null)
         {
-            pane.DetachTab(placeholder, notify: true);
+            pane.DetachTab(placeholder);
             placeholder.Dispose();
         }
     }
@@ -464,19 +441,14 @@ internal sealed class ViewerWorkspace : IDisposable
         WorkspacePaneDropSide side)
     {
         bool removeSourcePane = sourcePane.Count == 1;
-        sourcePane.DetachTab(tab, notify: !removeSourcePane);
-        (ViewerPane newPane, WorkspaceSplit split) = InsertSplit(targetPane, side, tab);
+        sourcePane.DetachTab(tab);
+        ViewerPane newPane = SplitPane(targetPane, side, tab);
         if (removeSourcePane)
         {
             RemovePaneNode(sourcePane);
         }
 
         SelectPane(newPane);
-        LayoutChanged?.Invoke(split);
-        if (removeSourcePane)
-        {
-            sourcePane.Dispose();
-        }
     }
 
     private WorkspaceNode RemovePaneNode(ViewerPane pane)
@@ -489,8 +461,6 @@ internal sealed class ViewerWorkspace : IDisposable
         return sibling;
     }
 
-    // Callers go on to raise LayoutChanged, which rebuilds from Root, so the new
-    // ratios need no notification of their own.
     private void Balance()
     {
         if (AutoBalancePanes)
@@ -529,9 +499,82 @@ internal sealed class ViewerWorkspace : IDisposable
 
     private void AttachPane(ViewerPane pane)
     {
-        pane.ActiveTabChanged += () => PaneActiveTabChanged?.Invoke(pane);
-        pane.ActiveSessionStateChanged += () => PaneSessionStateChanged?.Invoke(pane);
-        pane.TabsChanged += () => PaneTabsChanged?.Invoke(pane);
+        // A removed pane stays readable until its removal is reported, but is no longer shown.
+        pane.ActiveSessionStateChanged += () =>
+        {
+            if (Root.Panes.Contains(pane))
+            {
+                PaneSessionStateChanged?.Invoke(pane);
+            }
+        };
+
+        // During an operation, the pane's revision already reports it.
+        pane.TabPathChanged += () =>
+        {
+            if (_beforeEdit is null && Root.Panes.Contains(pane))
+            {
+                Changed?.Invoke(WorkspaceChange.OfTabs(pane));
+            }
+        };
+    }
+
+    /// <summary>
+    /// Starts an operation, whose changes are reported once it ends, so listeners never see the
+    /// workspace halfway through one. Within another operation, it is part of that one.
+    /// </summary>
+    private EditScope Edit()
+    {
+        if (_beforeEdit is not null)
+        {
+            return default;
+        }
+
+        _beforeEdit = WorkspaceChange.Snapshot.Of(this);
+        return new EditScope(this);
+    }
+
+    private void EndEdit()
+    {
+        WorkspaceChange.Snapshot before = _beforeEdit!;
+        _beforeEdit = null;
+        var after = WorkspaceChange.Snapshot.Of(this);
+        try
+        {
+            if (WorkspaceChange.Between(before, after) is { } change)
+            {
+                Changed?.Invoke(change);
+            }
+        }
+        finally
+        {
+            foreach (ViewerPane pane in before.Panes.Keys)
+            {
+                if (!after.Panes.ContainsKey(pane))
+                {
+                    pane.Dispose();
+                }
+            }
+        }
+    }
+
+    private readonly struct EditScope(ViewerWorkspace? owner) : IDisposable
+    {
+        public void Dispose() => owner?.EndEdit();
+    }
+
+    // Checked before anything moves, so a bad target cannot leave a tab halfway between panes.
+    private static void EnsureInsertable(WorkspaceDropTarget target)
+    {
+        switch (target)
+        {
+            case WorkspaceTabDropTarget tabTarget:
+                ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)tabTarget.InsertionIndex, (uint)tabTarget.Pane.Count);
+                break;
+
+            case WorkspacePaneDropTarget paneTarget:
+                GetSplitPlacement(paneTarget.Side);
+                break;
+        }
     }
 
     private void EnsureContains(ViewerPane pane)
@@ -543,8 +586,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    // Every change to the tree goes through here, and the LayoutChanged that follows reports the
-    // maximize as over.
+    // Every change to the tree goes through here, and changing the layout ends any maximize.
     private void ReplaceNode(WorkspaceNode node, WorkspaceNode replacement)
     {
         MaximizedPane = null;

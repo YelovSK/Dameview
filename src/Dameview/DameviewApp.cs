@@ -160,8 +160,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _ui.Invalidated += _window.RequestRepaint;
         _ui.UpdateRequested += ScheduleUpdate;
         _ui.CursorChanged += _window.ApplyCursor;
-        _workspace.ActivePaneChanged += UpdateTitle;
-        _workspace.PaneActiveTabChanged += UpdateTitle;
+        _workspace.Changed += _ => UpdateTitle(_workspace.ActivePane);
         _workspace.PaneSessionStateChanged += UpdateTitle;
 
         _window.Shown += HandleWindowShown;
