@@ -1,6 +1,4 @@
 using System.Drawing;
-using Dameview.Imaging.Loading;
-using Dameview.Navigation;
 using Dameview.Viewing;
 
 namespace Dameview.Tests.Viewing;
@@ -11,7 +9,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void NewTabKeepsTheExistingSessionActive()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerSession first = workspace.ActiveSession;
         first.Viewport.SetViewportSize(new Size(800, 600));
         first.Viewport.SetImageSize(new Size(1600, 1200));
@@ -33,7 +31,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ZoomStepReachesOpenTabsAndTabsOpenedLater()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
 
         workspace.SetZoomStep(1.35);
         workspace.OpenImageInNewTab(@"C:\second\image.png");
@@ -45,7 +43,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void DuplicatingABackgroundTabCopiesItsImageRatherThanTheActiveOne()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         ViewerTab background = pane.ActiveTab;
         background.Session.OpenImage(@"C:\first\image.png");
@@ -63,7 +61,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ClosingTheActiveTabSelectsTheRemainingTab()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerSession first = workspace.ActiveSession;
         workspace.OpenImageInNewTab(@"C:\second\image.png");
         workspace.ActivePane.SelectTab(1);
@@ -77,7 +75,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SplittingAPaneBuildsTheTreeAndCopiesTheCurrentImage()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         first.ActiveSession.OpenImage(@"C:\first\image.png");
 
@@ -96,7 +94,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SplittingANestedPaneCreatesARecursiveLayout()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
 
@@ -113,7 +111,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void LayoutChangesIdentifyOnlyANewlyOpeningSplit()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         var changes = new List<WorkspaceChange>();
         workspace.Changed += changes.Add;
 
@@ -134,7 +132,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void BalancingPanesWeightsEverySplitByItsDescendantPaneCount()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerPane third = workspace.SplitPane(first, WorkspaceSplitOrientation.Vertical);
@@ -162,7 +160,7 @@ public sealed class ViewerWorkspaceTests
     [DataRow(true, 2.0f / 3.0f)]
     public void SplittingTwiceDividesTheWidthAccordingToAutoBalance(bool autoBalance, float expectedRoot)
     {
-        using var workspace = new ViewerWorkspace(CreateTab) { AutoBalancePanes = autoBalance };
+        using var workspace = new ViewerWorkspace(TestTabs.Create) { AutoBalancePanes = autoBalance };
         ViewerPane first = workspace.ActivePane;
         int ratioChanges = 0;
         workspace.Changed += change => ratioChanges += change.RatiosChanged ? 1 : 0;
@@ -182,7 +180,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ClosingAPaneRebalancesTheRestWhenAutoBalanceIsEnabled()
     {
-        using var workspace = new ViewerWorkspace(CreateTab) { AutoBalancePanes = true };
+        using var workspace = new ViewerWorkspace(TestTabs.Create) { AutoBalancePanes = true };
         ViewerPane first = workspace.ActivePane;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerPane third = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
@@ -197,7 +195,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ClosingAPaneKeepsTheRatiosWhenAutoBalanceIsDisabled()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerPane third = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
@@ -213,7 +211,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void OptimizingPaneLayoutCanChangeTheSplitOrientation()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         workspace.SplitPane(workspace.ActivePane, WorkspaceSplitOrientation.Vertical);
         var changes = new List<WorkspaceChange>();
         workspace.Changed += changes.Add;
@@ -231,7 +229,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void OptimizedHorizontalLayoutGivesTheWiderImageMoreWidth()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane tall = workspace.ActivePane;
         ViewerPane wide = workspace.SplitPane(tall, WorkspaceSplitOrientation.Vertical);
 
@@ -252,7 +250,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void OptimizerDoesNotSacrificeOneImageForBetterSpaceUtilization()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane tall = workspace.ActivePane;
         ViewerPane wide = workspace.SplitPane(tall, WorkspaceSplitOrientation.Horizontal);
 
@@ -273,7 +271,7 @@ public sealed class ViewerWorkspaceTests
     [DataRow(11)]
     public void OptimizingManyPanesPreservesEveryPaneExactlyOnce(int paneCount)
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         var panes = new List<ViewerPane> { workspace.ActivePane };
         for (int index = 1; index < paneCount; index++)
         {
@@ -295,7 +293,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void RemovingAnInactivePaneCollapsesItsParentAndPreservesFocus()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerSession secondSession = second.ActiveSession;
@@ -311,7 +309,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SessionStateChangesIdentifyTheirPane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         var changedPanes = new List<ViewerPane>();
@@ -326,7 +324,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void TabChangesIdentifyTheirPane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane second = workspace.SplitPane(workspace.ActivePane, WorkspaceSplitOrientation.Horizontal);
         workspace.SelectPane(second);
         var changes = new List<WorkspaceChange>();
@@ -345,7 +343,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void RemovingTheActivePaneFocusesItsSibling()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.SelectPane(second);
@@ -362,7 +360,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ARemovedPaneStaysReadableUntilLayoutListenersReturn()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerSession secondSession = second.ActiveSession;
@@ -382,7 +380,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ClosingTheOnlyTabInTheActivePaneCollapsesThatPane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.SelectPane(second);
@@ -397,7 +395,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void DisposingTheWorkspaceDisposesEveryPaneRecursively()
     {
-        var workspace = new ViewerWorkspace(CreateTab);
+        var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerPane third = workspace.SplitPane(second, WorkspaceSplitOrientation.Vertical);
@@ -415,7 +413,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ReorderingMovesTheExistingTabAndPreservesTheActiveSession()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         ViewerTab first = pane.ActiveTab;
         workspace.OpenImageInNewTab(@"C:\second\image.png");
@@ -435,7 +433,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingATabBetweenPanesTransfersItsSessionWithoutDisposingIt()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
         ViewerTab moved = source.Tabs[1];
@@ -467,7 +465,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingTheLastTabToAnotherPaneCollapsesItsSourcePane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         ViewerTab moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
@@ -485,7 +483,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingTheLastTabReportsOneChangeOnlyOnceTheSourcePaneIsGone()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         var changes = new List<WorkspaceChange>();
@@ -507,7 +505,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingATabToAnIndexPastTheTargetsTabsMovesNothing()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         ViewerTab moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
@@ -522,7 +520,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingATabOntoAPaneCreatesASplitWithThatSameTab()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
         ViewerTab moved = source.Tabs[1];
@@ -542,7 +540,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SplittingAnotherPaneWithTheLastSourceTabClosesTheSourceInOneLayoutChange()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         ViewerTab moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
@@ -565,7 +563,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SoleTabCannotSplitItsOwnPaneByMovingItself()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
 
         Assert.IsFalse(workspace.MoveTab(
@@ -580,7 +578,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void GalleryDropCreatesANewTabInTheRequestedPane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         second.ActiveSession.OpenImage(@"C:\second\image.png");
@@ -598,7 +596,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void AnImageDroppedIntoAnEmptyPaneReplacesItsBlankTab()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         ViewerTab blank = pane.ActiveTab;
 
@@ -613,7 +611,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ATabMovedIntoAnEmptyPaneReplacesItsBlankTab()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
         ViewerTab moved = source.Tabs[1];
@@ -639,7 +637,7 @@ public sealed class ViewerWorkspaceTests
         int rawOrientation,
         bool newPaneFirst)
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane target = workspace.ActivePane;
 
         workspace.OpenImageInNewTab(
@@ -658,7 +656,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void MovingATabToASideCarriesTheTabIntoTheNewPane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
         ViewerTab moved = source.Tabs[1];
@@ -677,7 +675,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ReopeningRestoresTheLastClosedTabWhereItWas()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         pane.ActiveSession.OpenImage(@"C:\folder\first.png");
         workspace.OpenImageInNewTab(@"C:\folder\second.png");
@@ -694,7 +692,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ReopeningWorksBackwardsAndRunsOut()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         pane.ActiveSession.OpenImage(@"C:\folder\first.png");
         workspace.OpenImageInNewTab(@"C:\folder\second.png");
@@ -714,7 +712,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void OnlyTheMostRecentClosedTabsAreRemembered()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         pane.ActiveSession.OpenImage(@"C:\folder\keep.png");
         for (int index = 0; index < 12; index++)
@@ -737,7 +735,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void AClosedTabWhosePaneIsGoneReopensInTheActivePane()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         first.ActiveSession.OpenImage(@"C:\folder\first.png");
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
@@ -755,10 +753,10 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ATabThatNeverHeldAnImageIsNotWorthReopening()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
         pane.ActiveSession.OpenImage(@"C:\folder\first.png");
-        pane.AddTab(CreateTab());
+        pane.AddTab(TestTabs.Create());
 
         Assert.IsTrue(workspace.CloseTab(pane, 1));
 
@@ -768,7 +766,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void TogglingMaximizesTheActivePaneAndTogglingAgainRestoresIt()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         int changes = 0;
@@ -786,7 +784,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ASinglePaneHasNothingToBeMaximizedOver()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
 
         workspace.ToggleMaximizedPane();
 
@@ -796,7 +794,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void SelectingAnotherPaneRestoresTheMaximizedOne()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.SelectPane(second);
@@ -810,7 +808,7 @@ public sealed class ViewerWorkspaceTests
     [TestMethod]
     public void ChangingTheLayoutEndsAMaximize()
     {
-        using var workspace = new ViewerWorkspace(CreateTab);
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         workspace.ToggleMaximizedPane();
@@ -822,46 +820,6 @@ public sealed class ViewerWorkspaceTests
         Assert.IsNull(maximizedDuringChange);
     }
 
-    private static ViewerTab CreateTab()
-    {
-        var monitor = new SilentFolderMonitor();
-        var session = new ViewerSession(new FolderNavigator(), new FolderSortMemory(), monitor, new SilentImageLoader());
-        return new ViewerTab(session);
-    }
-
     private static PaneLayoutArea LayoutArea(float width, float height) =>
         new(width, height, SplitterSize: 0.0f, PaneHeaderHeight: 0.0f, MinimumPaneSize: 0.0f);
-
-    private sealed class SilentImageLoader : IImageLoader
-    {
-        public void Load(string path, Action<ImageLoadResult> completed)
-        {
-        }
-
-        public void CancelLoad()
-        {
-        }
-
-        public void Preload(IEnumerable<string?> paths)
-        {
-        }
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class SilentFolderMonitor : IFolderMonitor
-    {
-        public event Action<FolderUpdate>? Updated
-        {
-            add { }
-            remove { }
-        }
-        public FolderScope? Scope { get; private set; }
-
-        public void Open(FolderScope scope) => Scope = scope;
-        public void Close() => Scope = null;
-        public void Dispose() => Close();
-    }
 }

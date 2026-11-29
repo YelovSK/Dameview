@@ -1,5 +1,3 @@
-using Dameview.Imaging.Loading;
-using Dameview.Navigation;
 using Dameview.Viewing;
 
 namespace Dameview.Tests.Viewing;
@@ -10,7 +8,7 @@ public sealed class ViewerPaneTests
     [TestMethod]
     public void TabReportsDisposalOnce()
     {
-        ViewerTab tab = CreateTab();
+        ViewerTab tab = TestTabs.Create();
         int disposalCount = 0;
         tab.Disposed += _ => disposalCount++;
 
@@ -23,9 +21,9 @@ public sealed class ViewerPaneTests
     [TestMethod]
     public void AddedTabDoesNotReplaceTheActiveTab()
     {
-        ViewerTab first = CreateTab();
+        ViewerTab first = TestTabs.Create();
         using var pane = new ViewerPane(first);
-        ViewerTab second = CreateTab();
+        ViewerTab second = TestTabs.Create();
 
         pane.AddTab(second);
 
@@ -42,9 +40,9 @@ public sealed class ViewerPaneTests
     [TestMethod]
     public void ClosingAnEarlierTabKeepsTheActiveTabAndDisposesTheClosedTab()
     {
-        ViewerTab first = CreateTab();
+        ViewerTab first = TestTabs.Create();
         using var pane = new ViewerPane(first);
-        ViewerTab second = CreateTab();
+        ViewerTab second = TestTabs.Create();
         pane.AddTab(second);
         pane.SelectTab(1);
 
@@ -60,9 +58,9 @@ public sealed class ViewerPaneTests
     [TestMethod]
     public void OnlyTheActiveSessionForwardsStateChanges()
     {
-        ViewerTab first = CreateTab();
+        ViewerTab first = TestTabs.Create();
         using var pane = new ViewerPane(first);
-        ViewerTab second = CreateTab();
+        ViewerTab second = TestTabs.Create();
         pane.AddTab(second);
         pane.SelectTab(1);
         int changes = 0;
@@ -78,7 +76,7 @@ public sealed class ViewerPaneTests
     [TestMethod]
     public void TabsChangeOnlyWhenATabsPathDoes()
     {
-        ViewerTab tab = CreateTab();
+        ViewerTab tab = TestTabs.Create();
         using var pane = new ViewerPane(tab);
         int stateChanges = 0;
         int tabChanges = 0;
@@ -92,46 +90,5 @@ public sealed class ViewerPaneTests
         tab.Session.OpenImage(@"C:\first\image.png");
         Assert.IsTrue(stateChanges > stateChangesBefore, "Reopening the same image still changes the session's state.");
         Assert.AreEqual(1, tabChanges);
-    }
-
-    private static ViewerTab CreateTab()
-    {
-        var monitor = new SilentFolderMonitor();
-        var session = new ViewerSession(new FolderNavigator(), new FolderSortMemory(), monitor, new SilentImageLoader());
-        return new ViewerTab(session);
-    }
-
-    private sealed class SilentImageLoader : IImageLoader
-    {
-        public void Load(string path, Action<ImageLoadResult> completed)
-        {
-        }
-
-        public void CancelLoad()
-        {
-        }
-
-        public void Preload(IEnumerable<string?> paths)
-        {
-        }
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class SilentFolderMonitor : IFolderMonitor
-    {
-        public event Action<FolderUpdate>? Updated
-        {
-            add { }
-            remove { }
-        }
-
-        public FolderScope? Scope { get; private set; }
-
-        public void Open(FolderScope scope) => Scope = scope;
-        public void Close() => Scope = null;
-        public void Dispose() => Close();
     }
 }

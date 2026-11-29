@@ -617,11 +617,11 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
 }
 
-internal readonly record struct ViewerTabInfo(string Label, string? ImagePath)
+internal readonly record struct ViewerTabInfo(ViewerTab Tab, string Label, string? ImagePath)
 {
     internal static ViewerTabInfo For(ViewerTab tab)
     {
         string? path = tab.Session.State.RequestedPath;
-        return new ViewerTabInfo(Path.GetFileName(path) ?? "New tab", path);
+        return new ViewerTabInfo(tab, Path.GetFileName(path) ?? "New tab", path);
     }
 }

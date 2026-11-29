@@ -54,6 +54,18 @@ internal sealed class AnimatedFloat
         return true;
     }
 
+    /// <summary>Pushes the value by a distance, keeping its target and speed.</summary>
+    internal void MoveBy(float distance)
+    {
+        if (distance == 0.0f)
+        {
+            return;
+        }
+
+        Current += distance;
+        _changed?.Invoke();
+    }
+
     internal bool Update(in UiUpdateContext context)
     {
         if (IsSettled)

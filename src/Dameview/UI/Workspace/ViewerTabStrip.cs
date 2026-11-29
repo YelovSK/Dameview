@@ -33,17 +33,14 @@ internal sealed class ViewerTabStrip : UiElement
     private readonly WorkspaceDragGesture _drag;
     private readonly Action<int, PointF>? _contextMenuRequested;
     private readonly ScrollOffsetController _scrollOffset = new();
-    // Drawing eases towards the layout, which hit testing follows without delay.
+    // Drawing eases towards the layout. Pointer input follows what is drawn.
     private readonly AnimatedFloat _drawnTabWidth;
-    // In tabs rather than dips, so it stays on its tab while the width animates.
-    private readonly AnimatedFloat _drawnSelection;
+    // How far the highlight is from the selected tab, in tabs, so it slides along with that tab.
+    private readonly AnimatedFloat _selectionOffset;
     // Whether this strip's pane is the one that takes input. The other panes' strips dim, which
     // marks the active pane without drawing anything over the image.
     private readonly AnimatedFloat _activeAmount;
-    // How far each tab's label has brightened under the pointer. Hover only touches the label,
-    // so it never stacks with the selection highlight.
-    private AnimatedFloat[] _hoverAmounts = [];
-    private ViewerTabInfo[] _tabs = [];
+    private TabEntry[] _tabs = [];
     private int _selectedIndex;
     private int _hoveredIndex = -1;
     private bool _hoveringClose;
@@ -73,7 +70,7 @@ internal sealed class ViewerTabStrip : UiElement
         };
         AddChild(_addButton);
         _drawnTabWidth = Animate(MaximumTabWidthDips, Motion.Snappy);
-        _drawnSelection = Animate(selectedIndex, Motion.Springy);
+        _selectionOffset = Animate(0.0f, Motion.Springy);
         _activeAmount = Animate(1.0f, Motion.Snappy);
         SetTabs(tabs, selectedIndex);
     }
@@ -81,7 +78,7 @@ internal sealed class ViewerTabStrip : UiElement
     internal float ScrollOffset => _scrollOffset.Offset;
     /// <summary>The tab under the pointer and its bounds in the strip, which the tab preview follows.</summary>
     internal (ViewerTabInfo Tab, RectangleF Bounds)? HoveredTab =>
-        _hoveredIndex >= 0 ? (_tabs[_hoveredIndex], GetTabBounds(_hoveredIndex)) : null;
+        _hoveredIndex >= 0 ? (_tabs[_hoveredIndex].Info, GetTabBounds(_hoveredIndex)) : null;
     internal bool IsActive
     {
         set => _activeAmount.SetTarget(value ? 1.0f : 0.0f);
@@ -124,22 +121,27 @@ internal sealed class ViewerTabStrip : UiElement
         }
 
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)selectedIndex, (uint)tabs.Count);
-        bool tabsChanged = !_tabs.SequenceEqual(tabs);
+        bool tabsChanged = !_tabs.Select(tab => tab.Info).SequenceEqual(tabs);
         if (!tabsChanged && _selectedIndex == selectedIndex)
         {
             return;
         }
 
-        _tabs = [.. tabs];
-        _selectedIndex = selectedIndex;
+        float? highlight = _tabs.Length > 0 ? HighlightSlot : null;
         if (tabsChanged)
         {
             SetHoveredTab(-1);
-            _hoverAmounts = [.. _tabs.Select(_ => new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual))];
+            TabEntry[] previous = _tabs;
+            _tabs = [.. tabs.Select((tab, index) => Retain(previous, tab, index))];
+        }
+
+        _selectedIndex = selectedIndex;
+        if (highlight is { } previousHighlight)
+        {
+            _selectionOffset.MoveBy(previousHighlight - HighlightSlot);
         }
 
         _drawnTabWidth.SetTarget(TabWidth);
-        _drawnSelection.SetTarget(selectedIndex);
         _addButton.Arrange(GetAddButtonBounds());
         UpdateScrollMetrics();
         RevealSelectedTab();
@@ -255,10 +257,11 @@ internal sealed class ViewerTabStrip : UiElement
         context.PushClip(new RectangleF(0.0f, 0.0f, TabViewportWidth, Bounds.Height));
         float x = -_scrollOffset.Offset;
         float width = _drawnTabWidth.Current;
-        float pitch = width + UiDesign.SmallSpacing;
-        float shownSelection = Math.Clamp(_drawnSelection.Current, 0.0f, MathF.Max(0.0f, _tabs.Length - 1));
+        float pitch = DrawnTabPitch;
+        float highlight = HighlightSlot;
+        float shownSelection = Math.Clamp(highlight, 0.0f, MathF.Max(0.0f, _tabs.Length - 1));
         // A bounce past either end squashes the highlight against that end instead of leaving the strip.
-        float squash = (_drawnSelection.Current - shownSelection) * pitch;
+        float squash = (highlight - shownSelection) * pitch;
         try
         {
             context.FillRoundedRectangle(
@@ -274,8 +277,7 @@ internal sealed class ViewerTabStrip : UiElement
                 0.06f + (0.12f * _activeAmount.Current));
             for (int index = 0; index < _tabs.Length; index++)
             {
-                DrawTab(context, index, x, width);
-                x += width + UiDesign.SmallSpacing;
+                DrawTab(context, index, GetTabBounds(index).X, width);
             }
         }
         finally
@@ -288,9 +290,10 @@ internal sealed class ViewerTabStrip : UiElement
     {
         _addButton.Arrange(GetAddButtonBounds());
         bool continues = false;
-        foreach (AnimatedFloat hoverAmount in _hoverAmounts)
+        foreach (TabEntry tab in _tabs)
         {
-            continues |= hoverAmount.Update(context);
+            continues |= tab.Slot.Update(context);
+            continues |= tab.Hover.Update(context);
         }
 
         continues |= _scrollOffset.Update(context, out bool scrolled);
@@ -322,6 +325,10 @@ internal sealed class ViewerTabStrip : UiElement
 
     private float TabPitch => TabWidth + UiDesign.SmallSpacing;
 
+    private float DrawnTabPitch => _drawnTabWidth.Current + UiDesign.SmallSpacing;
+
+    private float HighlightSlot => _tabs[_selectedIndex].Slot.Current + _selectionOffset.Current;
+
     private bool ShowsClose(int index, float width) =>
         width >= AlwaysShowCloseWidthDips || index == _selectedIndex || index == _hoveredIndex;
 
@@ -340,7 +347,7 @@ internal sealed class ViewerTabStrip : UiElement
         bool showsClose = ShowsClose(index, width);
         float labelEnd = showsClose ? width - CloseWidthDips - UiDesign.SmallSpacing : width - LabelPaddingDips;
         context.DrawText(
-            _tabs[index].Label,
+            _tabs[index].Info.Label,
             LabelFont,
             new Rect(
                 x + LabelPaddingDips,
@@ -349,7 +356,7 @@ internal sealed class ViewerTabStrip : UiElement
                 Bounds.Height),
             index == _selectedIndex
                 ? context.Palette.PrimaryText
-                : Color4.Lerp(context.Palette.SecondaryText, context.Palette.PrimaryText, _hoverAmounts[index].Current),
+                : Color4.Lerp(context.Palette.SecondaryText, context.Palette.PrimaryText, _tabs[index].Hover.Current),
             DrawTextOptions.Clip);
 
         if (!showsClose)
@@ -392,28 +399,26 @@ internal sealed class ViewerTabStrip : UiElement
             return (-1, false);
         }
 
-        float width = TabWidth;
-        float contentX = position.X + _scrollOffset.Offset;
-        int index = (int)(contentX / TabPitch);
-        float xWithinTab = contentX - index * TabPitch;
-        if (index < 0 || index >= _tabs.Length || xWithinTab >= width)
+        // Later tabs are drawn on top while tabs slide past each other.
+        for (int index = _tabs.Length - 1; index >= 0; index--)
         {
-            return (-1, false);
+            RectangleF bounds = GetTabBounds(index);
+            float xWithinTab = position.X - bounds.X;
+            if (xWithinTab >= 0.0f && xWithinTab < bounds.Width)
+            {
+                // Any tab under the pointer is hovered and so shows its close button.
+                return (index, xWithinTab >= bounds.Width - CloseWidthDips);
+            }
         }
 
-        // Any tab under the pointer is hovered and so shows its close button.
-        return (index, xWithinTab >= width - CloseWidthDips);
+        return (-1, false);
     }
 
-    private RectangleF GetTabBounds(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_tabs.Length);
-        return new RectangleF(
-            index * TabPitch - _scrollOffset.Offset,
-            0.0f,
-            TabWidth,
-            Bounds.Height);
-    }
+    private RectangleF GetTabBounds(int index) => new(
+        _tabs[index].Slot.Current * DrawnTabPitch - _scrollOffset.Offset,
+        0.0f,
+        _drawnTabWidth.Current,
+        Bounds.Height);
 
     private void SetHoveredTab(int index, bool close = false)
     {
@@ -428,15 +433,14 @@ internal sealed class ViewerTabStrip : UiElement
             return;
         }
 
-        // The tabs may have just been replaced, leaving the old index past the end.
-        if (_hoveredIndex >= 0 && _hoveredIndex < _hoverAmounts.Length)
+        if (_hoveredIndex >= 0)
         {
-            _hoverAmounts[_hoveredIndex].SetTarget(0.0f);
+            _tabs[_hoveredIndex].Hover.SetTarget(0.0f);
         }
 
         if (index >= 0)
         {
-            _hoverAmounts[index].SetTarget(1.0f);
+            _tabs[index].Hover.SetTarget(1.0f);
         }
 
         _hoveredIndex = index;
@@ -483,5 +487,27 @@ internal sealed class ViewerTabStrip : UiElement
             0.0f,
             width,
             Bounds.Height);
+    }
+
+    private TabEntry Retain(TabEntry[] previous, ViewerTabInfo tab, int index)
+    {
+        if (Array.Find(previous, shown => ReferenceEquals(shown.Info.Tab, tab.Tab)) is not { } entry)
+        {
+            return new TabEntry(tab, index, InvalidateVisual);
+        }
+
+        entry.Info = tab;
+        entry.Slot.SetTarget(index);
+        return entry;
+    }
+
+    private sealed class TabEntry(ViewerTabInfo info, float slot, Action changed)
+    {
+        internal ViewerTabInfo Info { get; set; } = info;
+        // In tabs rather than dips, so it stays put while the width animates.
+        internal AnimatedFloat Slot { get; } = new(slot, Motion.Snappy, changed: changed);
+        // How far the label has brightened under the pointer. Hover only touches the label,
+        // so it never stacks with the selection highlight.
+        internal AnimatedFloat Hover { get; } = new(0.0f, Motion.Snappy, changed: changed);
     }
 }

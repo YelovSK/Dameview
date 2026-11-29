@@ -185,7 +185,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal void BindTab(ViewerTab tab)
     {
-        Root?.CancelPointerWithin(this);
+        Root?.CancelPointerWithin(_contentOverlay);
         ViewerSession session = tab.Session;
         _imagePanel.Bind(session.Viewport, session.Animator);
     }
@@ -201,7 +201,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         }
         else if (displayedImageChanged && state.DisplayedImage is { } displayed)
         {
-            Root?.CancelPointerWithin(this);
+            Root?.CancelPointerWithin(_contentOverlay);
             ApplyDisplayedImage(displayed);
         }
 
