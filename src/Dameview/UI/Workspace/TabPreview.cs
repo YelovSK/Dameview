@@ -23,6 +23,7 @@ internal sealed class TabPreview : UiElement, IDisposable
     private readonly PreviewPanel _panel;
     // Kept after the tab is left while the panel fades out, since the panel still draws it.
     private ImageRequest? _thumbnail;
+    private ImageRequest? _nextThumbnail;
     private string? _path;
     // Outlives the path while the panel fades out.
     private string _caption = string.Empty;
@@ -50,25 +51,27 @@ internal sealed class TabPreview : UiElement, IDisposable
             return;
         }
 
-        Reset();
-        _path = path;
-        _caption = Path.GetFileName(path);
         _strip = strip;
         _tabBounds = tab.Bounds;
+        InvalidateLayout();
+        if (_panel.IsVisible && _thumbnail is not null)
+        {
+            _path = path;
+            LoadThumbnail(path);
+            return;
+        }
+
+        Reset();
+        _path = path;
         _waiting = true;
         _hoverStarted = Root?.Time.GetTimestamp() ?? 0;
         RequestUpdateAfter(HoverDelay);
-        InvalidateLayout();
     }
 
     internal void Hide()
     {
-        if (_thumbnail is { IsCompleted: false })
-        {
-            _thumbnail.Dispose();
-            _thumbnail = null;
-        }
-
+        _nextThumbnail?.Dispose();
+        _nextThumbnail = null;
         _path = null;
         _waiting = false;
         _panel.IsPresent = false;
@@ -101,10 +104,7 @@ internal sealed class TabPreview : UiElement, IDisposable
         }
 
         _waiting = false;
-        _thumbnail = _images.RequestThumbnail(
-            _path,
-            ImagePriority.Display,
-            thumbnail => _panel.IsPresent = thumbnail.Bitmap is not null);
+        LoadThumbnail(_path);
         return false;
     }
 
@@ -123,10 +123,41 @@ internal sealed class TabPreview : UiElement, IDisposable
         return new RectangleF(x, anchor.Bottom + GapDips, width, height);
     }
 
+    private void LoadThumbnail(string path)
+    {
+        _nextThumbnail?.Dispose();
+        string caption = Path.GetFileName(path);
+        ImageRequest request = _images.RequestThumbnail(path, ImagePriority.Display, loaded => ShowThumbnail(loaded, caption));
+        _nextThumbnail = request.IsCompleted ? null : request;
+    }
+
+    private void ShowThumbnail(ImageRequest loaded, string caption)
+    {
+        if (ReferenceEquals(loaded, _nextThumbnail))
+        {
+            _nextThumbnail = null;
+        }
+
+        if (loaded.Bitmap is null)
+        {
+            loaded.Dispose();
+            _panel.IsPresent = _thumbnail?.Bitmap is not null;
+            return;
+        }
+
+        _thumbnail?.Dispose();
+        _thumbnail = loaded;
+        _caption = caption;
+        _panel.IsPresent = true;
+        _panel.Redraw();
+    }
+
     private void Reset()
     {
         _thumbnail?.Dispose();
         _thumbnail = null;
+        _nextThumbnail?.Dispose();
+        _nextThumbnail = null;
         _path = null;
         _waiting = false;
         _panel.IsPresent = false;
@@ -141,8 +172,11 @@ internal sealed class TabPreview : UiElement, IDisposable
         {
             _owner = owner;
             Transition = new UiTransition(Motion.Snappy, Fade: true, HiddenScale: 0.9f);
+            MoveMotion = Motion.Snappy;
             IsPresent = false;
         }
+
+        internal void Redraw() => InvalidateVisual();
 
         protected override void DrawCore(in UiDrawContext context)
         {
