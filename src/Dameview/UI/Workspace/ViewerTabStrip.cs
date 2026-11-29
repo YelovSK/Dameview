@@ -280,10 +280,8 @@ internal sealed class ViewerTabStrip : UiElement
         UpdateScrollMetrics();
     }
 
-    protected override bool UpdateCore(in UiUpdateContext context)
+    protected override void OnChildrenUpdated()
     {
-        _addButton.Arrange(GetAddButtonBounds());
-        ArrangeTabs();
         for (int index = _closing.Count - 1; index >= 0; index--)
         {
             if (!_closing[index].IsVisible)
@@ -293,8 +291,13 @@ internal sealed class ViewerTabStrip : UiElement
             }
         }
 
-        bool continues = _closing.Count > 0;
-        continues |= _scrollOffset.Update(context, out bool scrolled);
+        ArrangeTabs();
+    }
+
+    protected override bool UpdateCore(in UiUpdateContext context)
+    {
+        _addButton.Arrange(GetAddButtonBounds());
+        bool continues = _scrollOffset.Update(context, out bool scrolled);
         if (scrolled)
         {
             InvalidateVisual();
@@ -408,10 +411,9 @@ internal sealed class ViewerTabStrip : UiElement
 
     private void ArrangeTabs()
     {
-        float width = _drawnTabWidth.Current;
         foreach (ViewerTabView closing in _closing)
         {
-            closing.Arrange(new RectangleF(closing.Bounds.X, 0.0f, width * closing.LayoutPresence, Bounds.Height));
+            ArrangeTab(closing, closing.Bounds.X);
         }
 
         int slot = 0;
@@ -430,9 +432,15 @@ internal sealed class ViewerTabStrip : UiElement
                 slot++;
             }
 
-            tab.Arrange(new RectangleF(slot * TabPitch, 0.0f, width * tab.LayoutPresence, Bounds.Height));
+            ArrangeTab(tab, slot * TabPitch);
             slot++;
         }
+    }
+
+    private void ArrangeTab(ViewerTabView tab, float x)
+    {
+        float width = _drawnTabWidth.Current * Math.Clamp(tab.Presence, 0.0f, 1.0f);
+        tab.Arrange(new RectangleF(x, 0.0f, width, Bounds.Height));
     }
 
     // The slot whose span holds the dragged tab's centre.

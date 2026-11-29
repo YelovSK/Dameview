@@ -76,14 +76,15 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     protected override SizeF MeasureCore(SizeF availableSize) => availableSize;
 
-    protected override void ArrangeCore(SizeF finalSize)
-    {
-        RectangleF anchor = _tab?.GetBoundsRelativeTo(this) ?? RectangleF.Empty;
-        _panel.Arrange(GetPanelBounds(finalSize, anchor));
-    }
+    protected override void ArrangeCore(SizeF finalSize) => ArrangePanel(finalSize);
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
+        if (_panel.IsVisible)
+        {
+            ArrangePanel(Bounds.Size);
+        }
+
         if (_path is null && !_panel.IsVisible)
         {
             _thumbnail?.Dispose();
@@ -101,6 +102,12 @@ internal sealed class TabPreview : UiElement, IDisposable
     }
 
     public void Dispose() => Reset();
+
+    private void ArrangePanel(SizeF size)
+    {
+        RectangleF anchor = _tab?.GetBoundsRelativeTo(this) ?? RectangleF.Empty;
+        _panel.Arrange(GetPanelBounds(size, anchor));
+    }
 
     private static RectangleF GetPanelBounds(SizeF availableSize, RectangleF anchor)
     {

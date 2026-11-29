@@ -27,7 +27,7 @@ internal sealed class ViewerTabView : UiElement
         Info = info;
         _hoverAmount = Animate(0.0f, Motion.Snappy);
         MoveMotion = Motion.Snappy;
-        Transition = new UiTransition(Motion.Snappy, Collapse: true);
+        Transition = new UiTransition(Motion.Snappy);
         IsPresent = false;
     }
 

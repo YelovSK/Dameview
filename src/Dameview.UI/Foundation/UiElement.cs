@@ -403,6 +403,7 @@ internal abstract class UiElement
             continues |= child.UpdateTree(context);
         }
 
+        OnChildrenUpdated();
         return continues;
     }
 
@@ -682,6 +683,8 @@ internal abstract class UiElement
     /// <summary>Advances animation or other time-dependent state.</summary>
     /// <returns><see langword="true"/> while another update is needed.</returns>
     protected virtual bool UpdateCore(in UiUpdateContext context) => false;
+    /// <summary>Called on each update after the children have updated.</summary>
+    protected virtual void OnChildrenUpdated() { }
     /// <summary>Draws this element in its arranged bounds.</summary>
     protected virtual void DrawCore(in UiDrawContext context) { }
     /// <summary>Determines whether the element surface itself accepts pointer hits.</summary>
