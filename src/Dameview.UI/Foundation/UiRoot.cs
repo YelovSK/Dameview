@@ -49,6 +49,8 @@ internal sealed class UiRoot
     internal UiTextLayoutCache TextLayouts { get; }
     /// <summary>How many times the tree has actually been measured and arranged.</summary>
     internal int LayoutPasses { get; private set; }
+    /// <summary>Whether animations play or jump straight to their end.</summary>
+    internal bool AnimationsEnabled { get; set; } = true;
 
     /// <summary>Updates the root DPI and invalidates layout when it changes.</summary>
     internal void SetDpi(float dpi)

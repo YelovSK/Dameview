@@ -23,16 +23,14 @@ internal sealed class ToastView : UiElement
         13.0f, VerticalAlignment: ParagraphAlignment.Near, Wrapping: WordWrapping.Wrap);
 
     private readonly DismissButton _dismiss;
-    private readonly AnimatedFloat _shift;
-    private float? _top;
 
     internal ToastView(Toast toast, Action dismissed)
     {
         Toast = toast;
-        _shift = Animate(0.0f, Motion.Snappy, completionDistance: 0.25f);
         _dismiss = new DismissButton(dismissed);
         AddChild(_dismiss);
         Transition = new UiTransition(Motion.Snappy, Fade: true, HiddenOffset: new PointF(EntryOffset, 0.0f));
+        MoveMotion = Motion.Snappy;
         // Absent until the host adds it, so that it enters rather than starting in place.
         IsPresent = false;
     }
@@ -41,33 +39,6 @@ internal sealed class ToastView : UiElement
 
     /// <summary>Whether the message has gone from the service and the view has finished animating away.</summary>
     internal bool HasLeft => !IsPresent && !IsVisible;
-
-    internal override PointF VisualOffset
-    {
-        get
-        {
-            PointF entry = base.VisualOffset;
-            return new PointF(entry.X, entry.Y + _shift.Current);
-        }
-    }
-
-    /// <summary>
-    /// Tells the toast where the stack now wants it, before it is arranged there.
-    /// </summary>
-    /// <remarks>
-    /// Arranging moves a toast the instant a neighbour appears or leaves. Holding the
-    /// difference as a visual offset and easing it away turns that jump into a slide.
-    /// </remarks>
-    internal void PlaceAt(float top)
-    {
-        if (_top is float previous && previous != top)
-        {
-            _shift.SetValue(_shift.Current + (previous - top));
-        }
-
-        _top = top;
-        _shift.SetTarget(0.0f);
-    }
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {

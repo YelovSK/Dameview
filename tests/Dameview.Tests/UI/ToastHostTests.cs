@@ -62,25 +62,21 @@ public sealed class ToastHostTests
         Arrange(host);
         ToastView first = host.Children.OfType<ToastView>().Single();
         float settled = first.Bounds.Y;
-        Assert.AreEqual(0.0f, first.VisualOffset.Y);
+        Assert.AreEqual(settled, first.GetBoundsRelativeTo(host).Y);
 
         service.Notify("Second.", ToastSeverity.Warning);
         Arrange(host);
 
         Assert.IsTrue(first.Bounds.Y < settled, "The stack moved the first toast up.");
-        Assert.AreEqual(
-            settled - first.Bounds.Y,
-            first.VisualOffset.Y,
-            0.01f,
-            "It is still drawn where it was, ready to slide.");
+        Assert.AreEqual(settled, first.GetBoundsRelativeTo(host).Y, 0.01f, "It is still drawn where it was, ready to slide.");
 
         var frame = new UiUpdateContext(1.0 / 60.0);
-        for (int index = 0; index < 60 && first.VisualOffset.Y > 0.0f; index++)
+        for (int index = 0; index < 60 && first.GetBoundsRelativeTo(host).Y > first.Bounds.Y; index++)
         {
             host.UpdateTree(frame);
         }
 
-        Assert.AreEqual(0.0f, first.VisualOffset.Y, "It ends up where layout put it.");
+        Assert.AreEqual(first.Bounds.Y, first.GetBoundsRelativeTo(host).Y, "It ends up where layout put it.");
     }
 
     [TestMethod]

@@ -39,7 +39,6 @@ internal sealed class ToastHost : UiElement, IDisposable
         {
             ToastView view = _views[index];
             float height = view.DesiredSize.Height;
-            view.PlaceAt(bottom - height);
             view.Arrange(new RectangleF(
                 finalSize.Width - UiDesign.WindowMargin - ToastView.Width,
                 bottom - height,

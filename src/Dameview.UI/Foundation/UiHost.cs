@@ -72,19 +72,19 @@ internal sealed class UiHost : IDisposable
     /// <summary>Whether animations play or jump straight to their end.</summary>
     internal bool AnimationsEnabled
     {
-        get;
+        get => Root.AnimationsEnabled;
         set
         {
-            if (field == value)
+            if (Root.AnimationsEnabled == value)
             {
                 return;
             }
 
-            field = value;
+            Root.AnimationsEnabled = value;
             _animationClock.Reset();
             Root.InvalidateVisual();
         }
-    } = true;
+    }
 
     /// <summary>Starts a frame by advancing the tree's animations by the time since the previous one.</summary>
     /// <remarks>Every frame ends with <see cref="EndFrame"/>, which asks for the next one when it is due.</remarks>

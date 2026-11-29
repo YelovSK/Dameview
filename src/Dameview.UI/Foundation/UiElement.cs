@@ -14,10 +14,16 @@ namespace Dameview.UI.Foundation;
 /// </remarks>
 internal abstract class UiElement
 {
+    private const float MoveCompletionDistance = 0.25f;
+
     private readonly List<UiElement> _children = [];
     private readonly List<AnimatedFloat> _animations = [];
     // How far the element has entered, easing toward IsPresent. Only exists with a Transition.
     private AnimatedFloat? _presence;
+    private AnimatedFloat? _moveX;
+    private AnimatedFloat? _moveY;
+    private bool _placed;
+    private bool _arrangingResized;
 
     internal RectangleF Bounds { get; private set; }
     internal SizeF DesiredSize { get; private set; }
@@ -68,6 +74,7 @@ internal abstract class UiElement
             else
             {
                 Root?.DisconnectSubtree(this);
+                _placed = false;
             }
 
             field = value;
@@ -95,6 +102,28 @@ internal abstract class UiElement
                     ? new AnimatedFloat(IsPresent ? 1.0f : 0.0f, transition.Motion, changed: OnPresenceChanged)
                     : null;
             }
+        }
+    }
+
+    /// <summary>How the element animates when layout moves it. Without one, it jumps.</summary>
+    /// <remarks>It also jumps when first placed and when its parent is resized.</remarks>
+    internal Motion? MoveMotion
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not { } motion)
+            {
+                _moveX?.SetValue(0.0f);
+                _moveY?.SetValue(0.0f);
+                return;
+            }
+
+            _moveX ??= Animate(0.0f, motion, MoveCompletionDistance);
+            _moveY ??= Animate(0.0f, motion, MoveCompletionDistance);
+            _moveX.Motion = motion;
+            _moveY.Motion = motion;
         }
     }
 
@@ -182,7 +211,7 @@ internal abstract class UiElement
     {
         get
         {
-            PointF offset = VisualOffset;
+            PointF offset = DrawnOffset;
             var translation = Matrix3x2.CreateTranslation(Bounds.X + offset.X, Bounds.Y + offset.Y);
             float scale = VisualScale;
             return scale == 1.0f
@@ -284,8 +313,53 @@ internal abstract class UiElement
             Root?.MarkDirty(this);
         }
 
+        if (_placed && bounds.Location != Bounds.Location)
+        {
+            GlideFrom(Bounds.Location, bounds.Location);
+        }
+
+        bool resized = bounds.Size != Bounds.Size;
         Bounds = bounds;
+        _placed = true;
+        _arrangingResized = resized;
         ArrangeCore(Bounds.Size);
+        _arrangingResized = false;
+    }
+
+    /// <summary>Animates the element from a point in its parent's coordinates.</summary>
+    internal void MoveFrom(PointF position)
+    {
+        if (_moveX is null || _moveY is null)
+        {
+            return;
+        }
+
+        PointF offset = VisualOffset;
+        _moveX.SetValue(position.X - Bounds.X - offset.X);
+        _moveY.SetValue(position.Y - Bounds.Y - offset.Y);
+        _moveX.SetTarget(0.0f);
+        _moveY.SetTarget(0.0f);
+        RequestUpdate();
+    }
+
+    private void GlideFrom(PointF previous, PointF next)
+    {
+        if (_moveX is null || _moveY is null)
+        {
+            return;
+        }
+
+        bool snaps = Parent is { _arrangingResized: true } || Root is { AnimationsEnabled: false };
+        if (snaps)
+        {
+            _moveX.SetValue(0.0f);
+            _moveY.SetValue(0.0f);
+            return;
+        }
+
+        _moveX.MoveBy(previous.X - next.X);
+        _moveY.MoveBy(previous.Y - next.Y);
+        RequestUpdate();
     }
 
     private static (float Start, float Length) Place(
@@ -679,13 +753,25 @@ internal abstract class UiElement
 
     private RectangleF GetVisualBounds()
     {
-        PointF offset = VisualOffset;
+        PointF offset = DrawnOffset;
         return new RectangleF(Bounds.X + offset.X, Bounds.Y + offset.Y, Bounds.Width, Bounds.Height);
+    }
+
+    private PointF DrawnOffset
+    {
+        get
+        {
+            PointF offset = VisualOffset;
+            float moveX = _moveX?.Current ?? 0.0f;
+            float moveY = _moveY?.Current ?? 0.0f;
+            return new PointF(offset.X + moveX, offset.Y + moveY);
+        }
     }
 
     private void DetachFromRoot()
     {
         Root = null;
+        _placed = false;
         foreach (UiElement child in _children)
         {
             child.DetachFromRoot();
@@ -702,8 +788,9 @@ internal abstract class UiElement
             y += element.Bounds.Y;
             if (includeVisualOffset)
             {
-                x += element.VisualOffset.X;
-                y += element.VisualOffset.Y;
+                PointF offset = element.DrawnOffset;
+                x += offset.X;
+                y += offset.Y;
             }
         }
 
