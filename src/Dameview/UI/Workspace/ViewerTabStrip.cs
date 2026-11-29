@@ -25,9 +25,9 @@ internal sealed class ViewerTabStrip : UiElement
     private readonly TabViewport _viewport;
     private readonly Button _addButton;
     private readonly Action<int> _selectionChanged;
-    private readonly Action<int> _closeRequested;
+    private readonly Action<ViewerTab> _closeRequested;
     private readonly WorkspaceDragGesture _drag;
-    private readonly Action<int, PointF>? _contextMenuRequested;
+    private readonly Action<ViewerTab, UiElement, PointF>? _contextMenuRequested;
     private readonly ScrollOffsetController _scrollOffset = new();
     private readonly AnimatedFloat _drawnTabWidth;
     // How far the highlight is from the selected tab, in tabs.
@@ -48,10 +48,10 @@ internal sealed class ViewerTabStrip : UiElement
         IReadOnlyList<ViewerTabInfo> tabs,
         int selectedIndex,
         Action<int> selectionChanged,
-        Action<int> closeRequested,
+        Action<ViewerTab> closeRequested,
         Action addRequested,
         Action<TabGrab, WorkspaceDragEvent>? dragPointer = null,
-        Action<int, PointF>? contextMenuRequested = null)
+        Action<ViewerTab, UiElement, PointF>? contextMenuRequested = null)
     {
         _selectionChanged = selectionChanged;
         _closeRequested = closeRequested;
@@ -247,14 +247,10 @@ internal sealed class ViewerTabStrip : UiElement
     /// <param name="grabOffset">Where across the tab the pointer holds it, from 0 at its left edge to 1 at its right.</param>
     internal void Grab(ViewerTabView tab, float grabOffset) => _pressed = new TabGrab(tab.Info, grabOffset);
 
-    internal void Close(ViewerTabView tab) => _closeRequested(Array.IndexOf(_tabs, tab));
+    internal void Close(ViewerTabView tab) => _closeRequested(tab.Info.Tab);
 
-    internal void ShowContextMenu(ViewerTabView tab, PointF position)
-    {
-        PointF origin = tab.GetBoundsRelativeTo(this).Location;
-        var point = new PointF(origin.X + position.X, origin.Y + position.Y);
-        _contextMenuRequested?.Invoke(Array.IndexOf(_tabs, tab), point);
-    }
+    internal void ShowContextMenu(ViewerTabView tab, PointF position) =>
+        _contextMenuRequested?.Invoke(tab.Info.Tab, tab, position);
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {

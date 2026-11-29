@@ -65,10 +65,10 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             GetTabs(),
             pane.ActiveIndex,
             selectTab,
-            index => Run(AppCommands.CloseTab, pane.Tabs[index]),
+            tab => Run(AppCommands.CloseTab, tab),
             () => Run(AppCommands.NewTab, pane.ActiveTab),
             (grab, input) => tabDragPointer(Pane, grab, input),
-            (index, point) => contextMenus.ShowForTab(Pane.Tabs[index], TabStrip!, point))
+            contextMenus.ShowForTab)
         {
             Margin = TabStripMargin,
         };

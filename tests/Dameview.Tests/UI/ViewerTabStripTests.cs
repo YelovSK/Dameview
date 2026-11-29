@@ -3,6 +3,7 @@ using Dameview.Tests.Viewing;
 using Dameview.UI;
 using Dameview.UI.Foundation;
 using Dameview.UI.Workspace;
+using Dameview.Viewing;
 using Dameview.Win32.Input;
 
 namespace Dameview.Tests.UI;
@@ -46,14 +47,15 @@ public sealed class ViewerTabStripTests
     }
 
     [TestMethod]
-    public void CloseButtonReportsItsTabIndex()
+    public void CloseButtonReportsItsTab()
     {
-        int closed = -1;
+        ViewerTabInfo[] tabItems = Tabs("One", "Two");
+        ViewerTab? closed = null;
         var tabs = new ViewerTabStrip(
-            Tabs("One", "Two"),
+            tabItems,
             0,
             _ => { },
-            index => closed = index,
+            tab => closed = tab,
             () => { });
         var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
@@ -62,7 +64,7 @@ public sealed class ViewerTabStripTests
             new PointF(180.0f + UiDesign.SmallSpacing + 164.0f, ViewerTabStrip.HeightDips / 2.0f),
             PointerButton.Primary));
 
-        Assert.AreEqual(1, closed);
+        Assert.AreSame(tabItems[1].Tab, closed);
     }
 
     [TestMethod]
@@ -92,14 +94,15 @@ public sealed class ViewerTabStripTests
     }
 
     [TestMethod]
-    public void MiddleClickReportsItsTabIndexForClosing()
+    public void MiddleClickReportsItsTabForClosing()
     {
-        int closed = -1;
+        ViewerTabInfo[] tabItems = Tabs("One", "Two");
+        ViewerTab? closed = null;
         var tabs = new ViewerTabStrip(
-            Tabs("One", "Two"),
+            tabItems,
             0,
             _ => { },
-            index => closed = index,
+            tab => closed = tab,
             () => { });
         var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
@@ -108,7 +111,7 @@ public sealed class ViewerTabStripTests
             new PointF(180.0f + UiDesign.SmallSpacing + 60.0f, ViewerTabStrip.HeightDips / 2.0f),
             PointerButton.Middle));
 
-        Assert.AreEqual(1, closed);
+        Assert.AreSame(tabItems[1].Tab, closed);
     }
 
     [TestMethod]
