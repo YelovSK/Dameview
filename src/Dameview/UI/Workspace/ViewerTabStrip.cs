@@ -36,6 +36,7 @@ internal sealed class ViewerTabStrip : UiElement
     // marks the active pane without drawing anything over the image.
     private readonly AnimatedFloat _activeAmount;
     private ViewerTabView[] _tabs = [];
+    private readonly List<ViewerTabView> _closing = [];
     private int _selectedIndex;
     private TabGrab? _pressed;
     private float _viewportWidth = -1.0f;
@@ -143,6 +144,7 @@ internal sealed class ViewerTabStrip : UiElement
             return;
         }
 
+        _tabs[index].FinishTransition();
         _tabs[index].MoveFrom(new PointF(x, 0.0f));
         if (index == _selectedIndex)
         {
@@ -286,7 +288,17 @@ internal sealed class ViewerTabStrip : UiElement
     {
         _addButton.Arrange(GetAddButtonBounds());
         ArrangeTabs();
-        bool continues = _scrollOffset.Update(context, out bool scrolled);
+        for (int index = _closing.Count - 1; index >= 0; index--)
+        {
+            if (!_closing[index].IsVisible)
+            {
+                _viewport.Remove(_closing[index]);
+                _closing.RemoveAt(index);
+            }
+        }
+
+        bool continues = _closing.Count > 0;
+        continues |= _scrollOffset.Update(context, out bool scrolled);
         if (scrolled)
         {
             InvalidateVisual();
@@ -364,6 +376,7 @@ internal sealed class ViewerTabStrip : UiElement
             {
                 view = new ViewerTabView(this, info);
                 _viewport.Add(view);
+                view.IsPresent = true;
             }
 
             view.Info = info;
@@ -374,11 +387,12 @@ internal sealed class ViewerTabStrip : UiElement
         {
             if (!_tabs.Contains(view))
             {
-                _viewport.Remove(view);
+                view.IsPresent = false;
+                _closing.Add(view);
             }
         }
 
-        _viewport.Order(_tabs);
+        _viewport.Order([.. _closing, .. _tabs]);
     }
 
     private void LayOutSlots()
@@ -398,6 +412,12 @@ internal sealed class ViewerTabStrip : UiElement
 
     private void ArrangeTabs()
     {
+        float width = _drawnTabWidth.Current;
+        foreach (ViewerTabView closing in _closing)
+        {
+            closing.Arrange(new RectangleF(closing.Bounds.X, 0.0f, width * closing.LayoutPresence, Bounds.Height));
+        }
+
         int slot = 0;
         for (int index = 0; index < _tabs.Length; index++)
         {
@@ -414,7 +434,7 @@ internal sealed class ViewerTabStrip : UiElement
                 slot++;
             }
 
-            tab.Arrange(new RectangleF(slot * TabPitch, 0.0f, _drawnTabWidth.Current, Bounds.Height));
+            tab.Arrange(new RectangleF(slot * TabPitch, 0.0f, width * tab.LayoutPresence, Bounds.Height));
             slot++;
         }
     }
@@ -467,7 +487,7 @@ internal sealed class ViewerTabStrip : UiElement
         // A bounce past either end squashes the highlight against that end instead of leaving the strip.
         float overshoot = (slot - shownSlot) * pitch;
         float x = (shownSlot * pitch) - _scrollOffset.Offset + MathF.Max(0.0f, overshoot);
-        float width = _drawnTabWidth.Current - MathF.Abs(overshoot);
+        float width = _tabs[_selectedIndex].Bounds.Width - MathF.Abs(overshoot);
         DrawHighlight(context, new RectangleF(x, 0.0f, width, Bounds.Height), _activeAmount.Current);
     }
 

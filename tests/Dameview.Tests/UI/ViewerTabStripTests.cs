@@ -265,6 +265,28 @@ public sealed class ViewerTabStripTests
         Assert.AreEqual("Two", LabelAt(tabs, 31.0f));
     }
 
+    [TestMethod]
+    public void AClosedTabStaysUntilItHasFadedOut()
+    {
+        ViewerTabInfo[] tabItems = Tabs("One", "Two");
+        var tabs = new ViewerTabStrip(tabItems, 0, _ => { }, _ => { }, () => { });
+        var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
+
+        tabs.SetTabs([tabItems[0]], 0);
+        Assert.HasCount(2, TabViews(tabs));
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            root.Update(new UiUpdateContext(1.0 / 60.0));
+        }
+
+        Assert.HasCount(1, TabViews(tabs));
+    }
+
+    private static ViewerTabView[] TabViews(ViewerTabStrip tabs) =>
+        [.. tabs.Children.SelectMany(child => child.Children).OfType<ViewerTabView>()];
+
     private static string? LabelAt(ViewerTabStrip tabs, float x) =>
         (tabs.HitTest(new PointF(x, ViewerTabStrip.HeightDips / 2.0f)) as ViewerTabView)?.Info.Label;
 
