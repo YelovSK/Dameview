@@ -36,7 +36,7 @@ internal sealed class WorkspaceDragController
     internal void HandleTabPointer(
         ViewerPane pane,
         TabGrab grab,
-        WorkspaceDragEvent input)
+        UiDragEvent input)
     {
         ViewerPaneView? paneView = _workspaceView.FindPaneView(pane);
         if (paneView is null)
@@ -48,7 +48,7 @@ internal sealed class WorkspaceDragController
         ViewerTabStrip strip = paneView.TabStrip;
         PointF stripOrigin = strip.GetBoundsRelativeTo(_coordinateSpace).Location;
         PointF point = new(input.Position.X + stripOrigin.X, input.Position.Y + stripOrigin.Y);
-        if (input.Kind == WorkspaceDragEventKind.Started)
+        if (input.Kind == UiDragEventKind.Started)
         {
             ViewerTab tab = grab.Tab.Tab;
             if (!pane.Tabs.Contains(tab) || strip.GetTabBounds(tab) is not { } tabBounds)
@@ -72,11 +72,11 @@ internal sealed class WorkspaceDragController
     internal void HandleGalleryPointer(
         GalleryPanel gallery,
         string path,
-        WorkspaceDragEvent input)
+        UiDragEvent input)
     {
         RectangleF galleryBounds = gallery.GetBoundsRelativeTo(_coordinateSpace);
         PointF point = new(input.Position.X + galleryBounds.X, input.Position.Y + galleryBounds.Y);
-        if (input.Kind == WorkspaceDragEventKind.Started)
+        if (input.Kind == UiDragEventKind.Started)
         {
             Start(new ImageDragPayload(path, Path.GetFileName(path)), point);
             return;
@@ -86,9 +86,9 @@ internal sealed class WorkspaceDragController
     }
 
     // External drops arrive in this controller's coordinate space already.
-    internal void HandleExternalFiles(IReadOnlyList<string> paths, WorkspaceDragEvent input)
+    internal void HandleExternalFiles(IReadOnlyList<string> paths, UiDragEvent input)
     {
-        if (input.Kind != WorkspaceDragEventKind.Started)
+        if (input.Kind != UiDragEventKind.Started)
         {
             Continue(input.Kind, input.Position);
             return;
@@ -121,7 +121,7 @@ internal sealed class WorkspaceDragController
         Update(point);
     }
 
-    private void Continue(WorkspaceDragEventKind kind, PointF point)
+    private void Continue(UiDragEventKind kind, PointF point)
     {
         if (_payload is null)
         {
@@ -135,8 +135,8 @@ internal sealed class WorkspaceDragController
             return;
         }
 
-        WorkspaceDropTarget? target = kind == WorkspaceDragEventKind.Cancelled ? null : Update(point);
-        if (kind is not (WorkspaceDragEventKind.Completed or WorkspaceDragEventKind.Cancelled))
+        WorkspaceDropTarget? target = kind == UiDragEventKind.Cancelled ? null : Update(point);
+        if (kind is not (UiDragEventKind.Completed or UiDragEventKind.Cancelled))
         {
             return;
         }
@@ -160,7 +160,7 @@ internal sealed class WorkspaceDragController
             return;
         }
 
-        if (kind == WorkspaceDragEventKind.Cancelled)
+        if (kind == UiDragEventKind.Cancelled)
         {
             return;
         }

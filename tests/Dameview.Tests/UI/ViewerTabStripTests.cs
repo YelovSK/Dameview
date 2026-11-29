@@ -147,7 +147,7 @@ public sealed class ViewerTabStripTests
     [TestMethod]
     public void DraggingATabReportsTheGestureAfterTheThreshold()
     {
-        var events = new List<WorkspaceDragEventKind>();
+        var events = new List<UiDragEventKind>();
         var tabs = new ViewerTabStrip(
             Tabs("One", "Two"),
             0,
@@ -176,9 +176,9 @@ public sealed class ViewerTabStripTests
         CollectionAssert.AreEqual(
             new[]
             {
-                WorkspaceDragEventKind.Started,
-                WorkspaceDragEventKind.Moved,
-                WorkspaceDragEventKind.Completed,
+                UiDragEventKind.Started,
+                UiDragEventKind.Moved,
+                UiDragEventKind.Completed,
             },
             events);
     }

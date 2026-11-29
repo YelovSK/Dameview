@@ -6,7 +6,6 @@ using Dameview.Settings;
 using Dameview.UI.Components;
 using Dameview.UI.Foundation;
 using Dameview.UI.Layout;
-using Dameview.UI.Workspace;
 using Dameview.Viewing;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
@@ -32,7 +31,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private readonly IImagePipeline _images;
     private readonly Action<string> _openImage;
     private readonly Action<string> _openInNewTab;
-    private readonly WorkspaceDragGesture _drag;
+    private readonly UiDragGesture _drag;
     private readonly Action<string, PointF>? _contextMenuRequested;
     private readonly Scrollbar _scrollbar;
     private readonly Button _flattenButton;
@@ -64,14 +63,14 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         Action toggleFlattenFolder,
         Action<UiElement> showSortMenu,
         Action<string> setNameFilter,
-        Action<string, WorkspaceDragEvent>? dragPointer = null,
+        Action<string, UiDragEvent>? dragPointer = null,
         Action<string, PointF>? contextMenuRequested = null)
     {
         _thumbnailScaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
         _images = images;
         _openImage = openImage;
         _openInNewTab = openInNewTab;
-        _drag = new WorkspaceDragGesture(drag => dragPointer?.Invoke(_pressedPath!, drag));
+        _drag = new UiDragGesture(drag => dragPointer?.Invoke(_pressedPath!, drag));
         _contextMenuRequested = contextMenuRequested;
         _scrollbar = new Scrollbar(SetScrollOffset);
         _flattenButton = new Button(

@@ -493,18 +493,18 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void HandleFileDrag(in WindowFileDragEvent input)
     {
-        WorkspaceDragEventKind kind = input.Kind switch
+        UiDragEventKind kind = input.Kind switch
         {
-            WindowFileDragKind.Entered => WorkspaceDragEventKind.Started,
-            WindowFileDragKind.Moved => WorkspaceDragEventKind.Moved,
-            WindowFileDragKind.Dropped => WorkspaceDragEventKind.Completed,
-            WindowFileDragKind.Left => WorkspaceDragEventKind.Cancelled,
+            WindowFileDragKind.Entered => UiDragEventKind.Started,
+            WindowFileDragKind.Moved => UiDragEventKind.Moved,
+            WindowFileDragKind.Dropped => UiDragEventKind.Completed,
+            WindowFileDragKind.Left => UiDragEventKind.Cancelled,
             _ => throw new ArgumentOutOfRangeException(nameof(input)),
         };
         var position = new PointF(
             UiDpi.PixelsToDips(input.Position.X, _host.Root.Dpi),
             UiDpi.PixelsToDips(input.Position.Y, _host.Root.Dpi));
-        _dragController.HandleExternalFiles(input.Paths, new WorkspaceDragEvent(kind, position));
+        _dragController.HandleExternalFiles(input.Paths, new UiDragEvent(kind, position));
     }
 
     // Every child is a layer covering the whole window, stacked in the order they were added.

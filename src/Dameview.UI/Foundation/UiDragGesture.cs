@@ -1,12 +1,12 @@
 using System.Drawing;
 
-namespace Dameview.UI.Workspace;
+namespace Dameview.UI.Foundation;
 
 /// <summary>
-/// Turns a held press into a workspace drag once the pointer has moved far enough that it
+/// Turns a held press into a drag once the pointer has moved far enough that it
 /// can't be a slightly shaky click.
 /// </summary>
-internal sealed class WorkspaceDragGesture(Action<WorkspaceDragEvent> raise)
+internal sealed class UiDragGesture(Action<UiDragEvent> raise)
 {
     private const float ThresholdDips = 4.0f;
 
@@ -28,30 +28,30 @@ internal sealed class WorkspaceDragGesture(Action<WorkspaceDragEvent> raise)
                 || MathF.Abs(position.Y - _pressPosition.Y) >= ThresholdDips))
         {
             _dragging = true;
-            raise(new WorkspaceDragEvent(WorkspaceDragEventKind.Started, position));
+            raise(new UiDragEvent(UiDragEventKind.Started, position));
         }
 
         if (_dragging)
         {
-            raise(new WorkspaceDragEvent(WorkspaceDragEventKind.Moved, position));
+            raise(new UiDragEvent(UiDragEventKind.Moved, position));
         }
 
         return _dragging;
     }
 
     /// <returns>Whether the press had become a drag.</returns>
-    internal bool Release(PointF position) => End(WorkspaceDragEventKind.Completed, position);
+    internal bool Release(PointF position) => End(UiDragEventKind.Completed, position);
 
     /// <returns>Whether the press had become a drag.</returns>
-    internal bool Cancel(PointF position) => End(WorkspaceDragEventKind.Cancelled, position);
+    internal bool Cancel(PointF position) => End(UiDragEventKind.Cancelled, position);
 
-    private bool End(WorkspaceDragEventKind kind, PointF position)
+    private bool End(UiDragEventKind kind, PointF position)
     {
         bool wasDragging = _dragging;
         _dragging = false;
         if (wasDragging)
         {
-            raise(new WorkspaceDragEvent(kind, position));
+            raise(new UiDragEvent(kind, position));
         }
 
         return wasDragging;

@@ -26,7 +26,7 @@ internal sealed class ViewerTabStrip : UiElement
     private readonly Button _addButton;
     private readonly Action<int> _selectionChanged;
     private readonly Action<ViewerTab> _closeRequested;
-    private readonly WorkspaceDragGesture _drag;
+    private readonly UiDragGesture _drag;
     private readonly Action<ViewerTab, UiElement, PointF>? _contextMenuRequested;
     private readonly ScrollOffsetController _scrollOffset = new();
     private readonly AnimatedFloat _drawnTabWidth;
@@ -50,12 +50,12 @@ internal sealed class ViewerTabStrip : UiElement
         Action<int> selectionChanged,
         Action<ViewerTab> closeRequested,
         Action addRequested,
-        Action<TabGrab, WorkspaceDragEvent>? dragPointer = null,
+        Action<TabGrab, UiDragEvent>? dragPointer = null,
         Action<ViewerTab, UiElement, PointF>? contextMenuRequested = null)
     {
         _selectionChanged = selectionChanged;
         _closeRequested = closeRequested;
-        _drag = new WorkspaceDragGesture(drag =>
+        _drag = new UiDragGesture(drag =>
         {
             if (_pressed is { } pressed)
             {

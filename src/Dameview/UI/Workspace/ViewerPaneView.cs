@@ -42,7 +42,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         ICommandRunner commands,
         ViewerContextMenus contextMenus,
         Action<int> selectTab,
-        Action<ViewerPane, TabGrab, WorkspaceDragEvent> tabDragPointer,
+        Action<ViewerPane, TabGrab, UiDragEvent> tabDragPointer,
         ViewerKeyBindings keyBindings,
         ImageDetailsReader detailsReader)
     {
