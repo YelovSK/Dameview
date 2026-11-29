@@ -122,7 +122,7 @@ public sealed class ViewerTabStripTests
             () => { });
         var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
         string? reported = null;
-        root.ToolTipTargetChanged += _ => reported = tabs.HoveredTab?.Tab.Label;
+        root.ToolTipTargetChanged += hovered => reported = (hovered as ViewerTabView)?.Info.Label;
         root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
 
         root.HandlePointer(new WindowPointerEvent(
@@ -255,21 +255,18 @@ public sealed class ViewerTabStripTests
         root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
 
         tabs.SetTabs([tabItems[1], tabItems[0]], 1);
-        root.HandlePointer(new WindowPointerEvent(
-            WindowPointerEventKind.Moved,
-            new PointF(30.0f, ViewerTabStrip.HeightDips / 2.0f)));
-        Assert.AreEqual("One", tabs.HoveredTab?.Tab.Label, "The moved tab is still drawn where it was.");
+        Assert.AreEqual("One", LabelAt(tabs, 30.0f), "The moved tab is still drawn where it was.");
 
         for (int frame = 0; frame < 60; frame++)
         {
             root.Update(new UiUpdateContext(1.0 / 60.0));
         }
 
-        root.HandlePointer(new WindowPointerEvent(
-            WindowPointerEventKind.Moved,
-            new PointF(31.0f, ViewerTabStrip.HeightDips / 2.0f)));
-        Assert.AreEqual("Two", tabs.HoveredTab?.Tab.Label);
+        Assert.AreEqual("Two", LabelAt(tabs, 31.0f));
     }
+
+    private static string? LabelAt(ViewerTabStrip tabs, float x) =>
+        (tabs.HitTest(new PointF(x, ViewerTabStrip.HeightDips / 2.0f)) as ViewerTabView)?.Info.Label;
 
     private static ViewerTabInfo[] Tabs(params string[] labels) =>
         [.. labels.Select(label => new ViewerTabInfo(TestTabs.Create(), label, $"C:\\{label}.png"))];

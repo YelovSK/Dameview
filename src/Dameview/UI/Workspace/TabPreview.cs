@@ -27,9 +27,7 @@ internal sealed class TabPreview : UiElement, IDisposable
     private string? _path;
     // Outlives the path while the panel fades out.
     private string _caption = string.Empty;
-    // Kept as the strip and the tab's place in it, so the preview follows the strip if it moves.
-    private ViewerTabStrip? _strip;
-    private RectangleF _tabBounds;
+    private ViewerTabView? _tab;
     private long _hoverStarted;
     private bool _waiting;
 
@@ -42,17 +40,16 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     internal override bool IsHitTestVisible => false;
 
-    /// <summary>Follows the hovered element, previewing the tab under the pointer if it is a tab strip.</summary>
+    /// <summary>Follows the hovered element, previewing it if it is a tab.</summary>
     internal void Show(UiElement? hovered)
     {
-        if (hovered is not ViewerTabStrip { HoveredTab: { Tab.ImagePath: string path } tab } strip)
+        if (hovered is not ViewerTabView { Info.ImagePath: string path } tab)
         {
             Hide();
             return;
         }
 
-        _strip = strip;
-        _tabBounds = tab.Bounds;
+        _tab = tab;
         InvalidateLayout();
         if (_panel.IsVisible && _thumbnail is not null)
         {
@@ -81,12 +78,7 @@ internal sealed class TabPreview : UiElement, IDisposable
 
     protected override void ArrangeCore(SizeF finalSize)
     {
-        RectangleF anchor = _tabBounds;
-        if (_strip is not null)
-        {
-            anchor.Offset(_strip.GetBoundsRelativeTo(this).Location);
-        }
-
+        RectangleF anchor = _tab?.GetBoundsRelativeTo(this) ?? RectangleF.Empty;
         _panel.Arrange(GetPanelBounds(finalSize, anchor));
     }
 

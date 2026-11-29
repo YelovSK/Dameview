@@ -198,7 +198,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
         var background = new RoundedRectangle(bounds, UiDesign.ControlCornerRadius, UiDesign.ControlCornerRadius);
         context.FillRoundedRectangle(background, context.Palette.Background);
         ViewerTabStrip.DrawHighlight(context, bounds, activeAmount: 1.0f);
-        ViewerTabStrip.DrawTab(context, tab.Label, bounds, context.Palette.PrimaryText, showsClose: true, closeHovered: false);
+        ViewerTabView.Draw(context, tab.Label, bounds, context.Palette.PrimaryText, showsClose: true, closeHovered: false);
     }
 
     private void DrawGhost(in UiDrawContext context, RectangleF bounds)
