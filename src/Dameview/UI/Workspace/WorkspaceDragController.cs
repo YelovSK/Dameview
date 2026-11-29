@@ -10,13 +10,15 @@ internal sealed class WorkspaceDragController
 {
     // How far into a pane, as a fraction of its size, an edge still splits it.
     private const float SplitEdgeFraction = 0.35f;
+    // How far above or below its tab strip a dragged tab can stray before it comes off.
+    private const float DetachDistanceDips = 28.0f;
 
     private readonly UiElement _coordinateSpace;
     private readonly WorkspaceView _workspaceView;
     private readonly WorkspaceDragOverlay _overlay;
     private readonly IViewerActions _commands;
     private WorkspaceDragPayload? _payload;
-    private WorkspaceDropTarget? _target;
+    private ViewerPaneView? _attached;
 
     internal WorkspaceDragController(
         UiElement coordinateSpace,
@@ -30,10 +32,10 @@ internal sealed class WorkspaceDragController
         _commands = commands;
     }
 
-
+    /// <param name="input">A drag of a tab, in its tab strip's coordinates.</param>
     internal void HandleTabPointer(
         ViewerPane pane,
-        int tabIndex,
+        TabGrab grab,
         WorkspaceDragEvent input)
     {
         ViewerPaneView? paneView = _workspaceView.FindPaneView(pane);
@@ -43,18 +45,24 @@ internal sealed class WorkspaceDragController
             return;
         }
 
-        RectangleF paneBounds = paneView.GetBoundsRelativeTo(_coordinateSpace);
-        PointF point = new(input.Position.X + paneBounds.X, input.Position.Y + paneBounds.Y);
+        ViewerTabStrip strip = paneView.TabStrip;
+        PointF stripOrigin = strip.GetBoundsRelativeTo(_coordinateSpace).Location;
+        PointF point = new(input.Position.X + stripOrigin.X, input.Position.Y + stripOrigin.Y);
         if (input.Kind == WorkspaceDragEventKind.Started)
         {
-            if ((uint)tabIndex >= (uint)pane.Count)
+            ViewerTab tab = grab.Tab.Tab;
+            if (!pane.Tabs.Contains(tab) || strip.GetTabBounds(tab) is not { } tabBounds)
             {
                 return;
             }
 
-            ViewerTab tab = pane.Tabs[tabIndex];
-            var info = ViewerTabInfo.For(tab);
-            Start(new TabDragPayload(pane, tab, info.Label, info.ImagePath), point);
+            tabBounds.Offset(stripOrigin);
+            EndPreviews();
+            _payload = new TabDragPayload(pane, grab.Tab, grab.Offset);
+            // The drag starts on its strip, however far below it the threshold was crossed.
+            _attached = paneView;
+            _overlay.ShowTab(grab.Tab, tabBounds, grab.Offset);
+            Update(point);
             return;
         }
 
@@ -100,12 +108,14 @@ internal sealed class WorkspaceDragController
     internal void Cancel()
     {
         _payload = null;
-        _target = null;
+        _attached = null;
+        EndPreviews();
         _overlay.Hide();
     }
 
     private void Start(WorkspaceDragPayload payload, PointF point)
     {
+        EndPreviews();
         _payload = payload;
         _overlay.Show(payload.Label, payload.ImagePath);
         Update(point);
@@ -118,21 +128,42 @@ internal sealed class WorkspaceDragController
             return;
         }
 
-        if (kind == WorkspaceDragEventKind.Cancelled)
+        // Closing the tab while dragging it leaves nothing to drop.
+        if (_payload is TabDragPayload dragged && !dragged.SourcePane.Tabs.Contains(dragged.Tab.Tab))
         {
             Cancel();
             return;
         }
 
-        Update(point);
-        if (kind != WorkspaceDragEventKind.Completed)
+        WorkspaceDropTarget? target = kind == WorkspaceDragEventKind.Cancelled ? null : Update(point);
+        if (kind is not (WorkspaceDragEventKind.Completed or WorkspaceDragEventKind.Cancelled))
         {
             return;
         }
 
         WorkspaceDragPayload payload = _payload;
-        WorkspaceDropTarget? target = _target;
+        ViewerTabStrip? attachedStrip = _attached?.TabStrip;
+        float droppedX = attachedStrip?.DraggedTabBounds.X ?? 0.0f;
         Cancel();
+
+        // A tab dropped on nothing goes back to where it was.
+        if (payload is TabDragPayload tab)
+        {
+            ViewerTab droppedTab = tab.Tab.Tab;
+            if (target is not null)
+            {
+                _commands.MoveTab(tab.SourcePane, droppedTab, target);
+            }
+
+            // Over the strip it ends up in, it slides on into its slot. Anywhere else it just shows up there.
+            attachedStrip?.PlaceTab(droppedTab, droppedX);
+            return;
+        }
+
+        if (kind == WorkspaceDragEventKind.Cancelled)
+        {
+            return;
+        }
 
         // Dropping files on nothing still opens them.
         if (payload is ExternalFilesDragPayload files)
@@ -141,20 +172,9 @@ internal sealed class WorkspaceDragController
             return;
         }
 
-        if (target is null)
+        if (target is not null && payload is ImageDragPayload image)
         {
-            return;
-        }
-
-        switch (payload)
-        {
-            case TabDragPayload tab:
-                _commands.MoveTab(tab.SourcePane, tab.Tab, target);
-                break;
-
-            case ImageDragPayload image:
-                _commands.OpenImageInNewTab(image.Path, target);
-                break;
+            _commands.OpenImageInNewTab(image.Path, target);
         }
     }
 
@@ -176,61 +196,118 @@ internal sealed class WorkspaceDragController
         }
     }
 
-    private void Update(PointF point)
+    private void EndPreviews()
     {
-        _target = null;
-        RectangleF insertionMarker = RectangleF.Empty;
-        RectangleF landingBounds = RectangleF.Empty;
-
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
-            RectangleF paneBounds = paneView.GetBoundsRelativeTo(_coordinateSpace);
-            // Panes covered by a maximized one are hidden with stale bounds.
-            if (!paneView.IsVisible || !paneBounds.Contains(point))
+            paneView.TabStrip.EndDrag();
+        }
+    }
+
+    /// <returns>Where the drag would drop, if anywhere.</returns>
+    private WorkspaceDropTarget? Update(PointF point)
+    {
+        _attached = FindAttachedPane(point);
+        ShowDragOnStrips(point);
+        if (_attached is { } attached)
+        {
+            ViewerTabStrip strip = attached.TabStrip;
+            _overlay.Update(point, () => GetDraggedTabBounds(strip), RectangleF.Empty);
+            return new WorkspaceTabDropTarget(attached.Pane, strip.DropSlot);
+        }
+
+        (WorkspaceDropTarget? target, RectangleF landingBounds) = FindPaneTarget(point);
+        _overlay.Update(point, null, landingBounds);
+        return target;
+    }
+
+    private void ShowDragOnStrips(PointF point)
+    {
+        var tab = _payload as TabDragPayload;
+        // Anything but a tab is held by its middle.
+        float grabOffset = tab?.GrabOffset ?? 0.5f;
+        foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
+        {
+            ViewerTabStrip strip = paneView.TabStrip;
+            (float X, float GrabOffset)? pointer = null;
+            if (paneView == _attached)
+            {
+                float x = point.X - strip.GetBoundsRelativeTo(_coordinateSpace).X;
+                pointer = (x, grabOffset);
+            }
+
+            strip.ShowDrag(tab?.Tab.Tab, pointer);
+        }
+    }
+
+    private RectangleF GetDraggedTabBounds(ViewerTabStrip strip)
+    {
+        RectangleF bounds = strip.DraggedTabBounds;
+        bounds.Offset(strip.GetBoundsRelativeTo(_coordinateSpace).Location);
+        return bounds;
+    }
+
+    /// <returns>A drop into the pane under the point or a split of it, and the area the drop would take.</returns>
+    private (WorkspaceDropTarget? Target, RectangleF LandingBounds) FindPaneTarget(PointF point)
+    {
+        // Panes covered by a maximized one are hidden with stale bounds.
+        ViewerPaneView? paneView = _workspaceView.PaneViews.FirstOrDefault(
+            view => view.IsVisible && view.GetBoundsRelativeTo(_coordinateSpace).Contains(point));
+        if (paneView is null)
+        {
+            return (null, RectangleF.Empty);
+        }
+
+        RectangleF contentBounds = paneView.ContentBounds;
+        contentBounds.Offset(paneView.GetBoundsRelativeTo(_coordinateSpace).Location);
+        if (!contentBounds.Contains(point))
+        {
+            return (null, RectangleF.Empty);
+        }
+
+        ViewerPane pane = paneView.Pane;
+        bool fromThisPane = _payload is TabDragPayload tab && ReferenceEquals(tab.SourcePane, pane);
+        // An empty pane has nothing to split away from, so all of it takes the drop.
+        if (pane.IsEmpty || GetSplitSide(contentBounds, point) is not { } side)
+        {
+            // Dropping a tab into the pane it came from would change nothing.
+            return fromThisPane
+                ? (null, RectangleF.Empty)
+                : (new WorkspaceTabDropTarget(pane, pane.Count), contentBounds);
+        }
+
+        if (fromThisPane && pane.Count == 1)
+        {
+            return (null, RectangleF.Empty);
+        }
+
+        return (new WorkspacePaneDropTarget(pane, side), GetLandingBounds(contentBounds, side));
+    }
+
+    // A tab strip right under the pointer takes the drag. The one that has it keeps it a little past its edges.
+    private ViewerPaneView? FindAttachedPane(PointF point)
+    {
+        ViewerPaneView? kept = null;
+        foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
+        {
+            if (!paneView.IsVisible || !paneView.TabStrip.IsVisible)
             {
                 continue;
             }
 
-            PointF panePoint = new(point.X - paneBounds.X, point.Y - paneBounds.Y);
-            int insertionIndex = paneView.GetTabInsertionIndex(panePoint);
-            if (insertionIndex >= 0)
+            RectangleF bounds = paneView.TabStrip.GetBoundsRelativeTo(_coordinateSpace);
+            if (bounds.Contains(point))
             {
-                _target = new WorkspaceTabDropTarget(paneView.Pane, insertionIndex);
-                insertionMarker = paneView.GetTabInsertionMarkerBounds(insertionIndex);
-                insertionMarker.Offset(paneBounds.Location);
-                break;
+                return paneView;
             }
 
-            RectangleF contentBounds = paneView.ContentBounds;
-            contentBounds.Offset(paneBounds.Location);
-            if (!contentBounds.Contains(point))
+            if (paneView == _attached && RectangleF.Inflate(bounds, 0.0f, DetachDistanceDips).Contains(point))
             {
-                break;
+                kept = paneView;
             }
-
-            ViewerPane pane = paneView.Pane;
-            bool fromThisPane = _payload is TabDragPayload tab && ReferenceEquals(tab.SourcePane, pane);
-            // An empty pane has nothing to split away from, so all of it takes the drop.
-            WorkspacePaneDropSide? side = pane.IsEmpty ? null : GetSplitSide(contentBounds, point);
-            if (side is null)
-            {
-                // Dropping a tab into the pane it came from would change nothing.
-                if (!fromThisPane)
-                {
-                    _target = new WorkspaceTabDropTarget(pane, pane.Count);
-                    landingBounds = contentBounds;
-                }
-            }
-            else if (!fromThisPane || pane.Count > 1)
-            {
-                _target = new WorkspacePaneDropTarget(pane, side.Value);
-                landingBounds = GetLandingBounds(contentBounds, side.Value);
-            }
-
-            break;
         }
 
-        _overlay.Update(point, insertionMarker, landingBounds);
+        return kept;
     }
 
     /// <summary>Picks the pane edge the point is nearest to, relative to the pane's size.</summary>
@@ -269,8 +346,8 @@ internal sealed class WorkspaceDragController
     // The image path is what the drag shows a thumbnail of.
     private closed record WorkspaceDragPayload(string Label, string? ImagePath);
 
-    private sealed record TabDragPayload(ViewerPane SourcePane, ViewerTab Tab, string TabLabel, string? TabPath)
-        : WorkspaceDragPayload(TabLabel, TabPath);
+    private sealed record TabDragPayload(ViewerPane SourcePane, ViewerTabInfo Tab, float GrabOffset)
+        : WorkspaceDragPayload(Tab.Label, Tab.ImagePath);
 
     private sealed record ImageDragPayload(string Path, string ImageLabel)
         : WorkspaceDragPayload(ImageLabel, Path);

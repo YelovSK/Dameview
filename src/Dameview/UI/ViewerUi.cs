@@ -87,7 +87,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
                 app,
                 _contextMenus,
                 index => app.SelectTab(pane, index),
-                (tabPane, tabIndex, input) => _dragController!.HandleTabPointer(tabPane, tabIndex, input),
+                (tabPane, grab, input) => _dragController!.HandleTabPointer(tabPane, grab, input),
                 _keyBindings,
                 detailsReader)
             {

@@ -77,19 +77,15 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
         return tab;
     }
 
+    /// <param name="insertionIndex">Where the tab goes among the pane's other tabs, which is also where it ends up.</param>
     internal void MoveTab(ViewerTab tab, int insertionIndex)
     {
         ArgumentNullException.ThrowIfNull(tab);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)insertionIndex, (uint)_tabs.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)insertionIndex, (uint)_tabs.Count);
         int sourceIndex = _tabs.IndexOf(tab);
         if (sourceIndex < 0)
         {
             throw new ArgumentException("The tab does not belong to this pane.", nameof(tab));
-        }
-
-        if (sourceIndex < insertionIndex)
-        {
-            insertionIndex--;
         }
 
         if (sourceIndex == insertionIndex)

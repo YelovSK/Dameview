@@ -431,6 +431,20 @@ public sealed class ViewerWorkspaceTests
     }
 
     [TestMethod]
+    public void ReorderingToTheRightCountsTheSlotAmongTheOtherTabs()
+    {
+        using var workspace = new ViewerWorkspace(TestTabs.Create);
+        ViewerPane pane = workspace.ActivePane;
+        ViewerTab first = pane.ActiveTab;
+        workspace.OpenImageInNewTab(@"C:\second\image.png");
+        workspace.OpenImageInNewTab(@"C:\third\image.png");
+
+        Assert.IsTrue(workspace.MoveTab(pane, first, new WorkspaceTabDropTarget(pane, 1)));
+
+        Assert.AreSame(first, pane.Tabs[1]);
+    }
+
+    [TestMethod]
     public void MovingATabBetweenPanesTransfersItsSessionWithoutDisposingIt()
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);

@@ -176,7 +176,7 @@ internal sealed class WorkspaceView : UiElement, IDisposable
         _content?.Arrange(bounds);
         if (_maximizedLayer.Pane is not null)
         {
-            _maximizedLayer.Arrange(Lerp(_maximizedSlot.GetBoundsRelativeTo(this), bounds, _maximizeProgress.Current));
+            _maximizedLayer.Arrange(RectangleMath.Lerp(_maximizedSlot.GetBoundsRelativeTo(this), bounds, _maximizeProgress.Current));
         }
     }
 
@@ -280,12 +280,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
             }
         }
     }
-
-    private static RectangleF Lerp(RectangleF from, RectangleF to, float amount) => new(
-        from.X + ((to.X - from.X) * amount),
-        from.Y + ((to.Y - from.Y) * amount),
-        from.Width + ((to.Width - from.Width) * amount),
-        from.Height + ((to.Height - from.Height) * amount));
 
     private bool CollapseInPlace(ViewerPaneView paneView)
     {

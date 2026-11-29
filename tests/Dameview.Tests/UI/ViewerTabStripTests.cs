@@ -181,20 +181,69 @@ public sealed class ViewerTabStripTests
     }
 
     [TestMethod]
-    public void TabInsertionUsesTheNearestGap()
+    public void DropGapOpensUnderTheDraggedItem()
     {
-        var tabs = new ViewerTabStrip(
-            Tabs("One", "Two"),
-            0,
-            _ => { },
-            _ => { },
-            () => { });
+        var tabs = new ViewerTabStrip(Tabs("One", "Two"), 0, _ => { }, _ => { }, () => { });
         var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(500.0f, ViewerTabStrip.HeightDips));
 
-        Assert.AreEqual(0, tabs.GetInsertionIndex(new PointF(20.0f, 18.0f)));
-        Assert.AreEqual(1, tabs.GetInsertionIndex(new PointF(150.0f, 18.0f)));
-        Assert.AreEqual(2, tabs.GetInsertionIndex(new PointF(340.0f, 18.0f)));
+        tabs.ShowDrag(null, (0.0f, 0.5f));
+        Assert.AreEqual(0, tabs.DropSlot);
+        tabs.ShowDrag(null, (230.0f, 0.5f));
+        Assert.AreEqual(1, tabs.DropSlot);
+        tabs.ShowDrag(null, (499.0f, 0.5f));
+        Assert.AreEqual(2, tabs.DropSlot);
+    }
+
+    [TestMethod]
+    public void DraggedTabLeavesItsSlotToTheOthers()
+    {
+        ViewerTabInfo[] tabItems = Tabs("One", "Two");
+        var tabs = new ViewerTabStrip(tabItems, 0, _ => { }, _ => { }, () => { });
+        var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(500.0f, ViewerTabStrip.HeightDips));
+
+        tabs.ShowDrag(tabItems[0].Tab, (499.0f, 0.5f));
+
+        Assert.AreEqual(1, tabs.DropSlot, "Past the other tab is the last slot left.");
+    }
+
+    [TestMethod]
+    public void DragNearTheEndOfOverflowingTabsScrollsThemWhileThePointerRests()
+    {
+        var tabs = new ViewerTabStrip(Tabs("One", "Two", "Three", "Four"), 0, _ => { }, _ => { }, () => { });
+        var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(300.0f, ViewerTabStrip.HeightDips));
+        tabs.ShowDrag(null, (255.0f, 0.5f));
+        int slotBefore = tabs.DropSlot;
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            root.Update(new UiUpdateContext(1.0 / 60.0));
+        }
+
+        Assert.IsTrue(tabs.ScrollOffset > 0.0f);
+        Assert.IsTrue(tabs.DropSlot > slotBefore);
+    }
+
+    [TestMethod]
+    public void PlacedTabSlidesIntoItsSlotFromWhereItWasDropped()
+    {
+        ViewerTabInfo[] tabItems = Tabs("One", "Two");
+        var tabs = new ViewerTabStrip(tabItems, 0, _ => { }, _ => { }, () => { });
+        var root = new UiRoot(tabs, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(400.0f, ViewerTabStrip.HeightDips));
+        RectangleF? slot = tabs.GetTabBounds(tabItems[0].Tab);
+
+        tabs.PlaceTab(tabItems[0].Tab, 150.0f);
+        Assert.AreEqual(150.0f, tabs.GetTabBounds(tabItems[0].Tab)!.Value.X, 0.01f);
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            root.Update(new UiUpdateContext(1.0 / 60.0));
+        }
+
+        Assert.AreEqual(slot, tabs.GetTabBounds(tabItems[0].Tab));
     }
 
     [TestMethod]

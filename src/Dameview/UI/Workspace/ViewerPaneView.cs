@@ -21,7 +21,6 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal const float TabRowHeightDips = ViewerTabStrip.HeightDips + (2.0f * UiDesign.SmallSpacing);
 
     private readonly ImagePanel _imagePanel;
-    private readonly ViewerTabStrip _viewerTabs;
     private readonly TabRow _tabRow;
     private readonly EmptyStatePanel _emptyStatePanel;
     private readonly Overlay _contentOverlay;
@@ -43,7 +42,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         ICommandRunner commands,
         ViewerContextMenus contextMenus,
         Action<int> selectTab,
-        Action<ViewerPane, int, WorkspaceDragEvent> tabDragPointer,
+        Action<ViewerPane, TabGrab, WorkspaceDragEvent> tabDragPointer,
         ViewerKeyBindings keyBindings,
         ImageDetailsReader detailsReader)
     {
@@ -62,14 +61,14 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             session.Animator,
             point => contextMenus.ShowForImage(Pane.ActiveTab, _imagePanel!, point),
             direction => Run(direction > 0 ? AppCommands.NextImage : AppCommands.PreviousImage, Pane.ActiveTab));
-        _viewerTabs = new ViewerTabStrip(
+        TabStrip = new ViewerTabStrip(
             GetTabs(),
             pane.ActiveIndex,
             selectTab,
             index => Run(AppCommands.CloseTab, pane.Tabs[index]),
             () => Run(AppCommands.NewTab, pane.ActiveTab),
-            (index, input) => tabDragPointer(Pane, index, TranslateTabStripEvent(input)),
-            (index, point) => contextMenus.ShowForTab(Pane.Tabs[index], _viewerTabs!, point))
+            (grab, input) => tabDragPointer(Pane, grab, input),
+            (index, point) => contextMenus.ShowForTab(Pane.Tabs[index], TabStrip!, point))
         {
             Margin = TabStripMargin,
         };
@@ -89,7 +88,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             Margin = new UiThickness(UiDesign.WindowMargin),
         };
         _contentOverlay = new Overlay(_imagePanel, _emptyStatePanel, _toolbarPanel, _statusPanel);
-        _tabRow = new TabRow(_viewerTabs);
+        _tabRow = new TabRow(TabStrip);
 
         AddChild(new StackPanel(UiOrientation.Vertical, _tabRow, _contentOverlay)
         {
@@ -108,10 +107,10 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal bool HasStatus => HasImage
         || _state.Message is not null
         || _state.FolderError is not null;
+    internal ViewerTabStrip TabStrip { get; }
     internal RectangleF ContentBounds => _contentOverlay.GetBoundsRelativeTo(this);
     internal UiElement FocusScope => HasImage ? _toolbarPanel : _emptyStatePanel;
 
-    internal RectangleF TabStripBounds => _viewerTabs.GetBoundsRelativeTo(this);
     internal override bool ObservePointerMoves => true;
 
     internal bool ChromeVisible
@@ -165,7 +164,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal bool IsActivePane
     {
-        set => _viewerTabs.IsActive = value;
+        set => TabStrip.IsActive = value;
     }
 
     private void UpdateChromeVisibility()
@@ -174,9 +173,9 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         _imagePanel.IsVisible = hasImage;
         _emptyStatePanel.IsVisible = !hasImage && !_state.IsLoading;
         // A single tab that holds nothing is not worth a strip to switch between.
-        _viewerTabs.IsVisible = ChromeVisible && (Pane.Count > 1 || hasImage);
+        TabStrip.IsVisible = ChromeVisible && (Pane.Count > 1 || hasImage);
         // The title bar stays to drag the window by even with no tabs to show.
-        _tabRow.IsVisible = _viewerTabs.IsVisible || _tabRow.InTitleBar;
+        _tabRow.IsVisible = TabStrip.IsVisible || _tabRow.InTitleBar;
         _toolbarPanel.IsPresent = ChromeVisible && hasImage && _pointerNearToolbar;
         _statusPanel.IsPresent = ChromeVisible && HasStatus && (_pointerNearStatus || _statusPanel.HasMessage || _statusPanel.IsExpanded);
     }
@@ -257,25 +256,12 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal void ApplyTabs()
     {
-        _viewerTabs.SetTabs(GetTabs(), Pane.ActiveIndex);
+        TabStrip.SetTabs(GetTabs(), Pane.ActiveIndex);
         UpdateChromeVisibility();
         InvalidateLayout();
     }
 
     private ViewerTabInfo[] GetTabs() => [.. Pane.Tabs.Select(ViewerTabInfo.For)];
-
-    internal int GetTabInsertionIndex(PointF panePoint)
-    {
-        RectangleF bounds = TabStripBounds;
-        return _viewerTabs.GetInsertionIndex(new PointF(panePoint.X - bounds.X, panePoint.Y - bounds.Y));
-    }
-
-    internal RectangleF GetTabInsertionMarkerBounds(int insertionIndex)
-    {
-        RectangleF bounds = _viewerTabs.GetInsertionMarkerBounds(insertionIndex);
-        bounds.Offset(TabStripBounds.Location);
-        return bounds;
-    }
 
     /// <summary>Catches up with model changes nothing reported, once per frame before drawing.</summary>
     internal void RefreshFromModel()
@@ -354,15 +340,6 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         _infoCancellation?.Cancel();
         _emptyStatePanel.Dispose();
         _imagePanel.Dispose();
-    }
-
-    private WorkspaceDragEvent TranslateTabStripEvent(WorkspaceDragEvent input)
-    {
-        RectangleF stripBounds = TabStripBounds;
-        return input with
-        {
-            Position = new PointF(input.Position.X + stripBounds.X, input.Position.Y + stripBounds.Y),
-        };
     }
 
     private void ApplyDisplayedImage(ImageLoaded displayed)
