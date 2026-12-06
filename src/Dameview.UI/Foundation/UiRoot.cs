@@ -400,7 +400,6 @@ internal sealed class UiRoot
         FocusedElement = element;
         previous?.SetVisualState(UiVisualState.Focused, false);
         element?.SetVisualState(UiVisualState.Focused, true);
-        UpdateFocusWithin(previous, element);
 
         if (element is not null)
         {
@@ -660,28 +659,6 @@ internal sealed class UiRoot
         foreach (UiElement child in element.Children)
         {
             CollectFocusable(child, result);
-        }
-    }
-
-    private static void UpdateFocusWithin(UiElement? previous, UiElement? current)
-    {
-        HashSet<UiElement> currentAncestors = [];
-        for (UiElement? element = current; element is not null; element = element.Parent)
-        {
-            currentAncestors.Add(element);
-        }
-
-        for (UiElement? element = previous; element is not null; element = element.Parent)
-        {
-            if (!currentAncestors.Contains(element))
-            {
-                element.SetFocusWithin(false);
-            }
-        }
-
-        for (UiElement? element = current; element is not null; element = element.Parent)
-        {
-            element.SetFocusWithin(true);
         }
     }
 

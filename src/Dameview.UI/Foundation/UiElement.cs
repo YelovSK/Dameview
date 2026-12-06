@@ -39,7 +39,6 @@ internal abstract class UiElement
     /// Their layout and update ticks say nothing about their own pixels, so those don't redraw them.
     /// </remarks>
     internal bool PaintedLastDraw { get; set; } = true;
-    internal bool HasFocusWithin { get; private set; }
     /// <summary>Shown after the pointer rests on this element or anything inside it.</summary>
     internal UiToolTip? ToolTip
     {
@@ -556,18 +555,6 @@ internal abstract class UiElement
     /// <summary>Requests that a descendant's bounds be brought into this element's visible region.</summary>
     internal virtual void BringIntoView(RectangleF descendantBounds) { }
 
-    /// <summary>Updates whether keyboard focus is somewhere in this element's subtree.</summary>
-    internal void SetFocusWithin(bool value)
-    {
-        if (HasFocusWithin == value)
-        {
-            return;
-        }
-
-        HasFocusWithin = value;
-        OnFocusWithinChanged();
-    }
-
     /// <summary>Connects this element and its descendants to a UI root.</summary>
     internal void AttachToRoot(UiRoot root)
     {
@@ -696,8 +683,6 @@ internal abstract class UiElement
     protected virtual void ObservePointerLeave() { }
     /// <summary>Called after one or more visual-state flags change.</summary>
     protected virtual void OnVisualStateChanged() { }
-    /// <summary>Called when focus enters or leaves this element's subtree.</summary>
-    protected virtual void OnFocusWithinChanged() { }
 
     private void OnPresenceChanged()
     {
