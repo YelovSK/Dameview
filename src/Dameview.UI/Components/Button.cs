@@ -15,7 +15,6 @@ internal enum UiButtonTone
 internal sealed class Button : InteractiveControl
 {
     private readonly Action _clicked;
-    private readonly float _backgroundInsetY;
     private readonly UiFont _font;
     private readonly UiButtonTone _tone;
     private readonly bool _filled;
@@ -27,14 +26,11 @@ internal sealed class Button : InteractiveControl
         Action clicked,
         string fontFamily = UiTypography.FontFamily,
         float fontSize = UiDesign.BodyFontSize,
-        float backgroundInsetY = 0.0f,
         UiButtonTone tone = UiButtonTone.Default,
         bool filled = true)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(backgroundInsetY);
         _label = label;
         _clicked = clicked;
-        _backgroundInsetY = backgroundInsetY;
         _tone = tone;
         _filled = filled;
         _font = new UiFont(fontSize, FontWeight.SemiBold, TextAlignment.Center, Family: fontFamily);
@@ -70,13 +66,8 @@ internal sealed class Button : InteractiveControl
     {
         float width = Bounds.Width;
         float height = Bounds.Height;
-        var bounds = new RectangleF(
-            0.0f,
-            _backgroundInsetY,
-            width,
-            MathF.Max(0.0f, height - 2.0f * _backgroundInsetY));
         var background = new RoundedRectangle(
-            bounds,
+            new RectangleF(0.0f, 0.0f, width, height),
             UiDesign.ControlCornerRadius,
             UiDesign.ControlCornerRadius);
         if (_filled)

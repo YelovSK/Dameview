@@ -401,19 +401,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     private bool HandleUiKey(WindowKeyEvent input)
     {
-        if (_popupHost.IsOpen)
-        {
-            if (input.Key == WindowKey.Escape)
-            {
-                return _popupHost.HandleEscape();
-            }
-
-            if (input.Key == WindowKey.Tab)
-            {
-                _popupHost.Close();
-            }
-        }
-
         if (_modalHost.IsOpen)
         {
             _host.Root.HandleKey(

@@ -1,6 +1,5 @@
 using System.Drawing;
 using Dameview.UI.Foundation;
-using Dameview.UI.Layout;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
@@ -14,7 +13,6 @@ internal sealed class Dropdown<T> : InteractiveControl
     private readonly Action<T> _changed;
     private readonly Choice<T>[] _options;
     private readonly PopupHost _popupHost;
-    private readonly PopupList _popupList;
 
     internal Dropdown(
         PopupHost popupHost,
@@ -31,8 +29,6 @@ internal sealed class Dropdown<T> : InteractiveControl
         _options = [.. options];
         _changed = changed;
         SelectedIndex = FindIndex(selectedValue);
-        _popupList = new PopupList(_options, SelectFromPopup);
-        _popupList.SelectedIndex = SelectedIndex;
     }
 
     internal bool IsOpen => HasVisualState(UiVisualState.Open);
@@ -48,12 +44,6 @@ internal sealed class Dropdown<T> : InteractiveControl
         if (!IsEnabled)
         {
             return false;
-        }
-
-        if (input.Key == WindowKey.Escape && IsOpen)
-        {
-            ClosePopup();
-            return true;
         }
 
         if (input.Key is WindowKey.Up or WindowKey.Down)
@@ -109,12 +99,21 @@ internal sealed class Dropdown<T> : InteractiveControl
     {
         if (IsOpen)
         {
-            ClosePopup();
+            _popupHost.Close();
             return;
         }
 
-        SetVisualState(UiVisualState.Open, true);
-        _popupHost.Show(this, _popupList, OnPopupClosed);
+        var items = new ContextMenuItem[_options.Length];
+        for (int index = 0; index < _options.Length; index++)
+        {
+            int optionIndex = index;
+            items[index] = new ContextMenuItem(
+                _options[index].Label,
+                () => SelectFromPopup(optionIndex),
+                IsChecked: index == SelectedIndex);
+        }
+
+        ContextMenu.ShowBelow(_popupHost, this, [items]);
     }
 
     protected override void OnVisualStateChanged()
@@ -122,7 +121,7 @@ internal sealed class Dropdown<T> : InteractiveControl
         base.OnVisualStateChanged();
         if (!IsEnabled && IsOpen)
         {
-            ClosePopup();
+            _popupHost.Close();
         }
     }
 
@@ -144,7 +143,6 @@ internal sealed class Dropdown<T> : InteractiveControl
         }
 
         SelectedIndex = index;
-        _popupList.SelectedIndex = index;
         InvalidateVisual();
         if (notify)
         {
@@ -155,87 +153,6 @@ internal sealed class Dropdown<T> : InteractiveControl
     private void SelectFromPopup(int index)
     {
         Select(index, notify: true);
-        ClosePopup();
         Root?.SetFocus(this);
-    }
-
-    private void ClosePopup() => _popupHost.Close();
-
-    private void OnPopupClosed()
-    {
-        SetVisualState(UiVisualState.Open, false);
-    }
-
-    private sealed class PopupList : UiElement
-    {
-        private const float HorizontalPadding = 4.0f;
-        private const float VerticalPadding = 2.0f;
-        private const float ItemHeight = 40.0f;
-        private const float MinimumWidth = 160.0f;
-
-        private readonly Button[] _buttons;
-        private readonly StackPanel _column;
-
-        internal PopupList(
-            IReadOnlyList<Choice<T>> options,
-            Action<int> selected)
-        {
-            _buttons = new Button[options.Count];
-            for (int index = 0; index < options.Count; index++)
-            {
-                int optionIndex = index;
-                _buttons[index] = new Button(
-                    options[index].Label,
-                    () => selected(optionIndex),
-                    backgroundInsetY: 2.0f);
-            }
-
-            _column = new StackPanel(UiOrientation.Vertical, _buttons)
-            {
-                Distribution = StackPanelDistribution.Equal,
-            };
-            AddChild(_column);
-        }
-
-        internal int SelectedIndex
-        {
-            set
-            {
-                for (int index = 0; index < _buttons.Length; index++)
-                {
-                    _buttons[index].IsSelected = index == value;
-                }
-            }
-        }
-
-
-        // The host widens the list to its dropdown.
-        protected override SizeF MeasureCore(SizeF availableSize)
-        {
-            var size = new SizeF(MinimumWidth, 2.0f * VerticalPadding + _buttons.Length * ItemHeight);
-            _column.Measure(new SizeF(
-                size.Width - 2.0f * HorizontalPadding,
-                size.Height - 2.0f * VerticalPadding));
-            return size;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            _column.Arrange(new RectangleF(
-                HorizontalPadding,
-                VerticalPadding,
-                MathF.Max(0.0f, finalSize.Width - 2.0f * HorizontalPadding),
-                MathF.Max(0.0f, finalSize.Height - 2.0f * VerticalPadding)));
-        }
-
-        protected override void DrawCore(in UiDrawContext context)
-        {
-            var surface = new RoundedRectangle(
-                new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-                UiDesign.ControlCornerRadius,
-                UiDesign.ControlCornerRadius);
-            context.FillRoundedRectangle(surface, context.Palette.Surface);
-            context.DrawRoundedRectangle(surface, context.Palette.SurfaceBorder);
-        }
     }
 }

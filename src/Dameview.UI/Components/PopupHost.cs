@@ -68,17 +68,6 @@ internal sealed class PopupHost : UiElement
         closed?.Invoke();
     }
 
-    internal bool HandleEscape()
-    {
-        if (!IsOpen)
-        {
-            return false;
-        }
-
-        Close();
-        return true;
-    }
-
     protected override SizeF MeasureCore(SizeF availableSize)
     {
         _presenter.Measure(new SizeF(

@@ -103,7 +103,7 @@ public sealed class InteractiveControlsTests
         AdvanceAnimation(root, size);
         Assert.IsTrue(presenter.Bounds.Height > collapsedHeight);
         // Found by type, so restructuring the presenter's nesting does not break this.
-        UiElement secondOption = Descendants(presenter).OfType<Button>().ElementAt(1);
+        UiElement secondOption = Descendants(presenter).OfType<InteractiveControl>().ElementAt(1);
         RectangleF optionBounds = secondOption.GetBoundsRelativeTo(scene);
         PointF center = new(optionBounds.Left + optionBounds.Width / 2.0f, optionBounds.Top + optionBounds.Height / 2.0f);
         root.HandlePointer(Pointer(WindowPointerEventKind.Pressed, center));
@@ -163,11 +163,7 @@ public sealed class InteractiveControlsTests
         root.HandleKey(new WindowKeyEvent(WindowKey.Enter), scene, wrapFocus: true, directionalNavigation: true);
         root.Arrange(size);
 
-        Assert.IsTrue(root.HandleKey(
-            new WindowKeyEvent(WindowKey.Escape),
-            scene,
-            wrapFocus: true,
-            directionalNavigation: true));
+        Assert.IsTrue(root.HandleCapturedKey(new WindowKeyEvent(WindowKey.Escape)));
         Assert.IsFalse(dropdown.IsOpen);
         root.HandleKey(new WindowKeyEvent(WindowKey.Enter), scene, wrapFocus: true, directionalNavigation: true);
         root.Arrange(size);
