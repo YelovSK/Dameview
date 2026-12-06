@@ -5,6 +5,7 @@ namespace Dameview.Imaging.Animation;
 internal sealed class AnimatedImagePlayer
 {
     private const int MaximumCatchUpFrames = 8;
+    private const double DecoderPollSeconds = 0.01;
     private readonly IAnimationSession _session;
     private readonly TimeProvider _timeProvider;
     private AnimationFrame _current;
@@ -26,7 +27,7 @@ internal sealed class AnimatedImagePlayer
 
     internal TimeSpan? NextFrameDelay => _finished
         ? null
-        : TimeSpan.FromSeconds(Math.Max(0.01, _remainingSeconds));
+        : TimeSpan.FromSeconds(_remainingSeconds > 0.0 ? _remainingSeconds : DecoderPollSeconds);
 
     /// <summary>Stops the clock until the next update, so time spent off screen is not played.</summary>
     internal void Pause()
@@ -50,7 +51,7 @@ internal sealed class AnimatedImagePlayer
         _remainingSeconds -= Math.Max(0.0, elapsedSeconds);
         bool changed = false;
         int transitions = 0;
-        while (_remainingSeconds <= 0.0 && transitions++ < MaximumCatchUpFrames)
+        while (_remainingSeconds <= 0.0 && transitions < MaximumCatchUpFrames)
         {
             if (!_session.TryGetReadyFrame(out AnimationFrame next))
             {
@@ -59,14 +60,24 @@ internal sealed class AnimatedImagePlayer
                 {
                     Error = _session.Error;
                 }
+                else
+                {
+                    _remainingSeconds = 0.0;
+                }
 
-                return false;
+                return changed;
             }
 
             _current = next;
             _remainingSeconds += ToSeconds(next.Duration);
             changed = true;
             _frameChanged = true;
+            transitions++;
+        }
+
+        if (_remainingSeconds <= 0.0)
+        {
+            _remainingSeconds = ToSeconds(_current.Duration);
         }
 
         return changed;

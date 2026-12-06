@@ -89,6 +89,61 @@ public sealed class AnimatedImagePlayerTests
         Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
     }
 
+    [TestMethod]
+    public void NextFrameDelayReportsRemainingTimeBelowTenMilliseconds()
+    {
+        var session = new FakeSession(
+            new AnimationFrame(Image(1), TimeSpan.FromMilliseconds(100)),
+            new AnimationFrame(Image(2), TimeSpan.FromMilliseconds(100)));
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        time.Advance(TimeSpan.FromMilliseconds(98));
+        Assert.IsFalse(player.Update());
+        Assert.AreEqual(TimeSpan.FromMilliseconds(2), player.NextFrameDelay);
+    }
+
+    [TestMethod]
+    public void LargeStallDropsExcessCatchUpDebt()
+    {
+        AnimationFrame[] frames = [.. Enumerable.Range(2, 20)
+            .Select(index => new AnimationFrame(Image((byte)index), TimeSpan.FromMilliseconds(50)))];
+        var session = new FakeSession(new AnimationFrame(Image(1), TimeSpan.FromMilliseconds(50)), frames);
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        Assert.IsTrue(player.Update());
+        byte landedFrame = player.CurrentImage.Pixels[0];
+
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.IsFalse(player.Update());
+        Assert.AreEqual(landedFrame, player.CurrentImage.Pixels[0]);
+
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(landedFrame + 1, player.CurrentImage.Pixels[0]);
+    }
+
+    [TestMethod]
+    public void ReportsChangeWhenFiniteAnimationEndsDuringCatchUp()
+    {
+        var session = new FakeSession(
+            new AnimationFrame(Image(1), TimeSpan.FromMilliseconds(10)),
+            new AnimationFrame(Image(2), TimeSpan.FromMilliseconds(10)));
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.IsTrue(player.Update());
+        Assert.IsTrue(player.TryTakeUpdatedImage(out DecodedImage updated));
+        Assert.AreEqual(2, updated.Pixels[0]);
+        Assert.IsNull(player.NextFrameDelay);
+    }
+
     private static DecodedImage Image(byte value) => new(1, 1, 4, [value, value, value, value]);
 
     private sealed class FakeSession : IAnimationSession
