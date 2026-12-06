@@ -131,14 +131,17 @@ internal sealed class TextInput : UiElement
 
                 return true;
 
-            // Keys that type text belong to the text, so a shortcut on the same key does not fire too.
             default:
-                return !input.Control && input.Key is WindowKey.Space
-                    or (>= WindowKey.Number0 and <= WindowKey.Z)
-                    or (>= WindowKey.Numpad0 and <= WindowKey.NumpadDivide)
-                    or >= WindowKey.Semicolon;
+                return ClaimsKey(input);
         }
     }
+
+    // Keys that type text belong to the text, so a shortcut on the same key does not fire too.
+    internal override bool ClaimsKey(WindowKeyEvent input) =>
+        !input.Control && input.Key is WindowKey.Space
+            or (>= WindowKey.Number0 and <= WindowKey.Z)
+            or (>= WindowKey.Numpad0 and <= WindowKey.NumpadDivide)
+            or >= WindowKey.Semicolon;
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
     {

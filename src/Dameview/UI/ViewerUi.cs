@@ -357,8 +357,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void HandleKey(WindowKeyEvent input)
     {
-        // An element holding the keyboard, such as a shortcut being recorded, beats even the window bindings.
-        if (_host.Root.HandleCapturedKey(input))
+        // An element holding the keyboard, such as a shortcut being recorded, beats even the window bindings,
+        // and so does a focused element claiming the key, such as a text box being typed into.
+        if (_host.Root.HandleCapturedKey(input) || _host.Root.HandleClaimedKey(input))
         {
             return;
         }

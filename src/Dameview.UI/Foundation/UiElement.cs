@@ -539,6 +539,8 @@ internal abstract class UiElement
     /// <summary>Handles a key event.</summary>
     /// <returns><see langword="true"/> when the event was handled and should not be routed further.</returns>
     internal virtual bool OnKeyEvent(WindowKeyEvent input) => false;
+    /// <summary>Whether this element, while focused, takes the key ahead of even the window shortcuts.</summary>
+    internal virtual bool ClaimsKey(WindowKeyEvent input) => false;
     /// <summary>Handles committed text input.</summary>
     /// <returns><see langword="true"/> when the text was handled.</returns>
     internal virtual bool OnTextInput(string text) => false;

@@ -28,6 +28,23 @@ public sealed class TextInputTests
     }
 
     [TestMethod]
+    public void FocusedInputClaimsTypingKeysButNotShortcutChords()
+    {
+        var input = new TextInput("Filter commands");
+        var root = new UiRoot(input, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(300.0f, 38.0f));
+
+        Assert.IsFalse(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.B)), "Nothing is focused yet.");
+
+        root.SetFocus(input);
+        Assert.IsTrue(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.B)));
+        Assert.IsTrue(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.Space, Shift: true)));
+        Assert.IsFalse(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.B, Control: true)));
+        Assert.IsFalse(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.Tab, Control: true)));
+        Assert.IsFalse(root.HandleClaimedKey(new WindowKeyEvent(WindowKey.Escape)));
+    }
+
+    [TestMethod]
     public void BackspaceAndDeleteOperateOnWholeTextElements()
     {
         var input = new TextInput() { Text = "A😀e\u0301" };

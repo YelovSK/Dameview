@@ -316,6 +316,19 @@ internal sealed class UiRoot
         return true;
     }
 
+    /// <summary>Gives a key to the focused element when it claims it, such as a text box claiming a letter.</summary>
+    /// <returns><see langword="true"/> when the focused element claimed the key.</returns>
+    internal bool HandleClaimedKey(WindowKeyEvent input)
+    {
+        if (FocusedElement is not { } focused || !focused.ClaimsKey(input))
+        {
+            return false;
+        }
+
+        focused.OnKeyEvent(input);
+        return true;
+    }
+
     /// <summary>Routes a key event and optionally performs focus navigation.</summary>
     /// <returns><see langword="true"/> when the key was handled or used for navigation.</returns>
     internal bool HandleKey(
