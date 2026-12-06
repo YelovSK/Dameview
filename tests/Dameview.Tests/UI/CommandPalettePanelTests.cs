@@ -62,6 +62,56 @@ public sealed class CommandPalettePanelTests
     }
 
     [TestMethod]
+    public void ResetRestoresOriginalOrderWhenADisabledCommandCanRunAgain()
+    {
+        bool canCopy = false;
+        Command[] commands =
+        [
+            AppCommands.CopyImage,
+            AppCommands.NewTab,
+            AppCommands.CloseTab,
+        ];
+        var panel = new CommandPalettePanel(
+            commands,
+            ViewerKeyBindings.Defaults,
+            _ => { },
+            command => command != AppCommands.CopyImage || canCopy,
+            _ => { });
+        var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
+
+        panel.Reset();
+        Assert.AreEqual(AppCommands.NewTab, panel.SelectedCommand);
+
+        canCopy = true;
+        panel.Reset();
+        Assert.AreEqual(AppCommands.CopyImage, panel.SelectedCommand);
+    }
+
+    [TestMethod]
+    public void FilterMatchesSpaceSeparatedWordsInAnyOrder()
+    {
+        Command[] commands =
+        [
+            AppCommands.RotateLeft,
+            AppCommands.RotateRight,
+            AppCommands.CopyFilePath,
+        ];
+        var panel = new CommandPalettePanel(commands, ViewerKeyBindings.Defaults, _ => { }, _ => true, _ => { });
+        var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(540.0f, 580.0f));
+        root.SetFocus(panel.InitialFocus);
+
+        root.HandleTextInput("left rot");
+        Assert.AreEqual(1, panel.MatchingCommandCount);
+        Assert.AreEqual(AppCommands.RotateLeft, panel.SelectedCommand);
+
+        panel.Reset();
+        root.HandleTextInput("copy  path");
+        Assert.AreEqual(1, panel.MatchingCommandCount);
+        Assert.AreEqual(AppCommands.CopyFilePath, panel.SelectedCommand);
+    }
+
+    [TestMethod]
     public void TextInputFiltersImmediatelyAndKeepsTheFirstResultSelected()
     {
         Command[] commands =

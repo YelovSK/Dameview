@@ -20,6 +20,7 @@ internal sealed class CommandPalettePanel : ModalContent
     private readonly Action<ViewerKeyBindings> _applyKeyBindings;
     private ViewerKeyBindings _keyBindings;
 
+    private readonly CommandItem[] _allItems;
     // In display order, which puts the commands that cannot run last.
     private CommandItem[] _items;
     private int _selectedIndex;
@@ -40,7 +41,7 @@ internal sealed class CommandPalettePanel : ModalContent
             UiTextWrapping.NoWrap);
         _filterInput = new TextInput("Filter commands");
         _filterInput.TextChanged += ApplyFilter;
-        _items =
+        _allItems =
         [
             .. commands.Select(command => new CommandItem(
                 command,
@@ -48,6 +49,7 @@ internal sealed class CommandPalettePanel : ModalContent
                 (slot, shortcut) => RecordShortcut(command, slot, shortcut),
                 slot => RemoveShortcut(command, slot))),
         ];
+        _items = _allItems;
         _keyBindings = keyBindings;
         _applyKeyBindings = applyKeyBindings;
         _itemList = new StackPanel(UiOrientation.Vertical, _items)
@@ -94,12 +96,12 @@ internal sealed class CommandPalettePanel : ModalContent
         }
 
         // Commands that cannot run stay listed, so their shortcuts can still be edited.
-        foreach (CommandItem item in _items)
+        foreach (CommandItem item in _allItems)
         {
             item.IsEnabled = _canExecute(item.Command);
         }
 
-        _items = [.. _items.OrderBy(item => !item.IsEnabled)];
+        _items = [.. _allItems.OrderBy(item => !item.IsEnabled)];
         _itemList.Reorder(_items);
 
         if (_filterInput.Text.Length > 0)
@@ -143,13 +145,27 @@ internal sealed class CommandPalettePanel : ModalContent
     {
         foreach (CommandItem item in _items)
         {
-            item.IsPresent = item.Command.Label.Contains(query, StringComparison.OrdinalIgnoreCase);
+            item.IsPresent = Matches(item.Command.Label, query);
         }
 
         _selectedIndex = 0;
         _list.SetScrollOffset(0.0f);
         _emptyMessage.IsVisible = MatchingCommandCount == 0;
         UpdateSelection(scrollIntoView: false);
+    }
+
+    private static bool Matches(ReadOnlySpan<char> label, ReadOnlySpan<char> query)
+    {
+        foreach (Range token in query.Split(' '))
+        {
+            ReadOnlySpan<char> word = query[token];
+            if (!word.IsEmpty && !label.Contains(word, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void MoveSelection(int offset)
