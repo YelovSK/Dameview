@@ -1,4 +1,5 @@
 using System.Drawing;
+using Dameview.UI.Animation;
 using Dameview.UI.Foundation;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
@@ -30,11 +31,15 @@ internal sealed class ContextMenu : UiElement
 
     private readonly PopupHost _host;
     private readonly Row[] _rows;
+    private readonly AnimatedFloat _highlightY;
+    private readonly AnimatedFloat _highlightOpacity;
     private int _highlighted = -1;
 
     private ContextMenu(PopupHost host, IEnumerable<IReadOnlyList<ContextMenuItem>> groups, string? footer)
     {
         _host = host;
+        _highlightY = Animate(0.0f, Motion.Snappy, completionDistance: 0.25f);
+        _highlightOpacity = Animate(0.0f, Motion.Snappy);
         List<Row> rows = [];
         foreach (IReadOnlyList<ContextMenuItem> group in groups)
         {
@@ -153,6 +158,11 @@ internal sealed class ContextMenu : UiElement
             child.Arrange(new RectangleF(Padding, y, width, child.DesiredSize.Height));
             y += child.DesiredSize.Height;
         }
+
+        if (_highlighted >= 0 && _highlightY.Target != _rows[_highlighted].Bounds.Y)
+        {
+            _highlightY.SetValue(_rows[_highlighted].Bounds.Y);
+        }
     }
 
     protected override void DrawCore(in UiDrawContext context)
@@ -163,6 +173,18 @@ internal sealed class ContextMenu : UiElement
             UiDesign.ControlCornerRadius);
         context.FillRoundedRectangle(surface, context.Palette.Surface);
         context.DrawRoundedRectangle(surface, context.Palette.SurfaceBorder);
+        if (_highlightOpacity.Current > 0.0f)
+        {
+            var highlight = new RoundedRectangle(
+                new RectangleF(
+                    Padding,
+                    _highlightY.Current,
+                    MathF.Max(0.0f, Bounds.Width - 2.0f * Padding),
+                    Row.Height),
+                UiDesign.ControlCornerRadius,
+                UiDesign.ControlCornerRadius);
+            context.FillRoundedRectangle(highlight, context.Palette.ControlHover, _highlightOpacity.Current);
+        }
     }
 
     private void Invoke(ContextMenuItem item)
@@ -196,7 +218,24 @@ internal sealed class ContextMenu : UiElement
         }
 
         _highlighted = index;
-        InvalidateVisual();
+        if (index >= 0)
+        {
+            float targetY = _rows[index].Bounds.Y;
+            if (_highlightOpacity.Current <= 0.0f)
+            {
+                _highlightY.SetValue(targetY);
+            }
+            else
+            {
+                _highlightY.SetTarget(targetY);
+            }
+
+            _highlightOpacity.SetTarget(1.0f);
+        }
+        else
+        {
+            _highlightOpacity.SetTarget(0.0f);
+        }
     }
 
     // The pointer and the arrow keys move the same highlight, as in a native menu.
@@ -214,7 +253,7 @@ internal sealed class ContextMenu : UiElement
 
     private sealed class Row : InteractiveControl
     {
-        private const float Height = 32.0f;
+        internal const float Height = 32.0f;
         private const float ShortcutGap = 32.0f;
         private static readonly UiFont LabelFont = new(UiDesign.BodyFontSize, FontWeight.Medium);
         private static readonly UiFont ShortcutFont = new(12.0f, Alignment: TextAlignment.Trailing);
@@ -255,17 +294,12 @@ internal sealed class ContextMenu : UiElement
 
         protected override void DrawCore(in UiDrawContext context)
         {
-            var background = new RoundedRectangle(
-                new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-                UiDesign.ControlCornerRadius,
-                UiDesign.ControlCornerRadius);
-            if (_menu._highlighted == Index)
-            {
-                context.FillRoundedRectangle(background, context.Palette.ControlHover);
-            }
-
             if (PressedAmount > 0.0f)
             {
+                var background = new RoundedRectangle(
+                    new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
+                    UiDesign.ControlCornerRadius,
+                    UiDesign.ControlCornerRadius);
                 context.FillRoundedRectangle(background, context.Palette.ControlPressed, PressedAmount);
             }
 
