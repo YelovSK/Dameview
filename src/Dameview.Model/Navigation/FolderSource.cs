@@ -50,11 +50,7 @@ internal sealed class FolderSource : IDisposable
         _debounceMilliseconds = debounceMilliseconds;
         _progressInterval = progressInterval ?? DefaultProgressInterval;
         _debounceTimer = new Timer(_ => HandleDebounceTimer(), null, Timeout.Infinite, Timeout.Infinite);
-        _watcher.Changed += ScheduleDebounceIfIncluded;
-        _watcher.Created += ScheduleDebounceIfIncluded;
-        _watcher.Deleted += ScheduleDebounceIfIncluded;
-        _watcher.Renamed += ScheduleDebounceIfIncluded;
-        _watcher.Error += ScheduleDebounce;
+        _watcher.Changed += HandleWatcherChange;
     }
 
     /// <summary>Raised after the update is applied to <see cref="CreateSnapshot"/>.</summary>
@@ -137,23 +133,13 @@ internal sealed class FolderSource : IDisposable
         }
     }
 
-    private void ScheduleDebounceIfIncluded(string path)
+    private void HandleWatcherChange(string? path)
     {
-        if (WouldInclude(path))
+        if (path is null || _scanner.WouldInclude(Scope, path))
         {
             ScheduleDebounce();
         }
     }
-
-    private void ScheduleDebounceIfIncluded(string path, string oldPath)
-    {
-        if (WouldInclude(path) || WouldInclude(oldPath))
-        {
-            ScheduleDebounce();
-        }
-    }
-
-    private bool WouldInclude(string path) => _scanner.WouldInclude(Scope, path);
 
     private void ScheduleDebounce()
     {
@@ -300,14 +286,14 @@ internal sealed class FolderSource : IDisposable
 
     private void Deliver(FolderUpdate update, CancellationToken token)
     {
-        PostToOwner(() =>
+        _ownerContext.Post(_ =>
         {
             if (!_disposed && !token.IsCancellationRequested)
             {
                 Apply(update);
                 Updated?.Invoke(update);
             }
-        });
+        }, null);
     }
 
     private void Apply(FolderUpdate update)
@@ -323,9 +309,7 @@ internal sealed class FolderSource : IDisposable
         HasUpdates = true;
     }
 
-    private void PostToOwner(Action action) => _ownerContext.Post(_ => action(), null);
-
-    private static bool IsRecoverableError(Exception exception)
+    internal static bool IsRecoverableError(Exception exception)
     {
         return exception is IOException
             or UnauthorizedAccessException

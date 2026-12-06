@@ -158,7 +158,7 @@ internal sealed class ViewerSession : IDisposable
                 : Path.GetDirectoryName(fullPath)
                     ?? throw new ArgumentException("The image path has no containing directory.", nameof(path));
         }
-        catch (Exception exception) when (IsRecoverablePathError(exception))
+        catch (Exception exception) when (FolderSource.IsRecoverableError(exception))
         {
             _imageLoader.CancelLoad();
             _folderNavigator.Clear();
@@ -391,15 +391,6 @@ internal sealed class ViewerSession : IDisposable
             _imageLoader.Preload(_folderNavigator.GetRelativePaths(
                 [step, -step, .. Enumerable.Range(2, _preloadAhead - 1).Select(distance => distance * step)]));
         }
-    }
-
-    private static bool IsRecoverablePathError(Exception exception)
-    {
-        return exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or NotSupportedException
-            or OverflowException;
     }
 
     private void OpenNavigatedImage(string? path)

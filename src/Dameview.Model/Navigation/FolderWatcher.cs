@@ -2,29 +2,22 @@ namespace Dameview.Navigation;
 
 internal interface IFolderWatcher : IDisposable
 {
-    public event Action<string>? Changed;
-    public event Action<string>? Created;
-    public event Action<string>? Deleted;
-    public event Action<string, string>? Renamed;
-    public event Action? Error;
+    // Null when the watcher could not report a specific path.
+    public event Action<string?>? Changed;
 
     public void Start(FolderScope scope);
-    public void Stop();
 }
 
 internal sealed class FileSystemFolderWatcher : IFolderWatcher
 {
     private FileSystemWatcher? _watcher;
 
-    public event Action<string>? Changed;
-    public event Action<string>? Created;
-    public event Action<string>? Deleted;
-    public event Action<string, string>? Renamed;
-    public event Action? Error;
+    public event Action<string?>? Changed;
 
     public void Start(FolderScope scope)
     {
-        Stop();
+        _watcher?.Dispose();
+        _watcher = null;
         var watcher = new FileSystemWatcher(scope.DirectoryPath)
         {
             NotifyFilter = NotifyFilters.FileName
@@ -34,19 +27,21 @@ internal sealed class FileSystemFolderWatcher : IFolderWatcher
             IncludeSubdirectories = scope.Recursive,
         };
         watcher.Changed += (_, e) => Changed?.Invoke(e.FullPath);
-        watcher.Created += (_, e) => Created?.Invoke(e.FullPath);
-        watcher.Deleted += (_, e) => Deleted?.Invoke(e.FullPath);
-        watcher.Renamed += (_, e) => Renamed?.Invoke(e.FullPath, e.OldFullPath);
-        watcher.Error += (_, _) => Error?.Invoke();
+        watcher.Created += (_, e) => Changed?.Invoke(e.FullPath);
+        watcher.Deleted += (_, e) => Changed?.Invoke(e.FullPath);
+        watcher.Renamed += (_, e) =>
+        {
+            Changed?.Invoke(e.FullPath);
+            Changed?.Invoke(e.OldFullPath);
+        };
+        watcher.Error += (_, _) => Changed?.Invoke(null);
         watcher.EnableRaisingEvents = true;
         _watcher = watcher;
     }
 
-    public void Stop()
+    public void Dispose()
     {
         _watcher?.Dispose();
         _watcher = null;
     }
-
-    public void Dispose() => Stop();
 }

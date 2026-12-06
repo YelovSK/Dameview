@@ -146,7 +146,7 @@ public sealed class FolderScanSessionTests
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
 
-        fixture.Watcher.RaiseCreated(Fixture.Third);
+        fixture.Watcher.RaiseChanged(Fixture.Third);
         fixture.Scanner.Complete(1, Fixture.First, Fixture.Second, Fixture.Third);
         fixture.DeliverScan();
 
@@ -162,7 +162,7 @@ public sealed class FolderScanSessionTests
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second, Fixture.Third);
         fixture.DeliverScan();
 
-        fixture.Watcher.RaiseDeleted(Fixture.Second);
+        fixture.Watcher.RaiseChanged(Fixture.Second);
         fixture.Scanner.Complete(1, Fixture.First, Fixture.Third);
         fixture.DeliverScan();
 
@@ -179,7 +179,7 @@ public sealed class FolderScanSessionTests
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second, Fixture.Third);
         fixture.DeliverScan();
 
-        fixture.Watcher.RaiseDeleted(Fixture.Second);
+        fixture.Watcher.RaiseChanged(Fixture.Second);
         fixture.Scanner.Complete(1, Fixture.First);
         fixture.DeliverScan();
 
@@ -402,6 +402,17 @@ public sealed class FolderScanSessionTests
         Assert.AreEqual(2, scanner.Requests);
 
         watcher.RaiseRenamed(@"C:\images\pic.txt", @"C:\images\notes.txt");
+        Assert.AreEqual(2, scanner.Requests);
+    }
+
+    [TestMethod]
+    public void WatcherErrorTriggersAScan()
+    {
+        var scanner = new ExtensionScanner();
+        using var watcher = new FakeFolderWatcher();
+        using FolderSource source = StartIdleSource(scanner, watcher);
+
+        watcher.RaiseChanged();
         Assert.AreEqual(2, scanner.Requests);
     }
 
@@ -681,25 +692,19 @@ internal sealed class FakeFolderWatcher : IFolderWatcher
 {
     internal Action? OnStart { get; init; }
     internal Action? OnDispose { get; init; }
-    public event Action<string>? Changed;
-    public event Action<string>? Created;
-    public event Action<string>? Deleted;
-    public event Action<string, string>? Renamed;
-    public event Action? Error;
+    public event Action<string?>? Changed;
 
-    public void RaiseChanged(string path) => Changed?.Invoke(path);
-    public void RaiseCreated(string path) => Created?.Invoke(path);
-    public void RaiseDeleted(string path) => Deleted?.Invoke(path);
-    public void RaiseRenamed(string newPath, string oldPath) => Renamed?.Invoke(newPath, oldPath);
-    public void RaiseError() => Error?.Invoke();
+    public void RaiseChanged(string? path = null) => Changed?.Invoke(path);
+
+    public void RaiseRenamed(string newPath, string oldPath)
+    {
+        Changed?.Invoke(newPath);
+        Changed?.Invoke(oldPath);
+    }
 
     public void Start(FolderScope scope)
     {
         OnStart?.Invoke();
-    }
-
-    public void Stop()
-    {
     }
 
     public void Dispose()
