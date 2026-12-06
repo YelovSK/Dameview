@@ -10,17 +10,17 @@ namespace Dameview;
 
 internal sealed class InstallerApp : IDisposable
 {
-    private readonly AppInstallationRequest _request;
     private readonly AppWindow _window;
     private readonly D2DRenderer _renderer;
     private readonly InstallerUi _ui;
+    private InstallerStep _step;
     private bool _runPortable;
-    private bool _confirmingUninstall;
-    private bool _uninstallComplete;
 
     internal InstallerApp(AppInstallationRequest request)
     {
-        _request = request;
+        _step = request.Action == AppInstallationAction.Uninstall
+            ? InstallerStep.Uninstall
+            : InstallerStep.Install;
         string title = request.Action == AppInstallationAction.Uninstall
             ? "Uninstall Dameview"
             : "Install Dameview";
@@ -37,10 +37,11 @@ internal sealed class InstallerApp : IDisposable
             _renderer.DeviceContext,
             _renderer.DirectWriteFactory,
             request,
+            _step,
             _window.Dpi,
             HandlePrimaryAction,
             HandleSecondaryAction,
-            BeginUninstall);
+            () => SetStep(InstallerStep.ConfirmUninstall));
         _ui.FrameRequested += _window.RequestRepaintAfter;
         _ui.CursorChanged += _window.ApplyCursor;
         _window.RenderFrame += HandleRenderFrame;
@@ -54,7 +55,7 @@ internal sealed class InstallerApp : IDisposable
     {
         _window.Run(() => _renderer.FrameLatencyWaitHandle);
 
-        if (_uninstallComplete)
+        if (_step == InstallerStep.UninstallComplete)
         {
             AppInstallation.DeleteInstalledFilesAfterExit();
         }
@@ -76,9 +77,15 @@ internal sealed class InstallerApp : IDisposable
         _window.Dispose();
     }
 
+    private void SetStep(InstallerStep step)
+    {
+        _step = step;
+        _ui.ApplyStep(step);
+    }
+
     private void HandlePrimaryAction()
     {
-        if (_uninstallComplete)
+        if (_step == InstallerStep.UninstallComplete)
         {
             Close();
             return;
@@ -86,7 +93,7 @@ internal sealed class InstallerApp : IDisposable
 
         try
         {
-            if (_request.Action == AppInstallationAction.Uninstall || _confirmingUninstall)
+            if (_step is InstallerStep.Uninstall or InstallerStep.ConfirmUninstall)
             {
                 if (AppInstallation.Uninstall() == UninstallResult.InUse)
                 {
@@ -94,8 +101,7 @@ internal sealed class InstallerApp : IDisposable
                     return;
                 }
 
-                _uninstallComplete = true;
-                _ui.ShowUninstallComplete();
+                SetStep(InstallerStep.UninstallComplete);
                 return;
             }
 
@@ -111,32 +117,21 @@ internal sealed class InstallerApp : IDisposable
 
     private void HandleSecondaryAction()
     {
-        if (_confirmingUninstall)
+        switch (_step)
         {
-            _confirmingUninstall = false;
-            _ui.ShowInstallationActions();
-            return;
+            case InstallerStep.ConfirmUninstall:
+                SetStep(InstallerStep.Install);
+                break;
+
+            case InstallerStep.Uninstall:
+                Close();
+                break;
+
+            case InstallerStep.Install:
+                _runPortable = true;
+                Close();
+                break;
         }
-
-        if (_request.Action == AppInstallationAction.Uninstall)
-        {
-            Close();
-            return;
-        }
-
-        RunPortable();
-    }
-
-    private void BeginUninstall()
-    {
-        _confirmingUninstall = true;
-        _ui.ShowUninstallConfirmation();
-    }
-
-    private void RunPortable()
-    {
-        _runPortable = true;
-        Close();
     }
 
     private void Close() => _window.Close();
@@ -145,14 +140,9 @@ internal sealed class InstallerApp : IDisposable
     {
         if (input.Key == WindowKey.Escape)
         {
-            if (_uninstallComplete)
+            if (_step == InstallerStep.ConfirmUninstall)
             {
-                Close();
-            }
-            else if (_confirmingUninstall)
-            {
-                _confirmingUninstall = false;
-                _ui.ShowInstallationActions();
+                SetStep(InstallerStep.Install);
             }
             else
             {

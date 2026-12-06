@@ -11,6 +11,14 @@ using Vortice.DirectWrite;
 
 namespace Dameview.UI;
 
+internal enum InstallerStep
+{
+    Install,
+    Uninstall,
+    ConfirmUninstall,
+    UninstallComplete,
+}
+
 internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
 {
     private readonly UiHost _host;
@@ -27,6 +35,7 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
         ID2D1DeviceContext deviceContext,
         IDWriteFactory directWriteFactory,
         AppInstallationRequest request,
+        InstallerStep initialStep,
         float dpi,
         Action primaryAction,
         Action secondaryAction,
@@ -34,45 +43,20 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
     {
         _host = new UiHost(this, deviceContext, directWriteFactory, dpi, Themes.Dark.Palette);
         _request = request;
-        (string title, string description) = GetCopy(request);
-        _title = new TextBlock(
-            title,
-            UiTextStyle.Heading,
-            UiTextTone.Primary,
-            UiTextWrapping.NoWrap);
-        _description = new TextBlock(
-            description,
-            UiTextStyle.Body,
-            UiTextTone.Secondary,
-            UiTextWrapping.Wrap);
-        _location = new TextBlock(
-            request.Action == AppInstallationAction.Uninstall
-                ? $"Installed in {AppInstallation.InstallDirectory}"
-                : $"Install to {AppInstallation.InstallDirectory}",
-            UiTextStyle.Body,
-            UiTextTone.Secondary,
-            UiTextWrapping.NoWrap);
-        _status = new TextBlock(
-            string.Empty,
-            UiTextStyle.Body,
-            UiTextTone.Error,
-            UiTextWrapping.Wrap)
+        _title = new TextBlock(string.Empty, UiTextStyle.Heading, UiTextTone.Primary, UiTextWrapping.NoWrap);
+        _description = new TextBlock(string.Empty, UiTextStyle.Body, UiTextTone.Secondary, UiTextWrapping.Wrap);
+        _location = new TextBlock(string.Empty, UiTextStyle.Body, UiTextTone.Secondary, UiTextWrapping.NoWrap);
+        _status = new TextBlock(string.Empty, UiTextStyle.Body, UiTextTone.Error, UiTextWrapping.Wrap)
         {
             IsVisible = false,
         };
-        _primaryButton = new Button(GetPrimaryLabel(request.Action), primaryAction)
+        _primaryButton = new Button(string.Empty, primaryAction)
         {
             IsSelected = true,
         };
-        _secondaryButton = new Button(
-            request.Action == AppInstallationAction.Uninstall ? "Cancel" : "Run Portable",
-            secondaryAction);
-        _uninstallButton = new Button(
-            "Uninstall",
-            uninstall,
-            tone: UiButtonTone.Danger)
+        _secondaryButton = new Button(string.Empty, secondaryAction);
+        _uninstallButton = new Button("Uninstall", uninstall, tone: UiButtonTone.Danger)
         {
-            IsVisible = request.Action is AppInstallationAction.Update or AppInstallationAction.Reinstall,
             MaxWidth = 140.0f,
         };
 
@@ -98,7 +82,7 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
             MaxHeight = 320.0f,
             Margin = new UiThickness(UiDesign.WindowMargin),
         });
-        _host.Root.SetFocus(_primaryButton);
+        ApplyStep(initialStep);
     }
 
     /// <inheritdoc cref="UiHost.FrameRequested"/>
@@ -114,8 +98,6 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
         remove => _host.Root.CursorChanged -= value;
     }
 
-    internal UiTheme Palette => _host.Palette;
-
     internal void ShowError(string message)
     {
         _status.Text = message;
@@ -123,45 +105,44 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
         _status.IsVisible = true;
     }
 
-    internal void ShowUninstallConfirmation()
+    internal void ApplyStep(InstallerStep step)
     {
-        _title.Text = "Uninstall Dameview";
-        _description.Text = "Remove Dameview from this account. Your settings will be kept.";
-        _location.Text = $"Installed in {AppInstallation.InstallDirectory}";
-        _location.IsVisible = true;
-        _status.IsVisible = false;
-        _primaryButton.Label = "Uninstall";
-        _secondaryButton.Label = "Back";
-        _secondaryButton.IsVisible = true;
-        _uninstallButton.IsVisible = false;
-        _host.Root.SetFocus(_primaryButton);
-        _host.Root.InvalidateLayout();
-    }
+        switch (step)
+        {
+            case InstallerStep.Install:
+                (_title.Text, _description.Text, _primaryButton.Label) = GetInstallCopy(_request);
+                _location.Text = $"Install to {AppInstallation.InstallDirectory}";
+                _location.IsVisible = true;
+                _secondaryButton.Label = "Run Portable";
+                _secondaryButton.IsVisible = true;
+                _uninstallButton.IsVisible = _request.Action is AppInstallationAction.Update or AppInstallationAction.Reinstall;
+                break;
 
-    internal void ShowInstallationActions()
-    {
-        (string title, string description) = GetCopy(_request);
-        _title.Text = title;
-        _description.Text = description;
-        _location.Text = $"Install to {AppInstallation.InstallDirectory}";
-        _location.IsVisible = true;
-        _status.IsVisible = false;
-        _primaryButton.Label = GetPrimaryLabel(_request.Action);
-        _secondaryButton.Label = "Run Portable";
-        _secondaryButton.IsVisible = true;
-        _uninstallButton.IsVisible = true;
-        _host.Root.SetFocus(_primaryButton);
-        _host.Root.InvalidateLayout();
-    }
+            case InstallerStep.Uninstall or InstallerStep.ConfirmUninstall:
+                _title.Text = "Uninstall Dameview";
+                _description.Text = "Remove Dameview from this account. Your settings will be kept.";
+                _location.Text = $"Installed in {AppInstallation.InstallDirectory}";
+                _location.IsVisible = true;
+                _primaryButton.Label = "Uninstall";
+                _secondaryButton.Label = step == InstallerStep.ConfirmUninstall ? "Back" : "Cancel";
+                _secondaryButton.IsVisible = true;
+                _uninstallButton.IsVisible = false;
+                break;
 
-    internal void ShowUninstallComplete()
-    {
-        _description.Text = "Dameview was uninstalled. Your settings were kept.";
-        _location.IsVisible = false;
+            case InstallerStep.UninstallComplete:
+                _title.Text = "Uninstall Dameview";
+                _description.Text = "Dameview was uninstalled. Your settings were kept.";
+                _location.IsVisible = false;
+                _primaryButton.Label = "Close";
+                _secondaryButton.IsVisible = false;
+                _uninstallButton.IsVisible = false;
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step, null);
+        }
+
         _status.IsVisible = false;
-        _primaryButton.Label = "Close";
-        _secondaryButton.IsVisible = false;
-        _uninstallButton.IsVisible = false;
         _host.Root.SetFocus(_primaryButton);
         _host.Root.InvalidateLayout();
     }
@@ -192,45 +173,21 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
 
     public void Dispose() => _host.Dispose();
 
-    private static (string Title, string Description) GetCopy(AppInstallationRequest request)
+    private static (string Title, string Description, string PrimaryLabel) GetInstallCopy(
+        AppInstallationRequest request) => request.Action switch
     {
-        string title;
-        string description;
-        switch (request.Action)
-        {
-            case AppInstallationAction.Install:
-                title = $"Install Dameview {request.CurrentVersion}";
-                description = "Install Dameview for this account.";
-                break;
-
-            case AppInstallationAction.Update:
-                title = $"Update Dameview to {request.CurrentVersion}";
-                description = $"Replace the installed version {request.InstalledVersion} with this version.";
-                break;
-
-            case AppInstallationAction.Reinstall:
-                title = $"Reinstall Dameview {request.CurrentVersion}";
-                description = "This version of Dameview is already installed.";
-                break;
-
-            case AppInstallationAction.Uninstall:
-                title = "Uninstall Dameview";
-                description = "Remove Dameview from this account. Your settings will be kept.";
-                break;
-
-            default:
-                throw new InvalidOperationException("Unknown installation action.");
-        }
-
-        return (title, description);
-    }
-
-    private static string GetPrimaryLabel(AppInstallationAction action) => action switch
-    {
-        AppInstallationAction.Install => "Install",
-        AppInstallationAction.Update => "Update",
-        AppInstallationAction.Reinstall => "Reinstall",
-        AppInstallationAction.Uninstall => "Uninstall",
+        AppInstallationAction.Install => (
+            $"Install Dameview {request.CurrentVersion}",
+            "Install Dameview for this account.",
+            "Install"),
+        AppInstallationAction.Update => (
+            $"Update Dameview to {request.CurrentVersion}",
+            $"Replace the installed version {request.InstalledVersion} with this version.",
+            "Update"),
+        AppInstallationAction.Reinstall => (
+            $"Reinstall Dameview {request.CurrentVersion}",
+            "This version of Dameview is already installed.",
+            "Reinstall"),
         _ => throw new InvalidOperationException("Unknown installation action."),
     };
 }
