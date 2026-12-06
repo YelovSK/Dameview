@@ -52,24 +52,24 @@ internal sealed class StackPanel : UiElement
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {
-        UiElement[] visibleChildren = [.. Children.Where(child => child.IsVisible)];
-        if (visibleChildren.Length == 0)
+        int visibleCount = CountVisibleChildren();
+        if (visibleCount == 0)
         {
             return SizeF.Empty;
         }
 
         float availableMain = Main(availableSize);
-        float spacing = EffectiveSpacing(availableMain, visibleChildren.Length);
+        float spacing = EffectiveSpacing(availableMain, visibleCount);
         float itemConstraint = Distribution == StackPanelDistribution.Equal
             && float.IsFinite(availableMain)
-                ? MathF.Max(0.0f, (availableMain - spacing * (visibleChildren.Length - 1))
-                    / visibleChildren.Length)
+                ? MathF.Max(0.0f, (availableMain - spacing * (visibleCount - 1)) / visibleCount)
                 : float.PositiveInfinity;
         float desiredMain = 0.0f;
         float desiredCross = 0.0f;
-        foreach (UiElement child in visibleChildren)
+        for (int index = 0; index < Children.Count; index++)
         {
-            if (child == Fill)
+            UiElement child = Children[index];
+            if (!child.IsVisible || child == Fill)
             {
                 continue;
             }
@@ -83,10 +83,11 @@ internal sealed class StackPanel : UiElement
 
         if (Distribution == StackPanelDistribution.Equal)
         {
-            desiredMain *= visibleChildren.Length;
+            desiredMain *= visibleCount;
         }
 
-        desiredMain += GetGapsAfter(visibleChildren, spacing).Sum();
+        Span<float> gaps = visibleCount <= 64 ? stackalloc float[visibleCount] : new float[visibleCount];
+        desiredMain += ComputeGaps(gaps, spacing);
         if (Fill is { IsVisible: true } fill)
         {
             SizeF desired = fill.Measure(Size(MathF.Max(0.0f, availableMain - desiredMain), Cross(availableSize)));
@@ -99,64 +100,95 @@ internal sealed class StackPanel : UiElement
 
     protected override void ArrangeCore(SizeF finalSize)
     {
-        UiElement[] visibleChildren = [.. Children.Where(child => child.IsVisible)];
-        if (visibleChildren.Length == 0)
+        int visibleCount = CountVisibleChildren();
+        if (visibleCount == 0)
         {
             return;
         }
 
         float finalMain = MathF.Max(0.0f, Main(finalSize));
         float finalCross = MathF.Max(0.0f, Cross(finalSize));
-        float spacing = EffectiveSpacing(finalMain, visibleChildren.Length);
+        float spacing = EffectiveSpacing(finalMain, visibleCount);
         float equalLength = MathF.Max(
             0.0f,
-            (finalMain - spacing * (visibleChildren.Length - 1)) / visibleChildren.Length);
-        float[] gaps = GetGapsAfter(visibleChildren, spacing);
-        float[] lengths = new float[visibleChildren.Length];
-        float fillLength = finalMain;
-        for (int index = 0; index < visibleChildren.Length; index++)
+            (finalMain - spacing * (visibleCount - 1)) / visibleCount);
+        Span<float> gaps = visibleCount <= 64 ? stackalloc float[visibleCount] : new float[visibleCount];
+        float fillLength = finalMain - ComputeGaps(gaps, spacing);
+        if (Fill is { IsVisible: true })
         {
-            UiElement child = visibleChildren[index];
-            if (child != Fill)
+            for (int index = 0; index < Children.Count; index++)
             {
-                lengths[index] = Distribution == StackPanelDistribution.Equal
-                    ? equalLength
-                    : MathF.Max(0.0f, Main(child.DesiredSize)) * GetLayoutPresence(child);
-                fillLength -= lengths[index];
+                UiElement child = Children[index];
+                if (child.IsVisible && child != Fill)
+                {
+                    fillLength -= GetChildLength(child, equalLength);
+                }
             }
-
-            fillLength -= gaps[index];
         }
 
         float position = 0.0f;
-        for (int index = 0; index < visibleChildren.Length; index++)
+        int visibleIndex = 0;
+        for (int index = 0; index < Children.Count; index++)
         {
-            UiElement child = visibleChildren[index];
-            float length = child == Fill ? MathF.Max(0.0f, fillLength) : lengths[index];
+            UiElement child = Children[index];
+            if (!child.IsVisible)
+            {
+                continue;
+            }
+
+            float length = child == Fill ? MathF.Max(0.0f, fillLength) : GetChildLength(child, equalLength);
             child.Arrange(CreateBounds(position, length, finalCross));
-            position += length + gaps[index];
+            position += length + gaps[visibleIndex++];
         }
     }
+
+    // A gap shrinks with the child before it and with whatever still follows it, so a collapsing
+    // child takes one gap with it and the stack always ends exactly at its last child.
+    private float ComputeGaps(Span<float> gaps, float spacing)
+    {
+        float total = 0.0f;
+        float laterPresence = 0.0f;
+        int visibleIndex = gaps.Length - 1;
+        for (int index = Children.Count - 1; index >= 0; index--)
+        {
+            UiElement child = Children[index];
+            if (!child.IsVisible)
+            {
+                continue;
+            }
+
+            float presence = GetLayoutPresence(child);
+            float gap = spacing * presence * laterPresence;
+            gaps[visibleIndex--] = gap;
+            total += gap;
+            laterPresence = MathF.Max(laterPresence, presence);
+        }
+
+        return total;
+    }
+
+    private int CountVisibleChildren()
+    {
+        int count = 0;
+        for (int index = 0; index < Children.Count; index++)
+        {
+            if (Children[index].IsVisible)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private float GetChildLength(UiElement child, float equalLength) =>
+        Distribution == StackPanelDistribution.Equal
+            ? equalLength
+            : MathF.Max(0.0f, Main(child.DesiredSize)) * GetLayoutPresence(child);
 
     // A collapsing child gives up its slot. Equal slots cannot shrink one child.
     private float GetLayoutPresence(UiElement child) =>
         Distribution == StackPanelDistribution.Natural ? child.LayoutPresence : 1.0f;
-
-    // A gap shrinks with the child before it and with whatever still follows it, so a collapsing
-    // child takes one gap with it and the stack always ends exactly at its last child.
-    private float[] GetGapsAfter(UiElement[] children, float spacing)
-    {
-        float[] gaps = new float[children.Length];
-        float laterPresence = 0.0f;
-        for (int index = children.Length - 1; index >= 0; index--)
-        {
-            float presence = GetLayoutPresence(children[index]);
-            gaps[index] = spacing * presence * laterPresence;
-            laterPresence = MathF.Max(laterPresence, presence);
-        }
-
-        return gaps;
-    }
 
     protected override bool HitTestCore(PointF position) => false;
 
