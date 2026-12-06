@@ -246,24 +246,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _window.Dispose();
     }
 
-    public void OpenImage(string path)
-    {
-        Log.Debug("Workspace", $"Opened image: '{path}'.");
-        _workspace.OpenImage(path);
-    }
-
-    public void SelectImage(string path)
-    {
-        Log.Debug("Workspace", $"Selected image: '{path}'.");
-        _workspace.SelectImage(path);
-    }
-
-    public void OpenImageInNewTab(string path)
-    {
-        Log.Debug("Workspace", $"Opened image in new tab: '{path}'.");
-        _workspace.OpenImageInNewTab(path);
-    }
-
     private void Activate()
     {
         if (!_window.Activate())
@@ -291,26 +273,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         {
             Activate();
         }
-    }
-
-    public void OpenImageInNewTab(string path, WorkspaceDropTarget target)
-    {
-        _workspace.OpenImageInNewTab(path, target);
-    }
-
-    public bool MoveTab(ViewerPane sourcePane, ViewerTab tab, WorkspaceDropTarget target)
-    {
-        return _workspace.MoveTab(sourcePane, tab, target);
-    }
-
-    public void SelectPane(ViewerPane pane)
-    {
-        _workspace.SelectPane(pane);
-    }
-
-    public void SelectTab(ViewerPane pane, int index)
-    {
-        _workspace.SelectTab(pane, index);
     }
 
     public CommandContext ActiveContext => CommandContext.For(_workspace.ActiveTab);

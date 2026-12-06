@@ -1,5 +1,4 @@
 using System.Drawing;
-using Dameview.Commands;
 using Dameview.UI.Foundation;
 using Dameview.UI.Panels;
 using Dameview.Viewing;
@@ -16,7 +15,7 @@ internal sealed class WorkspaceDragController
     private readonly UiElement _coordinateSpace;
     private readonly WorkspaceView _workspaceView;
     private readonly WorkspaceDragOverlay _overlay;
-    private readonly IViewerActions _commands;
+    private readonly ViewerWorkspace _workspace;
     private WorkspaceDragPayload? _payload;
     private ViewerPaneView? _attached;
 
@@ -24,12 +23,12 @@ internal sealed class WorkspaceDragController
         UiElement coordinateSpace,
         WorkspaceView workspaceView,
         WorkspaceDragOverlay overlay,
-        IViewerActions commands)
+        ViewerWorkspace workspace)
     {
         _coordinateSpace = coordinateSpace;
         _workspaceView = workspaceView;
         _overlay = overlay;
-        _commands = commands;
+        _workspace = workspace;
     }
 
     /// <param name="input">A drag of a tab, in its tab strip's coordinates.</param>
@@ -152,7 +151,7 @@ internal sealed class WorkspaceDragController
             ViewerTab droppedTab = tab.Tab.Tab;
             if (target is not null)
             {
-                _commands.MoveTab(tab.SourcePane, droppedTab, target);
+                _workspace.MoveTab(tab.SourcePane, droppedTab, target);
             }
 
             // Over the strip it ends up in, it slides on into its slot. Anywhere else it just shows up there.
@@ -174,7 +173,7 @@ internal sealed class WorkspaceDragController
 
         if (target is not null && payload is ImageDragPayload image)
         {
-            _commands.OpenImageInNewTab(image.Path, target);
+            _workspace.OpenImageInNewTab(image.Path, target);
         }
     }
 
@@ -182,17 +181,17 @@ internal sealed class WorkspaceDragController
     {
         if (target is null)
         {
-            _commands.OpenImage(paths[0]);
+            _workspace.OpenImage(paths[0]);
         }
         else
         {
-            _commands.OpenImageInNewTab(paths[0], target);
+            _workspace.OpenImageInNewTab(paths[0], target);
         }
 
         // The first file selected the target pane, so the rest land in it.
         for (int index = 1; index < paths.Count; index++)
         {
-            _commands.OpenImageInNewTab(paths[index]);
+            _workspace.OpenImageInNewTab(paths[index]);
         }
     }
 

@@ -16,11 +16,13 @@ namespace Dameview.UI;
 internal sealed class ViewerContextMenus
 {
     private readonly PopupHost _popupHost;
-    private readonly IAppActions _app;
+    private readonly ViewerWorkspace _workspace;
+    private readonly ICommandRunner _app;
 
-    internal ViewerContextMenus(PopupHost popupHost, IAppActions app)
+    internal ViewerContextMenus(PopupHost popupHost, ViewerWorkspace workspace, ICommandRunner app)
     {
         _popupHost = popupHost;
+        _workspace = workspace;
         _app = app;
     }
 
@@ -52,7 +54,7 @@ internal sealed class ViewerContextMenus
         var context = CommandContext.ForFile(path);
         Show(anchor, point,
         [
-            [new ContextMenuItem("Open in new tab", () => _app.OpenImageInNewTab(path))],
+            [new ContextMenuItem("Open in new tab", () => _workspace.OpenImageInNewTab(path))],
             Group(context, AppCommands.CopyImage, AppCommands.CopyFile, AppCommands.CopyFilePath),
             Group(context, AppCommands.OpenWith, AppCommands.ShowInFolder, AppCommands.ShowProperties),
             [Item(AppCommands.DeleteFile, context, tone: UiButtonTone.Danger)],

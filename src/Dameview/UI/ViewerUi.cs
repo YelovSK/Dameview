@@ -78,7 +78,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _app = app;
         _tabPreview = new TabPreview(images);
         _popupHost = new PopupHost();
-        _contextMenus = new ViewerContextMenus(_popupHost, app);
+        _contextMenus = new ViewerContextMenus(_popupHost, workspace, app);
         _workspaceView = new WorkspaceView(
             workspace.Root,
             // Reads the host, so panes opened after a device switch use the live context.
@@ -89,7 +89,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
                 pane,
                 app,
                 _contextMenus,
-                index => app.SelectTab(pane, index),
+                index => workspace.SelectTab(pane, index),
                 (tabPane, grab, input) => _dragController!.HandleTabPointer(tabPane, grab, input),
                 _keyBindings,
                 detailsReader)
@@ -101,7 +101,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             _host.CreateSnapshot);
         _workspaceView.SetActivePane(workspace.ActivePane);
         _dragOverlay = new WorkspaceDragOverlay(images);
-        _dragController = new WorkspaceDragController(this, _workspaceView, _dragOverlay, app);
+        _dragController = new WorkspaceDragController(this, _workspaceView, _dragOverlay, workspace);
         _performanceOverlay = new PerformanceOverlay(performanceMonitor)
         {
             IsVisible = false,
@@ -109,8 +109,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _galleryPanel = new GalleryPanel(
             _offscreenContext,
             images,
-            app.SelectImage,
-            app.OpenImageInNewTab,
+            workspace.SelectImage,
+            workspace.OpenImageInNewTab,
             () => app.Execute(AppCommands.ToggleFlattenFolder, app.ActiveContext),
             button => _contextMenus.ShowSortMenu(workspace.ActiveTab, button),
             filter => workspace.ActiveTab.Session.SetNameFilter(filter),
@@ -520,7 +520,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         {
             if (element is ViewerPaneView paneView)
             {
-                _app.SelectPane(paneView.Pane);
+                _workspace.SelectPane(paneView.Pane);
                 return;
             }
         }
