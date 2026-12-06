@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using Dameview.Win32;
 using SharpGen.Runtime;
 using Vortice.WIC;
@@ -35,69 +35,46 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
     private sealed class Session : IAnimationSession
     {
         private const int QueueCapacity = 2;
-        private readonly Lock _stateLock = new();
-        private readonly BlockingCollection<AnimationFrame> _frames = [with(QueueCapacity)];
-        private readonly CancellationTokenSource _cancellation = new();
-        private readonly int _frameCount;
-        private readonly int _loopCount;
-        private bool _isComplete;
+
+        private readonly object _sync = new();
+        private readonly Queue<AnimationFrame> _frames = new(QueueCapacity);
+        private AnimationFrame? _firstFrame;
+        private Exception? _startupError;
         private bool _disposed;
-        private bool _resourcesDisposed;
 
         internal Session(string path, WicAnimationDecoder format)
         {
-            using var factory = new IWICImagingFactory2();
-            using IWICBitmapDecoder decoder = factory.CreateDecoderFromFileName(
-                path, FileAccess.Read, DecodeOptions.CacheOnLoad);
-            _frameCount = checked((int)decoder.FrameCount);
-            if (_frameCount == 0)
+            var worker = new Thread(() => DecodeLoop(path, format))
             {
-                throw new InvalidDataException("The image contains no frames.");
-            }
+                IsBackground = true,
+                Name = "Dameview animation decoder",
+            };
+            worker.Start();
 
-            using IEnumerator<AnimationFrame> frames = format.DecodeFrames(factory, decoder).GetEnumerator();
-            if (!frames.MoveNext())
+            lock (_sync)
             {
-                throw new InvalidDataException("The image contains no frames.");
-            }
-
-            FirstFrame = frames.Current;
-            _loopCount = _frameCount > 1 ? format.ReadLoopCount(decoder) : 1;
-            if (_frameCount > 1)
-            {
-                var worker = new Thread(() => DecodeFrames(path, format))
+                while (_firstFrame is null && _startupError is null)
                 {
-                    IsBackground = true,
-                    Name = "Dameview animation decoder",
-                };
-                worker.Start();
-            }
-            else
-            {
-                _frames.CompleteAdding();
-                _isComplete = true;
+                    Monitor.Wait(_sync);
+                }
+
+                if (_startupError is not null)
+                {
+                    ExceptionDispatchInfo.Throw(_startupError);
+                }
+
+                FirstFrame = _firstFrame!;
             }
         }
 
         public AnimationFrame FirstFrame { get; }
-        public bool IsAnimated => _frameCount > 1;
-        private bool IsInfiniteLoop => _loopCount == 0;
+        public bool IsAnimated { get; private set; }
+
         public bool IsComplete
         {
             get
             {
-                lock (_stateLock)
-                {
-                    return _isComplete;
-                }
-            }
-        }
-
-        public Exception? Error
-        {
-            get
-            {
-                lock (_stateLock)
+                lock (_sync)
                 {
                     return field;
                 }
@@ -106,9 +83,43 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
             private set;
         }
 
-        public bool TryGetReadyFrame(out AnimationFrame frame) => _frames.TryTake(out frame!);
+        public Exception? Error
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return field;
+                }
+            }
 
-        private void DecodeFrames(string path, WicAnimationDecoder format)
+            private set;
+        }
+
+        public bool TryGetReadyFrame(out AnimationFrame frame)
+        {
+            lock (_sync)
+            {
+                if (_frames.TryDequeue(out frame!))
+                {
+                    Monitor.Pulse(_sync);
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                _disposed = true;
+                Monitor.PulseAll(_sync);
+            }
+        }
+
+        private void DecodeLoop(string path, WicAnimationDecoder format)
         {
             bool comInitialized = false;
             try
@@ -118,54 +129,78 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                 using var factory = new IWICImagingFactory2();
                 using IWICBitmapDecoder decoder = factory.CreateDecoderFromFileName(
                     path, FileAccess.Read, DecodeOptions.CacheOnLoad);
-                long completedLoops = 0;
-                bool firstFrame = true;
-                while (!_cancellation.IsCancellationRequested &&
-                       (IsInfiniteLoop || completedLoops < _loopCount))
+                int frameCount = checked((int)decoder.FrameCount);
+                if (frameCount == 0)
+                {
+                    throw new InvalidDataException("The image contains no frames.");
+                }
+
+                using IEnumerator<AnimationFrame> firstLoop = format.DecodeFrames(factory, decoder).GetEnumerator();
+                if (!firstLoop.MoveNext())
+                {
+                    throw new InvalidDataException("The image contains no frames.");
+                }
+
+                int loopCount = frameCount > 1 ? format.ReadLoopCount(decoder) : 1;
+                lock (_sync)
+                {
+                    _firstFrame = firstLoop.Current;
+                    IsAnimated = frameCount > 1;
+                    if (!IsAnimated)
+                    {
+                        IsComplete = true;
+                    }
+
+                    Monitor.Pulse(_sync);
+                }
+
+                if (!IsAnimated)
+                {
+                    return;
+                }
+
+                while (!Volatile.Read(ref _disposed) && firstLoop.MoveNext())
+                {
+                    if (!Enqueue(firstLoop.Current))
+                    {
+                        return;
+                    }
+                }
+
+                long completedLoops = 1;
+                while (!Volatile.Read(ref _disposed) && (loopCount == 0 || completedLoops < loopCount))
                 {
                     foreach (AnimationFrame frame in format.DecodeFrames(factory, decoder))
                     {
-                        if (_cancellation.IsCancellationRequested)
+                        if (!Enqueue(frame))
                         {
                             return;
                         }
-
-                        // Rebuild format-specific state on the worker, but do not queue the first frame twice.
-                        if (firstFrame)
-                        {
-                            firstFrame = false;
-                            continue;
-                        }
-
-                        _frames.Add(frame, _cancellation.Token);
                     }
 
                     completedLoops++;
                 }
             }
-            catch (OperationCanceledException)
-            {
-            }
             catch (Exception exception)
             {
-                lock (_stateLock)
+                lock (_sync)
                 {
-                    Error = exception;
+                    if (_firstFrame is null)
+                    {
+                        _startupError = exception;
+                        Monitor.Pulse(_sync);
+                    }
+                    else
+                    {
+                        Error = exception;
+                    }
                 }
             }
             finally
             {
-                _frames.CompleteAdding();
-                bool disposeResources;
-                lock (_stateLock)
+                lock (_sync)
                 {
-                    _isComplete = true;
-                    disposeResources = _disposed;
-                }
-
-                if (disposeResources)
-                {
-                    DisposeResources();
+                    IsComplete = true;
                 }
 
                 if (comInitialized)
@@ -175,41 +210,23 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
             }
         }
 
-        public void Dispose()
+        private bool Enqueue(AnimationFrame frame)
         {
-            bool disposeResources;
-            lock (_stateLock)
+            lock (_sync)
             {
+                while (_frames.Count >= QueueCapacity && !_disposed)
+                {
+                    Monitor.Wait(_sync);
+                }
+
                 if (_disposed)
                 {
-                    return;
+                    return false;
                 }
 
-                _disposed = true;
-                _cancellation.Cancel();
-                disposeResources = _isComplete;
+                _frames.Enqueue(frame);
+                return true;
             }
-
-            if (disposeResources)
-            {
-                DisposeResources();
-            }
-        }
-
-        private void DisposeResources()
-        {
-            lock (_stateLock)
-            {
-                if (_resourcesDisposed)
-                {
-                    return;
-                }
-
-                _resourcesDisposed = true;
-            }
-
-            _frames.Dispose();
-            _cancellation.Dispose();
         }
     }
 }
