@@ -41,6 +41,8 @@ internal sealed class SplitResizer(ISplitResizerTarget target) : UiElement
         }
     }
 
+    protected override void OnVisualStateChanged() => InvalidateVisual();
+
     protected override void DrawCore(in UiDrawContext context)
     {
         if (!target.CanResize)

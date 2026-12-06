@@ -247,6 +247,21 @@ public sealed class InteractiveControlsTests
         return new WindowPointerEvent(kind, position, PointerButton.Primary);
     }
 
+    [TestMethod]
+    public void SelectingAnInteractiveControlInvalidatesEvenWhenItPaintedNothingPreviously()
+    {
+        var button = new Button("Run", () => { }, filled: false);
+        var root = new UiRoot(button, UiDpi.Default, TestTextLayouts.Shared);
+        var dirty = new UiDirtyRegion();
+        root.CollectDirtyRegion(new Size(120, 40), dirty);
+        button.PaintedLastDraw = false;
+
+        button.IsSelected = true;
+        root.CollectDirtyRegion(new Size(120, 40), dirty);
+
+        Assert.IsFalse(dirty.IsEmpty);
+    }
+
     private static void AdvanceAnimation(UiRoot root, SizeF size)
     {
         for (int frame = 0; frame < 30; frame++)

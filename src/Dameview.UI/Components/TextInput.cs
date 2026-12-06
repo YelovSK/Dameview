@@ -171,6 +171,8 @@ internal sealed class TextInput : UiElement
     // The scroll follows the caret as it glides and the width as it is resized.
     protected override void ArrangeCore(SizeF finalSize) => UpdateHorizontalOffset();
 
+    protected override void OnVisualStateChanged() => InvalidateVisual();
+
     protected override bool UpdateCore(in UiUpdateContext context)
     {
         float target = GetCaretPosition(CaretIndex);

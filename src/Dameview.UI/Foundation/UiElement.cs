@@ -529,11 +529,6 @@ internal abstract class UiElement
 
         VisualState = updated;
         OnVisualStateChanged();
-        // Layers that only hold children get hovered and pressed too, but don't look any different for it.
-        if (PaintedLastDraw)
-        {
-            InvalidateVisual();
-        }
     }
 
     /// <summary>Determines whether the specified visual state is active.</summary>

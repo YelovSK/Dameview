@@ -91,6 +91,7 @@ internal abstract class InteractiveControl : UiElement
             && HasVisualState(UiVisualState.Hovered)
                 ? 1.0f
                 : 0.0f);
+        InvalidateVisual();
     }
 
     protected abstract void Activate();
