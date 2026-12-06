@@ -54,7 +54,10 @@ internal sealed class CommandPalettePanel : ModalContent
         {
             Spacing = UiDesign.SmallSpacing,
         };
-        _list = new ScrollView(_itemList);
+        _list = new ScrollView(_itemList)
+        {
+            RevealMargin = 2.0f * (CommandItem.RowHeight + UiDesign.SmallSpacing),
+        };
         _emptyMessage = new TextBlock(
             "No matching commands.",
             UiTextStyle.Body,
@@ -239,7 +242,7 @@ internal sealed class CommandPalettePanel : ModalContent
 
     private sealed class CommandItem : InteractiveControl
     {
-        private const float RowHeight = 40.0f;
+        internal const float RowHeight = 40.0f;
         private const float AddButtonWidth = 26.0f;
 
         private readonly Action _execute;

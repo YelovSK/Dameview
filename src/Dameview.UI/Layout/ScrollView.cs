@@ -25,6 +25,7 @@ internal sealed class ScrollView : UiElement
     internal float ScrollOffset => _scrollOffset.Offset;
     internal bool IsScrollbarVisible => HasOverflow;
     internal RectangleF ScrollbarThumbBounds => _scrollbar.ThumbBounds;
+    internal float RevealMargin { get; init; }
     internal override bool PreservesFocusOnPointerPress => true;
 
     protected override SizeF MeasureCore(SizeF availableSize)
@@ -76,8 +77,11 @@ internal sealed class ScrollView : UiElement
 
     internal override void BringIntoView(RectangleF descendantBounds)
     {
-        float top = descendantBounds.Top + _scrollOffset.Offset;
-        float bottom = descendantBounds.Bottom + _scrollOffset.Offset;
+        float margin = MathF.Min(
+            RevealMargin,
+            MathF.Max(0.0f, (Bounds.Height - descendantBounds.Height) / 2.0f));
+        float top = descendantBounds.Top + _scrollOffset.Offset - margin;
+        float bottom = descendantBounds.Bottom + _scrollOffset.Offset + margin;
         float target = _scrollOffset.TargetOffset;
         if (top < target)
         {

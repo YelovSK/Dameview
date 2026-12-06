@@ -239,6 +239,7 @@ internal sealed class SettingsPanel : ModalContent
             new(new StackPanel(UiOrientation.Vertical, settings) { Spacing = UiDesign.LargeSpacing })
             {
                 Transition = PageTransition,
+                RevealMargin = 48.0f,
             };
 
         _tabPages =

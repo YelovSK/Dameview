@@ -95,6 +95,21 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
+    public void RevealMarginScrollsBeforeFocusedContentReachesTheEdge()
+    {
+        var focus = new FocusTarget();
+        var content = new ContentWithFocus(focus);
+        var scrollView = new ScrollView(content) { RevealMargin = 40.0f };
+        var root = new UiRoot(scrollView, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(200.0f, 120.0f));
+
+        root.SetFocus(focus);
+        AdvanceScroll(scrollView);
+
+        Assert.AreEqual(350.0f, scrollView.ScrollOffset);
+    }
+
+    [TestMethod]
     public void OverflowShowsAScrollbarAndDraggingItsThumbScrollsContent()
     {
         var content = new FixedContent(new SizeF(200.0f, 500.0f));
