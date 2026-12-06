@@ -1,23 +1,21 @@
-using System.Threading.Channels;
+using System.Globalization;
+using System.Text;
 
 namespace Dameview.Diagnostics;
 
 internal sealed class FileLogSink : IDisposable
 {
     private const int RetentionDays = 7;
-    private readonly Channel<string> _entries = Channel.CreateUnbounded<string>(
-        new UnboundedChannelOptions
-        {
-            SingleReader = true,
-            SingleWriter = false,
-            AllowSynchronousContinuations = false,
-        });
-    private readonly Task _writer;
+    private static readonly TimeSpan FlushDelay = TimeSpan.FromSeconds(1);
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+    private readonly object _sync = new();
     private readonly string _directory;
     private readonly string _filePrefix;
     private readonly string _fileExtension;
-    private readonly Mutex _writeMutex = new(initiallyOwned: false, "Local\\DameviewLog");
-    private int _disposed;
+    private List<string> _pending = [];
+    private Thread? _writer;
+    private bool _disposed;
 
     internal FileLogSink(string path)
     {
@@ -25,164 +23,126 @@ internal sealed class FileLogSink : IDisposable
         _directory = Path.GetDirectoryName(fullPath)!;
         _filePrefix = Path.GetFileNameWithoutExtension(fullPath);
         _fileExtension = Path.GetExtension(fullPath);
-        Directory.CreateDirectory(_directory);
-        DeleteExpiredFiles(DateTime.Today);
-
-        _writer = Task.Run(WriteEntries);
     }
 
     internal void Write(string entry)
     {
-        if (Volatile.Read(ref _disposed) == 0)
+        lock (_sync)
         {
-            _entries.Writer.TryWrite(entry);
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pending.Add(entry);
+            if (_writer is null)
+            {
+                _writer = new Thread(WriteLoop) { IsBackground = true, Name = "Dameview log writer" };
+                _writer.Start();
+            }
+            else if (_pending.Count == 1)
+            {
+                Monitor.Pulse(_sync);
+            }
         }
     }
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Thread? writer;
+        lock (_sync)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            writer = _writer;
+            Monitor.Pulse(_sync);
         }
 
-        _entries.Writer.TryComplete();
-        try
-        {
-            _writer.GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // A logging failure must not escape during application shutdown.
-        }
-
-        _writeMutex.Dispose();
+        writer?.Join();
     }
 
-    private async Task WriteEntries()
+    private void WriteLoop()
     {
-        StreamWriter? writer = null;
-        DateTime currentDate = default;
-        var pendingEntries = new List<string>();
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-        Task<bool> readTask = _entries.Reader.WaitToReadAsync().AsTask();
-        Task<bool> flushTask = timer.WaitForNextTickAsync().AsTask();
+        using var writeMutex = new Mutex(initiallyOwned: false, "Local\\DameviewLog");
+        DateTime lastCleanupDate = default;
+        List<string> batch = [];
         try
         {
             while (true)
             {
-                await Task.WhenAny(readTask, flushTask);
-                if (flushTask.IsCompleted)
+                lock (_sync)
                 {
-                    WriteBatch(pendingEntries, ref writer, ref currentDate);
-                    pendingEntries.Clear();
-                    flushTask = timer.WaitForNextTickAsync().AsTask();
-                }
-                else
-                {
-                    if (!await readTask)
+                    while (_pending.Count == 0 && !_disposed)
                     {
-                        WriteBatch(pendingEntries, ref writer, ref currentDate);
-                        break;
+                        Monitor.Wait(_sync);
                     }
 
-                    while (_entries.Reader.TryRead(out string? entry))
+                    if (_pending.Count == 0)
                     {
-                        pendingEntries.Add(entry);
+                        return;
                     }
 
-                    readTask = _entries.Reader.WaitToReadAsync().AsTask();
-                }
-            }
-        }
-        finally
-        {
-            writer?.Dispose();
-        }
-    }
+                    if (!_disposed)
+                    {
+                        Monitor.Wait(_sync, FlushDelay);
+                    }
 
-    private void WriteBatch(List<string> entries, ref StreamWriter? writer, ref DateTime currentDate)
-    {
-        if (entries.Count == 0)
-        {
-            return;
-        }
-
-        EnterWriteMutex();
-        try
-        {
-            DateTime date = DateTime.Today;
-            if (writer is null || date != currentDate)
-            {
-                writer?.Dispose();
-                string dailyPath = GetDailyPath(date);
-                writer = new StreamWriter(
-                    new FileStream(dailyPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                currentDate = date;
-                DeleteExpiredFiles(date);
-            }
-
-            writer.Flush();
-            writer.BaseStream.Seek(0, SeekOrigin.End);
-            foreach (string entry in entries)
-            {
-                date = DateTime.Today;
-                if (date != currentDate)
-                {
-                    writer.Flush();
-                    writer.Dispose();
-                    string dailyPath = GetDailyPath(date);
-                    writer = new StreamWriter(
-                        new FileStream(dailyPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-                        new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                    currentDate = date;
-                    DeleteExpiredFiles(date);
-                    writer.Flush();
-                    writer.BaseStream.Seek(0, SeekOrigin.End);
+                    (_pending, batch) = (batch, _pending);
                 }
 
-                writer.WriteLine(entry);
+                WriteBatch(batch, writeMutex, ref lastCleanupDate);
+                batch.Clear();
             }
-
-            writer.Flush();
         }
         catch
         {
-            // A logging failure must not affect the application. This batch is lost,
-            // and the next one reopens the file.
-            StreamWriter? failed = writer;
-            writer = null;
-            try
-            {
-                failed?.Dispose();
-            }
-            catch
-            {
-                // The file is already broken; closing it is best effort.
-            }
-        }
-        finally
-        {
-            _writeMutex.ReleaseMutex();
+            // Logging must not escape from its background thread.
         }
     }
 
-    private void EnterWriteMutex()
+    private void WriteBatch(List<string> entries, Mutex writeMutex, ref DateTime lastCleanupDate)
     {
         try
         {
-            _writeMutex.WaitOne();
+            writeMutex.WaitOne();
         }
         catch (AbandonedMutexException)
         {
-            // Ownership was transferred to this process.
+        }
+
+        try
+        {
+            DateTime date = DateTime.Today;
+            Directory.CreateDirectory(_directory);
+            string dailyPath = Path.Combine(_directory, $"{_filePrefix}-{date:yyyy-MM-dd}{_fileExtension}");
+            using (var stream = new FileStream(dailyPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+            using (var writer = new StreamWriter(stream, Utf8NoBom))
+            {
+                foreach (string entry in entries)
+                {
+                    writer.WriteLine(entry);
+                }
+            }
+
+            if (date != lastCleanupDate)
+            {
+                lastCleanupDate = date;
+                DeleteExpiredFiles(date);
+            }
+        }
+        catch
+        {
+            // Logging must not affect the application.
+        }
+        finally
+        {
+            writeMutex.ReleaseMutex();
         }
     }
-
-    private string GetDailyPath(DateTime date) => Path.Combine(
-        _directory,
-        $"{_filePrefix}-{date:yyyy-MM-dd}{_fileExtension}");
 
     private void DeleteExpiredFiles(DateTime currentDate)
     {
@@ -197,8 +157,8 @@ internal sealed class FileLogSink : IDisposable
                 if (DateTime.TryParseExact(
                         dateText,
                         "yyyy-MM-dd",
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.None,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.None,
                         out DateTime fileDate)
                     && fileDate.Date < firstRetainedDate)
                 {
@@ -208,14 +168,12 @@ internal sealed class FileLogSink : IDisposable
                     }
                     catch
                     {
-                        // An old log that is locked or inaccessible can remain until the next cleanup.
                     }
                 }
             }
         }
         catch
         {
-            // Log cleanup must not affect logging or application startup.
         }
     }
 }
