@@ -13,7 +13,7 @@ internal sealed class ViewportAnimator
     private const double ScaleCompletionRatio = 0.001;
     private const double PositionCompletionDistance = 0.25;
     private const double MomentumFriction = 6.0;
-    private const double MinimumMomentumSpeed = 20.0;
+    private const double MinimumMomentumSpeed = 5.0;
     private const double MaximumReleaseDelaySeconds = 0.08;
     private const double VelocityTrackingResponse = 25.0;
 
