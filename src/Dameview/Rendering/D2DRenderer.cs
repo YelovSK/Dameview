@@ -149,17 +149,15 @@ internal sealed class D2DRenderer : IDisposable
         _previousChange.Reset(size);
         _previousChange.Add(changed);
 
-        TimeSpan? gpuTime = measureGpu ? _device.GpuFrameTimer.BeginFrame() : null;
+        GpuFrameTimer? gpuTimer = measureGpu ? _device.GetGpuFrameTimer() : null;
+        TimeSpan? gpuTime = gpuTimer?.BeginFrame();
         DeviceContext.BeginDraw();
         content.DrawFrame(_drawn);
 
         long recordingCompleted = Stopwatch.GetTimestamp();
         DeviceContext.EndDraw().CheckError();
         TimeSpan submitTime = Stopwatch.GetElapsedTime(recordingCompleted);
-        if (measureGpu)
-        {
-            _device.GpuFrameTimer.EndFrame();
-        }
+        gpuTimer?.EndFrame();
 
         long submissionCompleted = Stopwatch.GetTimestamp();
         Present();
@@ -289,6 +287,8 @@ internal sealed class D2DRenderer : IDisposable
     /// </summary>
     private sealed class DeviceResources : IDisposable
     {
+        private GpuFrameTimer? _gpuFrameTimer;
+
         internal DeviceResources(
             ID3D11Device device,
             ID2D1Factory1 d2dFactory,
@@ -300,16 +300,15 @@ internal sealed class D2DRenderer : IDisposable
             D3DDevice = device;
             try
             {
-                DxgiDevice = D3DDevice.QueryInterface<IDXGIDevice>();
+                using IDXGIDevice dxgiDevice = D3DDevice.QueryInterface<IDXGIDevice>();
                 D3DContext = D3DDevice.ImmediateContext;
-                GpuFrameTimer = new GpuFrameTimer(D3DDevice, D3DContext);
-                using IDXGIAdapter adapter = DxgiDevice.GetAdapter();
-                DxgiFactory = adapter.GetParent<IDXGIFactory2>();
+                using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
+                using IDXGIFactory2 dxgiFactory = adapter.GetParent<IDXGIFactory2>();
                 VideoMemoryAdapter = adapter.QueryInterfaceOrNull<IDXGIAdapter3>();
                 Log.Info("Native", $"Graphics device: {adapter.Description.Description}");
 
-                D2DDevice = d2dFactory.CreateDevice(DxgiDevice);
-                DeviceContext = D2DDevice.CreateDeviceContext();
+                using ID2D1Device d2dDevice = d2dFactory.CreateDevice(dxgiDevice);
+                DeviceContext = d2dDevice.CreateDeviceContext();
                 DeviceContext.SetDpi(dpi, dpi);
                 // ClearType needs an opaque background, which snapshots drawn onto transparent
                 // bitmaps lack, so their text would not match the live text they replace.
@@ -328,7 +327,7 @@ internal sealed class D2DRenderer : IDisposable
                     Vortice.DXGI.AlphaMode.Ignore,
                     SwapChainFlags.FrameLatencyWaitableObject);
 
-                using IDXGISwapChain1 swapChain = DxgiFactory.CreateSwapChainForHwnd(
+                using IDXGISwapChain1 swapChain = dxgiFactory.CreateSwapChainForHwnd(
                     D3DDevice,
                     window,
                     description);
@@ -348,15 +347,13 @@ internal sealed class D2DRenderer : IDisposable
 
         internal ID3D11Device D3DDevice { get; }
         internal ID3D11DeviceContext D3DContext { get; }
-        internal GpuFrameTimer GpuFrameTimer { get; }
-        internal IDXGIDevice DxgiDevice { get; }
         // Kept for its video memory reporting, which the rest of the adapter is not needed for.
         internal IDXGIAdapter3? VideoMemoryAdapter { get; }
-        internal IDXGIFactory2 DxgiFactory { get; }
-        internal ID2D1Device D2DDevice { get; }
         internal ID2D1DeviceContext DeviceContext { get; }
         internal IDXGISwapChain2 SwapChain { get; }
         internal SafeWaitHandle FrameLatencyWaitHandle { get; }
+
+        internal GpuFrameTimer GetGpuFrameTimer() => _gpuFrameTimer ??= new GpuFrameTimer(D3DDevice, D3DContext);
 
         // Null-tolerant, because a failed construction leaves only some of these assigned.
         public void Dispose()
@@ -367,13 +364,10 @@ internal sealed class D2DRenderer : IDisposable
             D3DContext?.Flush();
 
             DeviceContext?.Dispose();
-            D2DDevice?.Dispose();
             FrameLatencyWaitHandle?.Dispose();
             SwapChain?.Dispose();
             VideoMemoryAdapter?.Dispose();
-            DxgiFactory?.Dispose();
-            DxgiDevice?.Dispose();
-            GpuFrameTimer?.Dispose();
+            _gpuFrameTimer?.Dispose();
             D3DContext?.Dispose();
             D3DDevice.Dispose();
         }
