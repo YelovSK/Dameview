@@ -506,7 +506,7 @@ internal sealed unsafe class AppWindow : IDisposable
         }
     }
 
-    private void RegisterFileDropTarget()
+    private unsafe void RegisterFileDropTarget()
     {
         // RegisterDragDrop requires OleInitialize. It returns S_FALSE here because COM is
         // already initialized, which still needs a matching OleUninitialize.
@@ -514,9 +514,13 @@ internal sealed unsafe class AppWindow : IDisposable
         var target = new FileDropTarget(Handle, input => FileDragInput?.Invoke(input));
 
         // Failing here only costs drag-and-drop, so the window still opens.
-        if (RegisterDragDrop((HWND)Handle, target).Succeeded)
+        if (RegisterDragDrop((HWND)Handle, target.ComPointer).Succeeded)
         {
             _dropTarget = target;
+        }
+        else
+        {
+            target.Dispose();
         }
     }
 
@@ -868,6 +872,7 @@ internal sealed unsafe class AppWindow : IDisposable
                 if (_dropTarget is not null)
                 {
                     RevokeDragDrop(window);
+                    _dropTarget.Dispose();
                     _dropTarget = null;
                 }
 

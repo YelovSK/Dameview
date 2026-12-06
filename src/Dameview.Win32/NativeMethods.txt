@@ -73,6 +73,7 @@ SHFileOperation
 FO_DELETE
 FILEOPERATION_FLAGS
 IPropertyStore
+SHGetPropertyStoreFromParsingName
 GETPROPERTYSTOREFLAGS
 PSGetPropertyKeyFromName
 PSFormatForDisplayAlloc

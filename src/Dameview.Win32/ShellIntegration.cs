@@ -1,4 +1,3 @@
-using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Com;
 using Windows.Win32.UI.Shell;
@@ -15,13 +14,28 @@ internal static class ShellIntegration
         string shortcutPath, string targetPath, string workingDirectory,
         string description, string iconPath)
     {
-        HRESULT result = CoCreateInstance(ShellLinkClassId, null, CLSCTX.CLSCTX_INPROC_SERVER, out IShellLinkW shellLink);
-        result.ThrowOnFailure();
-        shellLink.SetPath(targetPath);
-        shellLink.SetWorkingDirectory(workingDirectory);
-        shellLink.SetDescription(description);
-        shellLink.SetIconLocation(iconPath, 0);
-        ((IPersistFile)shellLink).Save(shortcutPath, true);
+        CoCreateInstance(in ShellLinkClassId, null, CLSCTX.CLSCTX_INPROC_SERVER, out IShellLinkW* shellLink)
+            .ThrowOnFailure();
+        try
+        {
+            shellLink->SetPath(targetPath);
+            shellLink->SetWorkingDirectory(workingDirectory);
+            shellLink->SetDescription(description);
+            shellLink->SetIconLocation(iconPath, 0);
+            shellLink->QueryInterface(out IPersistFile* persistFile).ThrowOnFailure();
+            try
+            {
+                persistFile->Save(shortcutPath, true);
+            }
+            finally
+            {
+                persistFile->Release();
+            }
+        }
+        finally
+        {
+            shellLink->Release();
+        }
     }
 
     // Unlike starting explorer.exe, this reaches a replacement file manager set as the default.
