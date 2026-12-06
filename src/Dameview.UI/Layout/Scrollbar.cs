@@ -1,7 +1,9 @@
 using System.Drawing;
+using Dameview.UI.Animation;
 using Dameview.UI.Foundation;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
+using Vortice.Mathematics;
 
 namespace Dameview.UI.Layout;
 
@@ -10,6 +12,8 @@ internal sealed class Scrollbar : UiElement
     private const float TrackPadding = 2.0f;
     private const float ThumbMinimumHeight = 24.0f;
     private readonly Action<float> _setOffset;
+    private readonly AnimatedFloat _hoverAmount;
+    private readonly AnimatedFloat _dragAmount;
     private UiOrientation _orientation;
     private float _contentExtent;
     private float _viewportExtent;
@@ -20,6 +24,8 @@ internal sealed class Scrollbar : UiElement
     {
         _setOffset = setOffset;
         _orientation = orientation;
+        _hoverAmount = Animate(0.0f, Motion.Snappy);
+        _dragAmount = Animate(0.0f, Motion.Snappy);
     }
 
     internal bool HasOverflow => MaximumOffset > 0.0f;
@@ -41,7 +47,7 @@ internal sealed class Scrollbar : UiElement
             }
 
             field = value;
-            InvalidateVisual();
+            _dragAmount.SetTarget(value ? 1.0f : 0.0f);
         }
     }
 
@@ -77,6 +83,9 @@ internal sealed class Scrollbar : UiElement
         InvalidateVisual();
     }
 
+    protected override void OnVisualStateChanged() =>
+        _hoverAmount.SetTarget(HasVisualState(UiVisualState.Hovered) ? 1.0f : 0.0f);
+
     protected override void DrawCore(in UiDrawContext context)
     {
         if (!HasOverflow)
@@ -84,6 +93,8 @@ internal sealed class Scrollbar : UiElement
             return;
         }
 
+        float hover = _hoverAmount.Current;
+        float drag = _dragAmount.Current;
         context.FillRoundedRectangle(
             new RoundedRectangle(
                 FromLayoutBounds(new RectangleF(
@@ -94,11 +105,15 @@ internal sealed class Scrollbar : UiElement
                 3.0f,
                 3.0f),
             context.Palette.ControlHover,
-            0.55f);
+            float.Lerp(0.45f, 0.7f, MathF.Max(hover, drag)));
+        var thumbColor = Color4.Lerp(
+            Color4.Lerp(context.Palette.SecondaryText, context.Palette.PrimaryText, hover * 0.6f),
+            context.Palette.Accent,
+            drag);
         context.FillRoundedRectangle(
             new RoundedRectangle(GetThumbBounds(), 4.0f, 4.0f),
-            IsDragging ? context.Palette.Accent : context.Palette.SecondaryText,
-            IsDragging ? 0.95f : 0.75f);
+            thumbColor,
+            float.Lerp(float.Lerp(0.7f, 0.9f, hover), 0.95f, drag));
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
