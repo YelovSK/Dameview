@@ -308,7 +308,7 @@ internal sealed class SettingsPanel : ModalContent
         ApplyUpdateState(new UpdateState.Unavailable());
     }
 
-    internal override SizeF PreferredSize => new(600.0f, 500.0f);
+    internal override SizeF PreferredSize => new(600.0f, 580.0f);
     internal override UiElement InitialFocus => _tabs.SelectedSegment;
 
     internal void ApplySettings(AppSettings settings)
