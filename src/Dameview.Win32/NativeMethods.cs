@@ -12,8 +12,7 @@ namespace Dameview.Win32;
 
 internal static unsafe partial class NativeMethods
 {
-    internal const uint MessageRenderFrame = WM_APP;
-    internal const uint MessageDispatch = WM_APP + 1;
+    internal const uint MessageDispatch = WM_APP;
 
     // Requests exit of the calling thread's message loop; it does not destroy windows.
     internal static void RequestMessageLoopExit() => PostQuitMessage(0);
@@ -100,14 +99,14 @@ internal static unsafe partial class NativeMethods
         return [.. paths];
     }
 
-    internal static unsafe WAIT_EVENT WaitForMessageOrHandle(nint handle, bool includeHandle)
+    internal static unsafe WAIT_EVENT WaitForMessageOrHandle(nint handle, bool includeHandle, uint timeoutMilliseconds = INFINITE)
     {
         var h = (HANDLE)handle;
         HANDLE* handles = includeHandle ? &h : null;
         return MsgWaitForMultipleObjectsEx(
             includeHandle ? 1u : 0u,
             handles,
-            INFINITE,
+            timeoutMilliseconds,
             QUEUE_STATUS_FLAGS.QS_ALLINPUT,
             MSG_WAIT_FOR_MULTIPLE_OBJECTS_EX_FLAGS.MWMO_INPUTAVAILABLE);
     }

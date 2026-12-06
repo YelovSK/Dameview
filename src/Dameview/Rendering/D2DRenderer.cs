@@ -323,7 +323,7 @@ internal sealed class D2DRenderer : IDisposable
                     false,
                     Usage.RenderTargetOutput,
                     BufferCount,
-                    Scaling.Stretch,
+                    Scaling.None,
                     SwapEffect.FlipSequential,
                     Vortice.DXGI.AlphaMode.Ignore,
                     SwapChainFlags.FrameLatencyWaitableObject);

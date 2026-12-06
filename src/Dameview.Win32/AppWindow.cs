@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -22,7 +23,7 @@ internal sealed unsafe class AppWindow : IDisposable
     private readonly Utf16TextInputDecoder _textInputDecoder = new();
     private readonly bool _customTitleBar;
     private readonly Size _minimumSizeDips;
-    private Timer? _repaintTimer;
+    private long? _repaintDeadline;
     private GCHandle _selfHandle;
     private Exception? _unhandledException;
     private bool _frameRequested;
@@ -382,19 +383,10 @@ internal sealed unsafe class AppWindow : IDisposable
 
     internal void RequestRepaint()
     {
-        if (_frameRequested)
-        {
-            return;
-        }
-
         _frameRequested = true;
-        if (Handle != 0)
-        {
-            _ = PostMessage((HWND)Handle, NativeMethods.MessageRenderFrame, 0, 0);
-        }
+        _repaintDeadline = null;
     }
 
-    /// <remarks>A later request replaces an earlier delayed one, except one for right away.</remarks>
     internal void RequestRepaintAfter(TimeSpan delay)
     {
         if (delay <= TimeSpan.Zero)
@@ -403,21 +395,13 @@ internal sealed unsafe class AppWindow : IDisposable
             return;
         }
 
-        if (Handle == 0)
+        if (Handle == 0 || _frameRequested)
         {
             return;
         }
 
-        _repaintTimer ??= new Timer(
-            static state =>
-            {
-                var window = (AppWindow)state!;
-                window.Post(window.RequestRepaint);
-            },
-            this,
-            Timeout.InfiniteTimeSpan,
-            Timeout.InfiniteTimeSpan);
-        _repaintTimer.Change(delay, Timeout.InfiniteTimeSpan);
+        long ticks = (long)(delay.TotalSeconds * Stopwatch.Frequency);
+        _repaintDeadline = Stopwatch.GetTimestamp() + Math.Max(1L, ticks);
     }
 
     internal void Post(Action action)
@@ -456,15 +440,22 @@ internal sealed unsafe class AppWindow : IDisposable
                 DispatchMessage(in message);
             }
 
+            uint timeout = GetRepaintTimeoutMilliseconds();
             WAIT_EVENT waitResult = NativeMethods.WaitForMessageOrHandle(
                 frameLatencyWaitHandle(),
-                _frameRequested);
+                _frameRequested,
+                timeout);
             if (waitResult == WAIT_EVENT.WAIT_FAILED)
             {
                 throw NativeMethods.CreateLastErrorException("Could not wait for a window message or frame.");
             }
 
-            if (_frameRequested && waitResult == WAIT_EVENT.WAIT_OBJECT_0)
+            if (waitResult == WAIT_EVENT.WAIT_TIMEOUT)
+            {
+                _repaintDeadline = null;
+                _frameRequested = true;
+            }
+            else if (_frameRequested && waitResult == WAIT_EVENT.WAIT_OBJECT_0)
             {
                 RenderRequestedFrame();
             }
@@ -476,9 +467,26 @@ internal sealed unsafe class AppWindow : IDisposable
         }
     }
 
+    private uint GetRepaintTimeoutMilliseconds()
+    {
+        if (_frameRequested || _repaintDeadline is not { } deadline)
+        {
+            return INFINITE;
+        }
+
+        double remainingMs = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), deadline).TotalMilliseconds;
+        if (remainingMs <= 0.0)
+        {
+            _repaintDeadline = null;
+            _frameRequested = true;
+            return INFINITE;
+        }
+
+        return (uint)Math.Clamp(Math.Ceiling(remainingMs), 1.0, int.MaxValue);
+    }
+
     public void Dispose()
     {
-        _repaintTimer?.Dispose();
         if (Handle != 0)
         {
             // Sends WM_DESTROY synchronously, which is where the drop target is revoked.
@@ -577,9 +585,7 @@ internal sealed unsafe class AppWindow : IDisposable
             WNDCLASSEXW windowClass = new()
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
-                style = WNDCLASS_STYLES.CS_HREDRAW
-                    | WNDCLASS_STYLES.CS_VREDRAW
-                    | WNDCLASS_STYLES.CS_DBLCLKS,
+                style = WNDCLASS_STYLES.CS_DBLCLKS,
                 lpfnWndProc = &WindowProcedure,
                 hInstance = (HINSTANCE)instance,
                 hIcon = LoadIcon((HINSTANCE)instance, IDI_APPLICATION),
@@ -646,9 +652,6 @@ internal sealed unsafe class AppWindow : IDisposable
                 BeginPaint(window, out PAINTSTRUCT paint);
                 EndPaint(window, in paint);
                 _frameRequested = true;
-                return default;
-
-            case NativeMethods.MessageRenderFrame:
                 return default;
 
             case NativeMethods.MessageDispatch:
@@ -870,6 +873,7 @@ internal sealed unsafe class AppWindow : IDisposable
 
                 Handle = 0;
                 _frameRequested = false;
+                _repaintDeadline = null;
                 _postedActions.Clear();
                 NativeMethods.RequestMessageLoopExit();
                 return default;
