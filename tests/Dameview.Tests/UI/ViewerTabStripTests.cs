@@ -42,6 +42,7 @@ public sealed class ViewerTabStripTests
         root.Arrange(new SizeF(300.0f, ViewerTabStrip.HeightDips));
 
         tabs.SetTabs(tabItems, 3);
+        root.Update(new UiUpdateContext(1.0 / 60.0));
 
         Assert.IsTrue(tabs.ScrollOffset > 0.0f);
     }

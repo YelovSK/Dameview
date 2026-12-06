@@ -76,17 +76,22 @@ internal sealed class ScrollView : UiElement
 
     internal override void BringIntoView(RectangleF descendantBounds)
     {
+        float top = descendantBounds.Top + _scrollOffset.Offset;
+        float bottom = descendantBounds.Bottom + _scrollOffset.Offset;
         float target = _scrollOffset.TargetOffset;
-        if (descendantBounds.Top < 0.0f)
+        if (top < target)
         {
-            target += descendantBounds.Top;
+            target = top;
         }
-        else if (descendantBounds.Bottom > Bounds.Height)
+        else if (bottom > target + Bounds.Height)
         {
-            target += descendantBounds.Bottom - Bounds.Height;
+            target = bottom - Bounds.Height;
         }
 
-        SetScrollOffset(target);
+        if (_scrollOffset.SetTarget(target))
+        {
+            RequestUpdate();
+        }
     }
 
     internal void SetScrollOffset(float offset)

@@ -186,7 +186,7 @@ internal sealed class ViewerTabStrip : UiElement
             _selectionOffset.MoveBy(from - HighlightSlot);
         }
 
-        RevealSelectedTab();
+        RevealSelectedTab(animated: true);
         InvalidateVisual();
     }
 
@@ -271,13 +271,13 @@ internal sealed class ViewerTabStrip : UiElement
         }
 
         _viewport.Arrange(new RectangleF(0.0f, 0.0f, viewportWidth, finalSize.Height));
+        UpdateScrollMetrics();
         if (widthChanged)
         {
-            RevealSelectedTab();
+            RevealSelectedTab(animated: false);
         }
 
         _addButton.Arrange(GetAddButtonBounds());
-        UpdateScrollMetrics();
     }
 
     protected override void OnChildrenUpdated()
@@ -497,7 +497,7 @@ internal sealed class ViewerTabStrip : UiElement
 
     private void UpdateScrollMetrics() => _scrollOffset.SetMaximum(MaximumScrollOffset);
 
-    private void RevealSelectedTab()
+    private void RevealSelectedTab(bool animated)
     {
         float viewportWidth = TabViewportWidth;
         if (viewportWidth <= 0.0f)
@@ -517,7 +517,14 @@ internal sealed class ViewerTabStrip : UiElement
             target = right - viewportWidth;
         }
 
-        _scrollOffset.SetImmediate(target);
+        if (!animated)
+        {
+            _scrollOffset.SetImmediate(target);
+        }
+        else if (_scrollOffset.SetTarget(target))
+        {
+            RequestUpdate();
+        }
     }
 
     // Follows the last tab, and stays at the edge once the tabs overflow and scroll.

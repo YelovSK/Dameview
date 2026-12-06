@@ -210,6 +210,7 @@ public sealed class ModalHostTests
         root.Arrange(WindowSize);
 
         root.SetFocus(content.InitialFocus);
+        FinishAnimations(root);
 
         RectangleF focusedBounds = content.InitialFocus.GetBoundsRelativeTo(host);
         Assert.IsGreaterThanOrEqualTo(12.0f, focusedBounds.Top);
