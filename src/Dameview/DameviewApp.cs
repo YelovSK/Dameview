@@ -105,7 +105,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
                     imageBackend,
                     new ImageRepresentationPolicy(D2DBitmapFactory.MaximumTextureDimension)),
                 _imageCache),
-            (new ShellThumbnailSource(imageBackend), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
+            (new ShellThumbnailSource(), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
         // What is cached when the hardware device arrives gets copied across on the window thread,
         // and nobody is looking at a preload yet.
         _images.HoldPreloads();

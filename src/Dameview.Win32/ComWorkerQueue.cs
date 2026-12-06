@@ -53,12 +53,15 @@ internal sealed class ComWorkerQueue<TContext> : IDisposable
     internal Task Enqueue(
         Action<TContext, CancellationToken> work,
         int priority = 0,
-        CancellationToken cancellationToken = default)
-    {
-        var item = new ActionWorkItem(work, cancellationToken);
-        Schedule(item, priority);
-        return item.Task;
-    }
+        CancellationToken cancellationToken = default) =>
+        Enqueue(
+            (context, token) =>
+            {
+                work(context, token);
+                return true;
+            },
+            priority,
+            cancellationToken);
 
     /// <summary>Lets running work finish, but starts nothing else until <see cref="Resume"/>.</summary>
     internal void Pause()
@@ -275,42 +278,6 @@ internal sealed class ComWorkerQueue<TContext> : IDisposable
             try
             {
                 _completion.TrySetResult(work(context, CancellationToken));
-            }
-            catch (OperationCanceledException) when (CancellationToken.IsCancellationRequested)
-            {
-                _completion.TrySetCanceled(CancellationToken);
-            }
-            catch (Exception exception)
-            {
-                _completion.TrySetException(exception);
-            }
-        }
-
-        internal override void Cancel() => _completion.TrySetCanceled(CancellationToken);
-        internal override void Fail(Exception exception) => _completion.TrySetException(exception);
-    }
-
-    private sealed class ActionWorkItem(
-        Action<TContext, CancellationToken> work,
-        CancellationToken cancellationToken) : WorkItem(cancellationToken)
-    {
-        private readonly TaskCompletionSource _completion =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        internal Task Task => _completion.Task;
-
-        internal override void Execute(TContext context)
-        {
-            if (CancellationToken.IsCancellationRequested)
-            {
-                _completion.TrySetCanceled(CancellationToken);
-                return;
-            }
-
-            try
-            {
-                work(context, CancellationToken);
-                _completion.TrySetResult();
             }
             catch (OperationCanceledException) when (CancellationToken.IsCancellationRequested)
             {

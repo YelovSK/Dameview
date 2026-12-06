@@ -189,8 +189,6 @@ internal sealed class FakeImageLoadingBackend(
         openTiledImage?.Invoke(path)
             ?? throw new NotSupportedException("Tiled images are not configured for this test.");
 
-    public DecodedImageUpload? LoadThumbnail(string path) => null;
-
     public bool SupportsAnimation(string path) => animatedDecoder?.CanDecode(path) == true;
 
     public IAnimationSession OpenAnimation(string path) =>

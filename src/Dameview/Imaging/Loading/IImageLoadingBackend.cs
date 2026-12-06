@@ -12,9 +12,6 @@ internal interface IImageLoadingBackend
     /// <summary>Opens a self-contained tiled source. The caller owns the returned source.</summary>
     public IImageTileSource OpenTiledImage(string path);
 
-    /// <summary>Loads a best-effort shell or reduced-size thumbnail; returns <see langword="null"/> when unavailable.</summary>
-    public DecodedImageUpload? LoadThumbnail(string path);
-
     /// <summary>Determines whether an animation decoder is available for the path.</summary>
     /// <returns><see langword="true"/> when <see cref="OpenAnimation"/> can be used.</returns>
     public bool SupportsAnimation(string path);

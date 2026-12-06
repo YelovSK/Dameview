@@ -5,7 +5,7 @@ namespace Dameview.Imaging;
 
 internal static unsafe partial class WindowsThumbnail
 {
-    internal static DecodedImageUpload? Load(string path)
+    internal static DecodedImageUpload? Load(IWICImagingFactory2 wic, string path)
     {
         Guid iid = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
         int result = SHCreateItemFromParsingName(path, 0, in iid, out nint factory);
@@ -43,7 +43,6 @@ internal static unsafe partial class WindowsThumbnail
                 return null;
             }
 
-            using var wic = new IWICImagingFactory2();
             using IWICBitmap source = wic.CreateBitmapFromHBITMAP(bitmap, 0,
                 BitmapAlphaChannelOption.UsePremultipliedAlpha);
             using IWICFormatConverter converter = wic.CreateFormatConverter();
