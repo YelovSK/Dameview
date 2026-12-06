@@ -46,43 +46,23 @@ internal sealed class SettingsPanel : ModalContent
         new(SortField.Type, FolderSort.TypeAscending, FolderSort.TypeDescending, "A–Z", "Z–A"),
     ];
 
-    private readonly Button _closeButton;
-    private readonly Dropdown<ThemeId> _themeDropdown;
-    private readonly Toggle _galleryEnabledToggle;
-    private readonly SegmentedControl<GalleryPlacement> _galleryPlacement;
-    private readonly SegmentedControl<GalleryThumbnailSize> _galleryThumbnailSize;
-    private readonly Toggle _animationsToggle;
-    private readonly Toggle _sharpPixelsToggle;
-    private readonly Toggle _wheelNavigatesToggle;
-    private readonly Slider _wheelZoomSlider;
-    private readonly SettingsRow _wheelZoomRow;
-    private readonly Slider _preloadAheadSlider;
-    private readonly Slider _imageCacheSlider;
-    private readonly Toggle _singleInstanceToggle;
-    private readonly Toggle _autoUpdateCheckToggle;
-    private readonly Toggle _autoBalancePanesToggle;
-    private readonly Dropdown<SortField> _sortField;
-    private readonly SegmentedControl<SortDirection> _sortDirection;
-    private readonly SettingsRow _themeRow;
-    private readonly SettingsRow _galleryPlacementRow;
-    private readonly SettingsRow _galleryThumbnailSizeRow;
-    private readonly SettingsRow _sortFieldRow;
-    private readonly SettingsRow _sortDirectionRow;
-    private readonly TabStrip<SettingsTab> _tabs;
     // Pages sit side by side like one long strip, this far apart, and the pages area cuts them off.
     private const float PageGapDips = 24.0f;
     private static readonly UiTransition PageTransition = new(Motion.Snappy);
 
+    private readonly List<Action<AppSettings>> _applySettings = [];
+    private readonly Dropdown<SortField> _sortField;
+    private readonly SegmentedControl<SortDirection> _sortDirection;
+    private readonly TabStrip<SettingsTab> _tabs;
     // In the order of SettingsTab, so a tab indexes its own page.
     private readonly ScrollView[] _tabPages;
     private readonly Overlay _pages;
-    private SettingsTab _shownTab;
-    private readonly TextBlock _title;
-    private readonly TextBlock _message;
     private readonly TextBlock _updateStatus;
     private readonly Button _updateButton;
+    private readonly Toggle _autoUpdateCheckToggle;
     private readonly PopupHost _popupHost;
     private readonly ISettingsActions _commands;
+    private SettingsTab _shownTab;
 
     internal SettingsPanel(
         PopupHost popupHost,
@@ -91,118 +71,54 @@ internal sealed class SettingsPanel : ModalContent
     {
         _popupHost = popupHost;
         _commands = commands;
-        _title = new TextBlock(
-            "Settings",
-            UiTextStyle.Heading,
-            UiTextTone.Primary,
-            UiTextWrapping.NoWrap);
-        _message = new TextBlock(
-            "Changes are saved automatically.",
-            UiTextStyle.Body,
-            UiTextTone.Secondary,
-            UiTextWrapping.Wrap);
-        _closeButton = new Button(
-            UiTypography.CloseIcon,
-            close,
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f)
-        {
-            ToolTip = new("Close"),
-            MaxWidth = 72.0f,
-        };
+        AppSettings defaults = new();
 
-        _themeDropdown = new Dropdown<ThemeId>(
-            popupHost,
-            Themes.All
-                .Select(theme => new Choice<ThemeId>(theme.DisplayName, theme.Id))
-                .ToArray(),
-            ThemeId.Dark,
-            theme => Update(settings => settings with { Theme = theme }));
-        _themeRow = new SettingsRow("Theme", _themeDropdown);
-        _galleryEnabledToggle = new Toggle(
-            "Show gallery",
-            value: true,
-            enabled => Update(settings => settings with { GalleryEnabled = enabled }));
-        _galleryPlacement = new SegmentedControl<GalleryPlacement>(
-            [
-                new("Left", GalleryPlacement.Left),
-                new("Right", GalleryPlacement.Right),
-                new("Top", GalleryPlacement.Top),
-                new("Bottom", GalleryPlacement.Bottom),
-            ],
-            GalleryPlacement.Right,
-            placement => Update(settings => settings with { GalleryPlacement = placement }));
-        _galleryPlacementRow = new SettingsRow("Position", _galleryPlacement);
-        _galleryThumbnailSize = new SegmentedControl<GalleryThumbnailSize>(
-            [
-                new("Small", GalleryThumbnailSize.Small),
-                new("Medium", GalleryThumbnailSize.Medium),
-                new("Large", GalleryThumbnailSize.Large),
-            ],
-            GalleryThumbnailSize.Medium,
-            size => Update(settings => settings with { GalleryThumbnailSize = size }));
-        _galleryThumbnailSizeRow = new SettingsRow("Thumbnail size", _galleryThumbnailSize);
-        _animationsToggle = new Toggle(
-            "Animations",
-            value: true,
-            enabled => Update(settings => settings with { AnimationsEnabled = enabled }));
-        _sharpPixelsToggle = new Toggle(
-            "Show pixels when zoomed in",
-            value: false,
-            enabled => Update(settings => settings with { SharpPixelsWhenZoomed = enabled }))
+        Toggle BindToggle(
+            string label,
+            Func<AppSettings, bool> get,
+            Func<AppSettings, bool, AppSettings> set,
+            string? toolTip = null)
         {
-            ToolTip = new("Show individual pixels instead of smoothing them when zoomed past 100%"),
-        };
-        _wheelNavigatesToggle = new Toggle(
-            "Mouse wheel switches images",
-            value: false,
-            enabled => Update(settings => settings with { WheelNavigates = enabled }))
+            var toggle = new Toggle(label, get(defaults), value => Update(settings => set(settings, value)))
+            {
+                ToolTip = toolTip is null ? null : new(toolTip),
+            };
+            _applySettings.Add(settings => toggle.Value = get(settings));
+            return toggle;
+        }
+
+        Slider BindSlider(
+            double min,
+            double max,
+            double step,
+            Func<AppSettings, double> get,
+            Func<AppSettings, double, AppSettings> set,
+            Func<double, string> format)
         {
-            ToolTip = new("Hold Ctrl to zoom"),
-        };
-        _wheelZoomSlider = new Slider(
-            AppSettings.MinimumWheelZoomPercent,
-            AppSettings.MaximumWheelZoomPercent,
-            step: 1.0,
-            value: 20.0,
-            percent => Update(settings => settings with { WheelZoomPercent = (float)percent }),
-            percent => $"{percent:0}%");
-        _wheelZoomRow = new SettingsRow(
-            "Zoom speed",
-            _wheelZoomSlider,
-            "How much one step of the mouse wheel zooms in or out");
-        _preloadAheadSlider = new Slider(
-            AppSettings.MinimumPreloadAhead,
-            AppSettings.MaximumPreloadAhead,
-            step: 1.0,
-            value: 3.0,
-            count => Update(settings => settings with { PreloadAhead = (int)count }),
-            count => $"{count:0}");
-        _imageCacheSlider = new Slider(
-            AppSettings.MinimumImageCacheMegabytes,
-            AppSettings.MaximumImageCacheMegabytes,
-            step: 128.0,
-            value: 512.0,
-            megabytes => Update(settings => settings with { ImageCacheMegabytes = (int)megabytes }),
-            megabytes => $"{megabytes:0} MB");
-        _autoUpdateCheckToggle = new Toggle(
-            "Check for updates automatically",
-            value: true,
-            enabled => Update(settings => settings with { CheckForUpdatesAutomatically = enabled }))
+            var slider = new Slider(min, max, step, get(defaults), value => Update(settings => set(settings, value)), format);
+            _applySettings.Add(settings => slider.Value = get(settings));
+            return slider;
+        }
+
+        SegmentedControl<T> BindSegmented<T>(
+            Choice<T>[] choices,
+            Func<AppSettings, T> get,
+            Func<AppSettings, T, AppSettings> set)
         {
-            ToolTip = new("Checks at most once a day and lets you know when a new version is out"),
-        };
-        _singleInstanceToggle = new Toggle(
-            "Open files in existing window (restart required)",
-            value: true,
-            enabled => Update(settings => settings with { SingleInstance = enabled }));
-        _autoBalancePanesToggle = new Toggle(
-            "Balance panes automatically",
-            value: false,
-            enabled => Update(settings => settings with { AutoBalancePanes = enabled }))
+            var control = new SegmentedControl<T>(choices, get(defaults), value => Update(settings => set(settings, value)));
+            _applySettings.Add(settings => control.SelectedValue = get(settings));
+            return control;
+        }
+
+        Dropdown<T> BindDropdown<T>(
+            Choice<T>[] choices,
+            Func<AppSettings, T> get,
+            Func<AppSettings, T, AppSettings> set)
         {
-            ToolTip = new("Give all panes equal space whenever a pane is split or closed"),
-        };
+            var dropdown = new Dropdown<T>(popupHost, choices, get(defaults), value => Update(settings => set(settings, value)));
+            _applySettings.Add(settings => dropdown.SelectedValue = get(settings));
+            return dropdown;
+        }
 
         _sortField = new Dropdown<SortField>(
             popupHost,
@@ -214,19 +130,14 @@ internal sealed class SettingsPanel : ModalContent
                 new("Type", SortField.Type),
             ],
             SortField.Name,
-            SetSortField);
+            field => ApplySort(field, _sortDirection!.SelectedValue));
         _sortDirection = new SegmentedControl<SortDirection>(
             [
                 new("A–Z", SortDirection.First),
                 new("Z–A", SortDirection.Second),
             ],
             SortDirection.First,
-            SetSortDirection);
-        _sortFieldRow = new SettingsRow(
-            "Default sort",
-            _sortField,
-            "Used by every tab unless you pick a sort for it in the gallery");
-        _sortDirectionRow = new SettingsRow("Direction", _sortDirection);
+            direction => ApplySort(_sortField.SelectedValue, direction));
 
         _updateStatus = new TextBlock(
             string.Empty,
@@ -234,6 +145,11 @@ internal sealed class SettingsPanel : ModalContent
             UiTextTone.Secondary,
             UiTextWrapping.Wrap);
         _updateButton = new Button("Check for updates", _commands.ActivateUpdate);
+        _autoUpdateCheckToggle = BindToggle(
+            "Check for updates automatically",
+            settings => settings.CheckForUpdatesAutomatically,
+            (settings, enabled) => settings with { CheckForUpdatesAutomatically = enabled },
+            "Checks at most once a day and lets you know when a new version is out");
 
         static ScrollView Page(params UiElement[] settings) =>
             new(new StackPanel(UiOrientation.Vertical, settings) { Spacing = UiDesign.LargeSpacing })
@@ -244,26 +160,100 @@ internal sealed class SettingsPanel : ModalContent
 
         _tabPages =
         [
-            Page(_themeRow, _animationsToggle),
             Page(
-                new SettingsGroup("Gallery", _galleryEnabledToggle, _galleryPlacementRow, _galleryThumbnailSizeRow),
-                new SettingsGroup("Panes", _autoBalancePanesToggle)),
+                new SettingsRow("Theme", BindDropdown(
+                    [.. Themes.All.Select(theme => new Choice<ThemeId>(theme.DisplayName, theme.Id))],
+                    settings => settings.Theme,
+                    (settings, theme) => settings with { Theme = theme })),
+                BindToggle(
+                    "Animations",
+                    settings => settings.AnimationsEnabled,
+                    (settings, enabled) => settings with { AnimationsEnabled = enabled })),
             Page(
-                _sharpPixelsToggle,
-                _wheelNavigatesToggle,
-                _wheelZoomRow,
+                new SettingsGroup(
+                    "Gallery",
+                    BindToggle(
+                        "Show gallery",
+                        settings => settings.GalleryEnabled,
+                        (settings, enabled) => settings with { GalleryEnabled = enabled }),
+                    new SettingsRow("Position", BindSegmented(
+                        [
+                            new("Left", GalleryPlacement.Left),
+                            new("Right", GalleryPlacement.Right),
+                            new("Top", GalleryPlacement.Top),
+                            new("Bottom", GalleryPlacement.Bottom),
+                        ],
+                        settings => settings.GalleryPlacement,
+                        (settings, placement) => settings with { GalleryPlacement = placement })),
+                    new SettingsRow("Thumbnail size", BindSegmented(
+                        [
+                            new("Small", GalleryThumbnailSize.Small),
+                            new("Medium", GalleryThumbnailSize.Medium),
+                            new("Large", GalleryThumbnailSize.Large),
+                        ],
+                        settings => settings.GalleryThumbnailSize,
+                        (settings, size) => settings with { GalleryThumbnailSize = size }))),
+                new SettingsGroup(
+                    "Panes",
+                    BindToggle(
+                        "Balance panes automatically",
+                        settings => settings.AutoBalancePanes,
+                        (settings, enabled) => settings with { AutoBalancePanes = enabled },
+                        "Give all panes equal space whenever a pane is split or closed"))),
+            Page(
+                BindToggle(
+                    "Show pixels when zoomed in",
+                    settings => settings.SharpPixelsWhenZoomed,
+                    (settings, enabled) => settings with { SharpPixelsWhenZoomed = enabled },
+                    "Show individual pixels instead of smoothing them when zoomed past 100%"),
+                BindToggle(
+                    "Mouse wheel switches images",
+                    settings => settings.WheelNavigates,
+                    (settings, enabled) => settings with { WheelNavigates = enabled },
+                    "Hold Ctrl to zoom"),
+                new SettingsRow(
+                    "Zoom speed",
+                    BindSlider(
+                        AppSettings.MinimumWheelZoomPercent,
+                        AppSettings.MaximumWheelZoomPercent,
+                        step: 1.0,
+                        settings => settings.WheelZoomPercent,
+                        (settings, percent) => settings with { WheelZoomPercent = (float)percent },
+                        percent => $"{percent:0}%"),
+                    "How much one step of the mouse wheel zooms in or out"),
                 new SettingsGroup(
                     "Loading",
                     new SettingsRow(
                         "Preload ahead",
-                        _preloadAheadSlider,
+                        BindSlider(
+                            AppSettings.MinimumPreloadAhead,
+                            AppSettings.MaximumPreloadAhead,
+                            step: 1.0,
+                            settings => settings.PreloadAhead,
+                            (settings, count) => settings with { PreloadAhead = (int)count },
+                            count => $"{count:0}"),
                         "How many images to load ahead in the direction you browse"),
                     new SettingsRow(
                         "Image memory",
-                        _imageCacheSlider,
+                        BindSlider(
+                            AppSettings.MinimumImageCacheMegabytes,
+                            AppSettings.MaximumImageCacheMegabytes,
+                            step: 128.0,
+                            settings => settings.ImageCacheMegabytes,
+                            (settings, megabytes) => settings with { ImageCacheMegabytes = (int)megabytes },
+                            megabytes => $"{megabytes:0} MB"),
                         "How much video memory loaded images may use"))),
-            Page(_sortFieldRow, _sortDirectionRow),
-            Page(_singleInstanceToggle),
+            Page(
+                new SettingsRow(
+                    "Default sort",
+                    _sortField,
+                    "Used by every tab unless you pick a sort for it in the gallery"),
+                new SettingsRow("Direction", _sortDirection)),
+            Page(
+                BindToggle(
+                    "Open files in existing window (restart required)",
+                    settings => settings.SingleInstance,
+                    (settings, enabled) => settings with { SingleInstance = enabled })),
             Page(_updateStatus, _updateButton, _autoUpdateCheckToggle),
         ];
         _pages = new Overlay(_tabPages)
@@ -282,12 +272,31 @@ internal sealed class SettingsPanel : ModalContent
             SettingsTab.Appearance,
             SelectTab);
 
-        var header = new StackPanel(UiOrientation.Horizontal, _title, _closeButton)
+        var title = new TextBlock(
+            "Settings",
+            UiTextStyle.Heading,
+            UiTextTone.Primary,
+            UiTextWrapping.NoWrap);
+        var message = new TextBlock(
+            "Changes are saved automatically.",
+            UiTextStyle.Body,
+            UiTextTone.Secondary,
+            UiTextWrapping.Wrap);
+        var closeButton = new Button(
+            UiTypography.CloseIcon,
+            close,
+            fontFamily: UiTypography.IconFontFamily,
+            fontSize: 16.0f)
+        {
+            ToolTip = new("Close"),
+            MaxWidth = 72.0f,
+        };
+        var header = new StackPanel(UiOrientation.Horizontal, title, closeButton)
         {
             Spacing = UiDesign.Spacing,
-            Fill = _title,
+            Fill = title,
         };
-        AddChild(new StackPanel(UiOrientation.Vertical, header, _tabs, _pages, _message)
+        AddChild(new StackPanel(UiOrientation.Vertical, header, _tabs, _pages, message)
         {
             Spacing = 12.0f,
             Fill = _pages,
@@ -295,7 +304,7 @@ internal sealed class SettingsPanel : ModalContent
         });
 
         SelectTab(SettingsTab.Appearance);
-        ApplySettings(new AppSettings());
+        ApplySettings(defaults);
         ApplyUpdateState(new UpdateState.Unavailable());
     }
 
@@ -304,19 +313,10 @@ internal sealed class SettingsPanel : ModalContent
 
     internal void ApplySettings(AppSettings settings)
     {
-        _themeDropdown.SelectedValue = settings.Theme;
-        _galleryEnabledToggle.Value = settings.GalleryEnabled;
-        _galleryPlacement.SelectedValue = settings.GalleryPlacement;
-        _galleryThumbnailSize.SelectedValue = settings.GalleryThumbnailSize;
-        _animationsToggle.Value = settings.AnimationsEnabled;
-        _sharpPixelsToggle.Value = settings.SharpPixelsWhenZoomed;
-        _wheelNavigatesToggle.Value = settings.WheelNavigates;
-        _wheelZoomSlider.Value = settings.WheelZoomPercent;
-        _preloadAheadSlider.Value = settings.PreloadAhead;
-        _imageCacheSlider.Value = settings.ImageCacheMegabytes;
-        _singleInstanceToggle.Value = settings.SingleInstance;
-        _autoUpdateCheckToggle.Value = settings.CheckForUpdatesAutomatically;
-        _autoBalancePanesToggle.Value = settings.AutoBalancePanes;
+        foreach (Action<AppSettings> apply in _applySettings)
+        {
+            apply(settings);
+        }
 
         SortDefinition sort = Array.Find(
             Sorts,
@@ -383,20 +383,13 @@ internal sealed class SettingsPanel : ModalContent
         _shownTab = tab;
     }
 
-    private void SetSortField(SortField field)
+    private void ApplySort(SortField field, SortDirection direction)
     {
         SortDefinition sort = Sorts[(int)field];
         UpdateDirectionLabels(sort);
-        SetSort(_sortDirection.SelectedValue == SortDirection.First ? sort.First : sort.Second);
+        FolderSort chosen = direction == SortDirection.First ? sort.First : sort.Second;
+        Update(settings => settings with { Sort = chosen });
     }
-
-    private void SetSortDirection(SortDirection direction)
-    {
-        SortDefinition sort = Sorts[(int)_sortField.SelectedValue];
-        SetSort(direction == SortDirection.First ? sort.First : sort.Second);
-    }
-
-    private void SetSort(FolderSort sort) => Update(settings => settings with { Sort = sort });
 
     private void Update(Func<AppSettings, AppSettings> change) => _commands.UpdateSettings(change);
 
