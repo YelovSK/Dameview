@@ -29,6 +29,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private const float MenuButtonSizeDips = ViewerTabStrip.HeightDips;
 
     private readonly UiHost _host;
+    private ID2D1DeviceContext _offscreenContext;
     private readonly WorkspaceView _workspaceView;
     private readonly TabPreview _tabPreview;
     private readonly ToolTipHost _toolTipHost = new();
@@ -72,6 +73,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         TimeProvider? timeProvider = null)
     {
         _host = new UiHost(this, deviceContext, directWriteFactory, dpi, theme, timeProvider);
+        _offscreenContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
         _workspace = workspace;
         _app = app;
         _tabPreview = new TabPreview(images);
@@ -82,6 +84,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             // Reads the host, so panes opened after a device switch use the live context.
             pane => new ViewerPaneView(
                 _host.DeviceContext,
+                _offscreenContext,
                 uploader,
                 pane,
                 app,
@@ -104,7 +107,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             IsVisible = false,
         };
         _galleryPanel = new GalleryPanel(
-            deviceContext,
+            _offscreenContext,
             images,
             app.SelectImage,
             app.OpenImageInNewTab,
@@ -279,10 +282,12 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     {
         _workspaceView.FinishCollapses();
         _host.RecreateDeviceResources(deviceContext);
-        _galleryPanel.RecreateDeviceResources(deviceContext);
+        _offscreenContext.Dispose();
+        _offscreenContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
+        _galleryPanel.RecreateDeviceResources(_offscreenContext);
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
-            paneView.RecreateDeviceResources(deviceContext);
+            paneView.RecreateDeviceResources(deviceContext, _offscreenContext);
         }
     }
 
@@ -506,6 +511,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _tabPreview.Dispose();
         _galleryPanel.Dispose();
         _workspaceView.Dispose();
+        _offscreenContext.Dispose();
     }
 
     private void HandlePointerPressed(UiElement? target)

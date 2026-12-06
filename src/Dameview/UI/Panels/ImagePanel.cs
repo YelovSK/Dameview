@@ -18,9 +18,9 @@ namespace Dameview.UI.Panels;
 internal sealed class ImagePanel : UiElement, IDisposable
 {
     private ID2D1DeviceContext _deviceContext;
-    private ID2D1DeviceContext _scaleContext;
+    private ID2D1DeviceContext _offscreenContext;
     private readonly IBitmapUploader _uploader;
-    private readonly ImagePresentationCache _presentationCache;
+    private readonly ImagePresentationCache _presentationCache = new();
     private readonly Action<PointF> _contextMenuRequested;
     private readonly Action<int> _navigate;
     private ImageViewport _viewport;
@@ -51,6 +51,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     internal ImagePanel(
         ID2D1DeviceContext deviceContext,
+        ID2D1DeviceContext offscreenContext,
         IBitmapUploader uploader,
         ImageViewport viewport,
         ViewportAnimator animator,
@@ -61,9 +62,8 @@ internal sealed class ImagePanel : UiElement, IDisposable
         _navigate = navigate;
         _previewFade = new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual);
         _deviceContext = deviceContext;
+        _offscreenContext = offscreenContext;
         _uploader = uploader;
-        _scaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
-        _presentationCache = new ImagePresentationCache(deviceContext);
         _viewport = viewport;
         _animator = animator;
         _animator.Started += RequestUpdate;
@@ -111,15 +111,13 @@ internal sealed class ImagePanel : UiElement, IDisposable
             && IsSettling(image, _viewport.GetImageTransform(new SizeF(image.PixelSize.Width, image.PixelSize.Height)));
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext offscreenContext)
     {
         ImageRepresentation? image = _image;
         bool isPreview = _isPreview;
         ClearImage();
         _deviceContext = deviceContext;
-        _scaleContext.Dispose();
-        _scaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
-        _presentationCache.Recreate(deviceContext);
+        _offscreenContext = offscreenContext;
         if (image is not null)
         {
             SetImage(image, isPreview);
@@ -318,7 +316,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
             || Root?.IsResizing == true
             || _viewport.Scale == 1.0f
                 ? _presentationCache.TryGet(image, placement, _viewportPixelSize, context.Dpi)
-                : _presentationCache.GetOrCreate(image, placement, _viewportPixelSize, context.Dpi);
+                : _presentationCache.GetOrCreate(_offscreenContext, image, placement, _viewportPixelSize, context.Dpi);
 
         if (presentation is not { } cached)
         {
@@ -491,7 +489,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
         _animator.Started -= RequestUpdate;
         ClearImage();
         _presentationCache.Dispose();
-        _scaleContext.Dispose();
     }
 
     private void CreatePreviewImage(ID2D1Bitmap1 source)
@@ -499,7 +496,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         try
         {
             _previewImage = D2DBitmapFactory.CreateBlurred(
-                _scaleContext,
+                _offscreenContext,
                 source,
                 PreviewBlurStandardDeviation);
         }

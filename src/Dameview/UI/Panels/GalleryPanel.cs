@@ -1,7 +1,6 @@
 using System.Drawing;
 using Dameview.Imaging.Loading;
 using Dameview.Navigation;
-using Dameview.Rendering;
 using Dameview.Settings;
 using Dameview.UI.Components;
 using Dameview.UI.Foundation;
@@ -27,7 +26,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
     private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
 
-    private ID2D1DeviceContext _thumbnailScaleContext;
+    private ID2D1DeviceContext _offscreenContext;
     private readonly IImagePipeline _images;
     private readonly Action<string> _openImage;
     private readonly Action<string> _openInNewTab;
@@ -56,7 +55,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private string? _pressedPath;
 
     internal GalleryPanel(
-        ID2D1DeviceContext deviceContext,
+        ID2D1DeviceContext offscreenContext,
         IImagePipeline images,
         Action<string> openImage,
         Action<string> openInNewTab,
@@ -66,7 +65,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         Action<string, UiDragEvent>? dragPointer = null,
         Action<string, PointF>? contextMenuRequested = null)
     {
-        _thumbnailScaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
+        _offscreenContext = offscreenContext;
         _images = images;
         _openImage = openImage;
         _openInNewTab = openInNewTab;
@@ -177,15 +176,14 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         RevealSelectionIfPending();
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext offscreenContext)
     {
         foreach (GalleryItemSlot slot in _slots.Values)
         {
             slot.ClearDisplayBitmap();
         }
 
-        _thumbnailScaleContext.Dispose();
-        _thumbnailScaleContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
+        _offscreenContext = offscreenContext;
     }
 
     internal void SetThumbnailSize(GalleryThumbnailSize size)
@@ -385,7 +383,6 @@ internal sealed class GalleryPanel : UiElement, IDisposable
 
         _tabStates.Clear();
         ClearSlots();
-        _thumbnailScaleContext.Dispose();
     }
 
     private GalleryPanelState GetTabState(ViewerTab tab)
@@ -511,7 +508,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         // copy we already have if it still fits, and stretch the original if it doesn't.
         ID2D1Bitmap1? bitmap = Root?.IsResizing == true
             ? slot.TryGetDisplayBitmap(width, height, context.Dpi)
-            : slot.GetDisplayBitmap(_thumbnailScaleContext, width, height, context.Dpi);
+            : slot.GetDisplayBitmap(_offscreenContext, width, height, context.Dpi);
         if (bitmap is null)
         {
             context.DrawBitmapFitted(source, bounds);

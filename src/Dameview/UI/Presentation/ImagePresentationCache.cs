@@ -13,25 +13,12 @@ internal sealed class ImagePresentationCache : IDisposable
     private const float DownscaleSharpness = 0.7f;
     private const float UpscaleSharpness = 0.25f;
 
-    private ID2D1DeviceContext _renderContext;
     private ID2D1Bitmap1? _bitmap;
     private ID2D1Bitmap1? _source;
     private Matrix3x2 _placement;
     private System.Drawing.Size _viewportSize;
     private Point _offsetPixels;
     private float _dpi;
-
-    internal ImagePresentationCache(ID2D1DeviceContext deviceContext)
-    {
-        _renderContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
-    }
-
-    internal void Recreate(ID2D1DeviceContext deviceContext)
-    {
-        Clear();
-        _renderContext.Dispose();
-        _renderContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
-    }
 
     /// <summary>The rescale already held for this exact presentation, if there is one.</summary>
     /// <param name="placement">Maps source pixels onto viewport pixels.</param>
@@ -54,6 +41,7 @@ internal sealed class ImagePresentationCache : IDisposable
     /// Maps source pixels onto viewport pixels. It may scale, move, mirror and turn by quarter turns.
     /// </param>
     internal ImagePresentation? GetOrCreate(
+        ID2D1DeviceContext renderContext,
         ID2D1Bitmap1 source,
         Matrix3x2 placement,
         System.Drawing.Size viewportSize,
@@ -89,7 +77,7 @@ internal sealed class ImagePresentationCache : IDisposable
 
         var pixelSize = new SizeI(right - left, bottom - top);
         ID2D1Bitmap1 bitmap = D2DBitmapFactory.CreateScaled(
-            _renderContext,
+            renderContext,
             source,
             pixelSize,
             dpi,
@@ -118,11 +106,7 @@ internal sealed class ImagePresentationCache : IDisposable
         _dpi = 0.0f;
     }
 
-    public void Dispose()
-    {
-        Clear();
-        _renderContext.Dispose();
-    }
+    public void Dispose() => Clear();
 }
 
 internal readonly record struct ImagePresentation(
