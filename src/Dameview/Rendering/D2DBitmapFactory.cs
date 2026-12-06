@@ -166,23 +166,12 @@ internal static class D2DBitmapFactory
         scale.SetInput(0, source, true);
         using ID2D1Image output = scale.Output;
 
-        return CreateTargetBitmap(deviceContext, pixelSize, dpi, () =>
-        {
-            deviceContext.Transform = Matrix3x2.CreateScale(Vector2.One / factor) * placement;
-            try
-            {
-                deviceContext.DrawImage(
-                    output,
-                    Vector2.Zero,
-                    null,
-                    InterpolationMode.Linear,
-                    CompositeMode.SourceOver);
-            }
-            finally
-            {
-                deviceContext.Transform = Matrix3x2.Identity;
-            }
-        });
+        return CreateTargetBitmap(
+            deviceContext,
+            pixelSize,
+            dpi,
+            output,
+            Matrix3x2.CreateScale(Vector2.One / factor) * placement);
     }
 
     internal static ID2D1Bitmap1 CreateBlurred(
@@ -200,22 +189,15 @@ internal static class D2DBitmapFactory
         using ID2D1Image output = blur.Output;
 
         var pixelSize = new SizeI(source.PixelSize.Width, source.PixelSize.Height);
-        return CreateTargetBitmap(deviceContext, pixelSize, DefaultDpi, () =>
-        {
-            deviceContext.DrawImage(
-                output,
-                Vector2.Zero,
-                null,
-                InterpolationMode.Linear,
-                CompositeMode.SourceOver);
-        });
+        return CreateTargetBitmap(deviceContext, pixelSize, DefaultDpi, output);
     }
 
     private static ID2D1Bitmap1 CreateTargetBitmap(
         ID2D1DeviceContext deviceContext,
         SizeI pixelSize,
         float dpi,
-        Action draw)
+        ID2D1Image output,
+        Matrix3x2? transform = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize.Height);
@@ -233,7 +215,17 @@ internal static class D2DBitmapFactory
             deviceContext.SetDpi(dpi, dpi);
             deviceContext.BeginDraw();
             deviceContext.Clear(new Color4(0.0f, 0.0f, 0.0f, 0.0f));
-            draw();
+            if (transform is { } matrix)
+            {
+                deviceContext.Transform = matrix;
+            }
+
+            deviceContext.DrawImage(
+                output,
+                Vector2.Zero,
+                null,
+                InterpolationMode.Linear,
+                CompositeMode.SourceOver);
             deviceContext.EndDraw().CheckError();
             return bitmap;
         }
@@ -244,6 +236,11 @@ internal static class D2DBitmapFactory
         }
         finally
         {
+            if (transform is not null)
+            {
+                deviceContext.Transform = Matrix3x2.Identity;
+            }
+
             deviceContext.Target = null;
         }
     }

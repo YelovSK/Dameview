@@ -23,6 +23,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private const float FooterHeight = 32.0f;
     private const float FooterPadding = 4.0f;
     private const float SearchHeight = 40.0f;
+    private const int MaxResamplesPerFrame = 4;
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
     private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
 
@@ -50,6 +51,8 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private string _footerText = string.Empty;
     private GalleryThumbnailSize _thumbnailSize = GalleryThumbnailSize.Medium;
     private UiOrientation _orientation = UiOrientation.Vertical;
+    private int _resamplesLeft;
+    private bool _resamplesPending;
     private SelectionScroll? _pendingSelectionScroll;
     private int _hoveredIndex = -1;
     private string? _pressedPath;
@@ -254,6 +257,8 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         GalleryLayout layout = Layout;
         float scrollOffset = _state.ScrollOffset.Offset;
         (int first, int lastExclusive) = layout.GetVisibleRange(scrollOffset);
+        _resamplesLeft = MaxResamplesPerFrame;
+        _resamplesPending = false;
         context.PushClip(grid);
         for (int index = first; index < lastExclusive; index++)
         {
@@ -261,6 +266,10 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         }
 
         context.PopClip();
+        if (_resamplesPending)
+        {
+            InvalidateVisual();
+        }
         context.FillRoundedRectangle(
             new RoundedRectangle(new RectangleF(0.0f, grid.Bottom, Bounds.Width, 1.0f), 0.0f, 0.0f),
             context.Palette.SurfaceBorder);
@@ -504,11 +513,22 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             bounds.Height / source.PixelSize.Height);
         float width = source.PixelSize.Width * scale;
         float height = source.PixelSize.Height * scale;
-        // Building a scaled copy on every resize step is too slow. During a resize we use the
-        // copy we already have if it still fits, and stretch the original if it doesn't.
-        ID2D1Bitmap1? bitmap = Root?.IsResizing == true
-            ? slot.TryGetDisplayBitmap(width, height, context.Dpi)
-            : slot.GetDisplayBitmap(_offscreenContext, width, height, context.Dpi);
+        ID2D1Bitmap1? bitmap = slot.TryGetDisplayBitmap(width, height, context.Dpi);
+        // Building a scaled copy on every resize step is too slow. During a resize we reuse the
+        // last copy if it still fits, and stretch the original otherwise.
+        if (bitmap is null && Root?.IsResizing != true)
+        {
+            if (_resamplesLeft > 0)
+            {
+                bitmap = slot.GetDisplayBitmap(_offscreenContext, width, height, context.Dpi);
+                _resamplesLeft--;
+            }
+            else
+            {
+                _resamplesPending = true;
+            }
+        }
+
         if (bitmap is null)
         {
             context.DrawBitmapFitted(source, bounds);
