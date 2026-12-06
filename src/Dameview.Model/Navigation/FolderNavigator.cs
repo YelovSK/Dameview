@@ -36,14 +36,18 @@ internal sealed class FolderNavigator
     internal string? ReplaceFiles(IEnumerable<FolderEntry> files)
     {
         FolderEntry[] listing = [.. files];
-        HashSet<string> remaining = [with(_pathComparer), .. listing.Select(file => file.FullName)];
         string? currentPath = _currentIndex >= 0 ? _files[_currentIndex].Path : null;
 
         // A current file that was never listed, such as one the scan skipped, is not gone.
-        bool currentIsGone = CurrentEntry is not null && !remaining.Contains(currentPath!);
-        string? successor = currentIsGone ? NextPathWhere(remaining.Contains) : null;
+        string? successor = null;
+        if (CurrentEntry is not null
+            && !Array.Exists(listing, file => _pathComparer.Equals(file.FullName, currentPath)))
+        {
+            HashSet<string> remaining = [with(_pathComparer), .. listing.Select(file => file.FullName)];
+            successor = NextPathWhere(remaining.Contains);
+        }
 
-        _files = [.. listing.Select(file => new NavigationEntry(file.FullName, file))];
+        _files = Array.ConvertAll(listing, static file => new NavigationEntry(file.FullName, file));
         SortFiles(_files, Sort);
         SetCurrent(successor ?? currentPath);
         return successor;

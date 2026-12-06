@@ -7,8 +7,20 @@ internal static class NaturalOrder
 {
     internal static int Compare(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
     {
-        int leftIndex = 0;
-        int rightIndex = 0;
+        int prefix = left.CommonPrefixLength(right);
+        if (prefix == left.Length && prefix == right.Length)
+        {
+            return 0;
+        }
+
+        // Back up out of any shared digit prefix so "a100" and "a10a" still compare as numbers.
+        while (prefix > 0 && char.IsAsciiDigit(left[prefix - 1]))
+        {
+            prefix--;
+        }
+
+        int leftIndex = prefix;
+        int rightIndex = prefix;
         // Equal numbers written with different leading zeros only decide when nothing else does.
         int zeroTiebreak = 0;
 
