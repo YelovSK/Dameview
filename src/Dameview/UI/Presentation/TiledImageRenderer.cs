@@ -51,14 +51,16 @@ internal sealed class TiledImageRenderer : IDisposable
         _scheduler = new TileDecodeScheduler(source, uploader, CompleteTile);
     }
 
+    internal SizeF SourceSize => new(_source.Width, _source.Height);
+
+    /// <param name="toViewport">Maps stored image pixels onto viewport pixels.</param>
     internal void Draw(
         in UiDrawContext context,
+        Matrix3x2 toViewport,
         System.Drawing.Size viewportPixelSize,
         BitmapInterpolationMode tileInterpolation)
     {
         // Everything below is drawn in stored image pixels.
-        var sourceSize = new SizeF(_source.Width, _source.Height);
-        Matrix3x2 toViewport = ImagePlacement.Snap(_viewport.GetImageTransform(sourceSize), sourceSize, viewportPixelSize);
         using TransformScope scope = context.PushTransform(
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
         context.DrawBitmap(_overview, new Rect(0.0f, 0.0f, _source.Width, _source.Height));

@@ -35,7 +35,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private ID2D1Bitmap1? _cachedImage;
     private TiledImageRenderer? _tiledImage;
     private AnimatedImagePlayer? _imageAnimation;
-    private ID2D1Bitmap1? _placedImage;
+    private ImageRepresentation? _placedImage;
     private Matrix3x2 _placement;
     private Matrix3x2 _followedTransform;
     private long _settlesAt;
@@ -105,10 +105,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
             Root?.MarkDirty(this);
         }
 
-        // A preview is drawn without the rescale, so it never waits to settle.
-        _settling = !_isPreview
-            && (_cachedImage ?? _ownedImage) is { } image
-            && IsSettling(image, GetPlacement(image));
+        _settling = _image is { } image && IsSettling(image, transform);
     }
 
     internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext offscreenContext)
@@ -282,7 +279,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         if (_tiledImage is { } tiledImage)
         {
-            tiledImage.Draw(context, _viewportPixelSize, Interpolation);
+            tiledImage.Draw(context, GetPlacement(tiledImage.SourceSize), _viewportPixelSize, Interpolation);
             return;
         }
 
@@ -298,7 +295,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
             return;
         }
 
-        Matrix3x2 placement = GetPlacement(image);
+        Matrix3x2 placement = GetPlacement(new SizeF(image.PixelSize.Width, image.PixelSize.Height));
 
         // Building the rescale is expensive, drawing one we already built is not. So while things
         // move, reuse a matching one if we have it and fall back to a plain draw if we don't.
@@ -342,7 +339,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     /// Whether the image moved too recently to be worth drawing sharply, whatever moved it.
     /// A newly shown image has not moved.
     /// </summary>
-    private bool IsSettling(ID2D1Bitmap1 image, Matrix3x2 placement)
+    private bool IsSettling(ImageRepresentation image, Matrix3x2 placement)
     {
         long now = Stopwatch.GetTimestamp();
         if (!ReferenceEquals(image, _placedImage))
@@ -383,10 +380,10 @@ internal sealed class ImagePanel : UiElement, IDisposable
         context.DrawBitmap(image, bounds, bounds, interpolation);
     }
 
-    private Matrix3x2 GetPlacement(ID2D1Bitmap1 image)
+    private Matrix3x2 GetPlacement(SizeF sourceSize)
     {
-        var sourceSize = new SizeF(image.PixelSize.Width, image.PixelSize.Height);
-        return ImagePlacement.Snap(_viewport.GetImageTransform(sourceSize), sourceSize, _viewportPixelSize);
+        Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
+        return _settling ? placement : ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
     }
 
     // Moved by the same snap as the full image, so the preview fades into it without a nudge.
@@ -394,7 +391,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         var sourceSize = new SizeF(preview.PixelSize.Width, preview.PixelSize.Height);
         Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
-        Matrix3x2 snapped = ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
+        Matrix3x2 snapped = GetPlacement(sourceSize);
         RectangleF destination = _viewport.GetDestinationRectangle();
         destination.Offset(snapped.M31 - placement.M31, snapped.M32 - placement.M32);
         return destination;
