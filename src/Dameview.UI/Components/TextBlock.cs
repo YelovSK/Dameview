@@ -101,9 +101,9 @@ internal sealed class TextBlock : UiElement
             return new SizeF(0.0f, _lineHeight);
         }
 
-        TextMetrics metrics =TextLayouts.Get(Text, _font, new SizeF(maxWidth, 100_000.0f)).Metrics;
+        TextMetrics metrics = TextLayouts.Get(Text, _font, new SizeF(maxWidth, 100_000.0f)).Metrics;
         return new SizeF(
-            MathF.Min(maxWidth, MathF.Ceiling(metrics.WidthIncludingTrailingWhitespace)),
+            MathF.Min(maxWidth, metrics.WidthIncludingTrailingWhitespace),
             _wrapping == UiTextWrapping.Wrap ? MathF.Max(_lineHeight, metrics.Height) : _lineHeight);
     }
 

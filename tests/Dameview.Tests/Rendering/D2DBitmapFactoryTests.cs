@@ -74,6 +74,25 @@ public sealed class D2DBitmapFactoryTests
         Assert.AreEqual((10, last), OpaqueSpan(readBack, column: 20));
     }
 
+    [TestMethod]
+    public void ScaledBitmapPlacesRotatedImage()
+    {
+        using var device = new TestDevice();
+        byte[] pixels = new byte[40 * 20 * 4];
+        Array.Fill(pixels, (byte)255);
+        using ID2D1Bitmap1 source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 20, 40 * 4, pixels));
+
+        Matrix3x2 placement = ImageOrientation.FromExif(6).GetTransform(new System.Drawing.SizeF(40.0f, 20.0f))
+            * Matrix3x2.CreateScale(0.5f)
+            * Matrix3x2.CreateTranslation(5.0f, 10.0f);
+        using ID2D1Bitmap1 scaled = D2DBitmapFactory.CreateScaled(device.Context, source, new SizeI(30, 40), 120.0f, placement, 0.7f);
+        using DecodedImageUpload readBack = D2DBitmapFactory.ReadBack(device.Context, scaled);
+
+        // Oriented size is 20x40, scaled to 10x20 starting at (5, 10).
+        Assert.AreEqual((5, 14), OpaqueSpan(readBack, row: 20));
+        Assert.AreEqual((10, 29), OpaqueSpan(readBack, column: 10));
+    }
+
     private static (int First, int Last) OpaqueSpan(DecodedImageUpload image, int? row = null, int? column = null)
     {
         int length = row is not null ? image.Width : image.Height;

@@ -265,18 +265,20 @@ internal static class PaneLayoutOptimizer
         float mainLength = horizontal ? area.Width : area.Height;
         float splitterSize = MathF.Min(area.SplitterSize, MathF.Max(0.0f, mainLength));
         float usableLength = MathF.Max(0.0f, mainLength - splitterSize);
-        float firstLength = usableLength * split.Ratio;
-        if (usableLength < 2.0f * area.MinimumPaneSize)
-        {
-            firstLength = Math.Clamp(firstLength, 0.0f, usableLength);
-        }
-        else
-        {
-            firstLength = Math.Clamp(
-                firstLength,
-                area.MinimumPaneSize,
-                usableLength - area.MinimumPaneSize);
-        }
+        int firstPanes = CountPanesAlong(split.First, split.Orientation);
+        int secondPanes = CountPanesAlong(split.Second, split.Orientation);
+        float firstSplitters = (firstPanes - 1) * area.SplitterSize;
+        float secondSplitters = (secondPanes - 1) * area.SplitterSize;
+        float paneRoom = MathF.Max(0.0f, usableLength - firstSplitters - secondSplitters);
+        float firstMinimum = (firstPanes * area.MinimumPaneSize) + firstSplitters;
+        float secondMinimum = (secondPanes * area.MinimumPaneSize) + secondSplitters;
+        float maximum = usableLength - secondMinimum;
+        float firstLength = maximum < firstMinimum
+            ? Math.Clamp(
+                firstSplitters + (paneRoom * firstPanes / (firstPanes + secondPanes)),
+                0.0f,
+                usableLength)
+            : Math.Clamp(firstSplitters + (paneRoom * split.Ratio), firstMinimum, maximum);
 
         float secondLength = usableLength - firstLength;
         PaneLayoutArea firstArea = horizontal
@@ -338,6 +340,18 @@ internal static class PaneLayoutOptimizer
         {
             throw new ArgumentOutOfRangeException(nameof(area));
         }
+    }
+
+    private static int CountPanesAlong(WorkspaceNode node, WorkspaceSplitOrientation orientation)
+    {
+        if (node is not WorkspaceSplit split)
+        {
+            return 1;
+        }
+
+        int first = CountPanesAlong(split.First, orientation);
+        int second = CountPanesAlong(split.Second, orientation);
+        return split.Orientation == orientation ? first + second : Math.Max(first, second);
     }
 
     private static WorkspaceNode CloneLayout(WorkspaceNode node) => node switch

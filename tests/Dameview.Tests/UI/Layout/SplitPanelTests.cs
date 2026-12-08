@@ -23,6 +23,70 @@ public sealed class SplitPanelTests
     }
 
     [TestMethod]
+    public void NestedPanesLandOnWholePixelsAtScaledDpi()
+    {
+        const float dpi = 120.0f;
+        var first = new FixedContent();
+        var nestedFirst = new FixedContent();
+        var nestedSecond = new FixedContent();
+        var nested = new SplitPanel(nestedFirst, nestedSecond, UiOrientation.Horizontal, 0.37f);
+        var panel = new SplitPanel(first, nested, UiOrientation.Horizontal, 0.41f);
+        var root = new UiRoot(panel, dpi, TestTextLayouts.Shared);
+
+        root.Arrange(new SizeF(1001.6f, 600.0f));
+
+        float nestedLeft = panel.Bounds.X + nested.Bounds.X;
+        foreach (float edge in new[]
+        {
+            first.Bounds.Right,
+            nestedLeft,
+            nestedLeft + nestedFirst.Bounds.Right,
+            nestedLeft + nestedSecond.Bounds.Left,
+            nestedLeft + nestedSecond.Bounds.Right,
+        })
+        {
+            float pixels = UiDpi.DipsToPixels(edge, dpi);
+            Assert.AreEqual(MathF.Round(pixels), pixels, 0.001f, $"Edge at {edge} DIPs");
+        }
+    }
+
+    [TestMethod]
+    public void RatiosByPaneCountGiveNestedPanesTheSameSize()
+    {
+        FixedContent[] panes = [new FixedContent(), new FixedContent(), new FixedContent(), new FixedContent()];
+        var innermost = new SplitPanel(panes[2], panes[3], UiOrientation.Horizontal, 1.0f / 2.0f);
+        var middle = new SplitPanel(panes[1], innermost, UiOrientation.Horizontal, 1.0f / 3.0f);
+        var outer = new SplitPanel(panes[0], middle, UiOrientation.Horizontal, 1.0f / 4.0f);
+        var root = new UiRoot(outer, UiDpi.Default, TestTextLayouts.Shared);
+
+        root.Arrange(new SizeF(1624.0f, 600.0f));
+
+        foreach (FixedContent pane in panes)
+        {
+            Assert.AreEqual(400.0f, pane.Bounds.Width);
+        }
+    }
+
+    [TestMethod]
+    public void MixedOrientationSplitSharesOnlyHorizontalPaneRoom()
+    {
+        var topLeft = new FixedContent();
+        var bottomLeft = new FixedContent();
+        var middle = new FixedContent();
+        var right = new FixedContent();
+        var leftColumn = new SplitPanel(topLeft, bottomLeft, UiOrientation.Vertical, 0.5f);
+        var rightSide = new SplitPanel(middle, right, UiOrientation.Horizontal, 0.5f);
+        var outer = new SplitPanel(leftColumn, rightSide, UiOrientation.Horizontal, 0.5f);
+        var root = new UiRoot(outer, UiDpi.Default, TestTextLayouts.Shared);
+
+        root.Arrange(new SizeF(1016.0f, 600.0f));
+
+        Assert.AreEqual(500.0f, leftColumn.Bounds.Width);
+        Assert.AreEqual(250.0f, middle.Bounds.Width);
+        Assert.AreEqual(250.0f, right.Bounds.Width);
+    }
+
+    [TestMethod]
     public void PanesAreMeasuredWithTheSpaceTheyWillGet()
     {
         var first = new FixedContent();

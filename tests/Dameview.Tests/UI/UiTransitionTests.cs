@@ -62,7 +62,7 @@ public sealed class UiTransitionTests
 
         float presence = collapsing.Presence;
         Assert.IsTrue(presence is > 0.0f and < 1.0f);
-        Assert.AreEqual(30.0f + (30.0f * presence), last.Bounds.Top, 0.001f);
+        Assert.AreEqual(30.0f + (30.0f * presence), last.Bounds.Top, 0.5f);
 
         root.Update(new UiUpdateContext(0.0, AnimationsEnabled: false));
         root.Arrange(WindowSize);
@@ -84,7 +84,10 @@ public sealed class UiTransitionTests
         root.Arrange(WindowSize);
 
         Assert.IsTrue(collapsing.Presence is > 0.0f and < 1.0f);
-        Assert.AreEqual(collapsing.Bounds.Bottom, stack.DesiredSize.Height, 0.001f);
+        Assert.AreEqual(
+            collapsing.Bounds.Bottom,
+            UiDpi.SnapToPixel(stack.DesiredSize.Height, UiDpi.Default),
+            0.001f);
     }
 
     private sealed class Box : UiElement

@@ -285,9 +285,11 @@ internal abstract class UiElement
         SizeF content = MeasureCore(new SizeF(
             MathF.Min(MaxWidth, MathF.Max(0.0f, availableSize.Width - Margin.Horizontal)),
             MathF.Min(MaxHeight, MathF.Max(0.0f, availableSize.Height - Margin.Vertical))));
+        // Whole pixels, so the snapped bounds it gets in Arrange are never smaller than this.
+        float dpi = Root?.Dpi ?? UiDpi.Default;
         DesiredSize = new SizeF(
-            MathF.Min(MaxWidth, content.Width) + Margin.Horizontal,
-            MathF.Min(MaxHeight, content.Height) + Margin.Vertical);
+            MathF.Min(MaxWidth, UiDpi.CeilingToPixel(content.Width, dpi)) + Margin.Horizontal,
+            MathF.Min(MaxHeight, UiDpi.CeilingToPixel(content.Height, dpi)) + Margin.Vertical);
         return DesiredSize;
     }
 
@@ -306,7 +308,7 @@ internal abstract class UiElement
             DesiredSize.Height - Margin.Vertical,
             MaxHeight,
             VerticalAlignment);
-        var bounds = new RectangleF(x, y, width, height);
+        RectangleF bounds = SnapToPixels(new RectangleF(x, y, width, height));
         if (bounds != Bounds)
         {
             Root?.MarkDirty(this);
@@ -323,6 +325,18 @@ internal abstract class UiElement
         _arrangingResized = resized;
         ArrangeCore(Bounds.Size);
         _arrangingResized = false;
+    }
+
+    // Snapping every element's edges within its parent keeps all of them on whole pixels, because
+    // the root starts at zero. Content that sits between pixels is drawn blurred.
+    private RectangleF SnapToPixels(RectangleF bounds)
+    {
+        float dpi = Root?.Dpi ?? UiDpi.Default;
+        float left = UiDpi.SnapToPixel(bounds.Left, dpi);
+        float top = UiDpi.SnapToPixel(bounds.Top, dpi);
+        float right = UiDpi.SnapToPixel(bounds.Right, dpi);
+        float bottom = UiDpi.SnapToPixel(bounds.Bottom, dpi);
+        return RectangleF.FromLTRB(left, top, MathF.Max(left, right), MathF.Max(top, bottom));
     }
 
     /// <summary>Animates the element from a point in its parent's coordinates.</summary>

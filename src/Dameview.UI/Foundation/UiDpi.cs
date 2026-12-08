@@ -29,6 +29,13 @@ internal static class UiDpi
 
     internal static float SnapToPixel(float dips, float dpi)
     {
-        return PixelsToDips(MathF.Round(DipsToPixels(dips, dpi)), dpi);
+        // Rounding half upward keeps any whole-pixel span the same width wherever it lands.
+        return PixelsToDips(MathF.Floor(DipsToPixels(dips, dpi) + 0.5f), dpi);
+    }
+
+    internal static float CeilingToPixel(float dips, float dpi)
+    {
+        // Converting to DIPs and back can leave a whole number of pixels a hair above itself.
+        return PixelsToDips(MathF.Ceiling(DipsToPixels(dips, dpi) - 0.001f), dpi);
     }
 }

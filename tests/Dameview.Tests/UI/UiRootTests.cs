@@ -332,6 +332,32 @@ public sealed class UiRootTests
         internal void Advance(TimeSpan elapsed) => _timestamp += elapsed.Ticks;
     }
 
+    [TestMethod]
+    [DataRow(0.0f)]
+    [DataRow(0.3f)]
+    [DataRow(0.45f)]
+    [DataRow(0.7f)]
+    public void ArrangedElementsAreNeverSmallerThanTheyMeasuredAtScaledDpi(float offset)
+    {
+        var content = new SizedElement(new SizeF(50.3f, 20.1f))
+        {
+            HorizontalAlignment = UiAlignment.Start,
+            VerticalAlignment = UiAlignment.Start,
+        };
+        _ = new UiRoot(content, 120.0f, TestTextLayouts.Shared);
+
+        content.Measure(new SizeF(500.0f, 500.0f));
+        content.Arrange(new RectangleF(offset, offset, 500.0f, 500.0f));
+
+        Assert.IsGreaterThanOrEqualTo(50.3f, content.Bounds.Width);
+        Assert.IsGreaterThanOrEqualTo(20.1f, content.Bounds.Height);
+    }
+
+    private sealed class SizedElement(SizeF size) : UiElement
+    {
+        protected override SizeF MeasureCore(SizeF availableSize) => size;
+    }
+
     private class TestElement(Func<WindowPointerEvent, UiPointerResult>? handle = null) : UiElement
     {
         internal List<WindowPointerEvent> Events { get; } = [];

@@ -80,8 +80,8 @@ internal sealed class ScrollView : UiElement
         float margin = MathF.Min(
             RevealMargin,
             MathF.Max(0.0f, (Bounds.Height - descendantBounds.Height) / 2.0f));
-        float top = descendantBounds.Top + _scrollOffset.Offset - margin;
-        float bottom = descendantBounds.Bottom + _scrollOffset.Offset + margin;
+        float top = descendantBounds.Top - _content.Bounds.Top - margin;
+        float bottom = descendantBounds.Bottom - _content.Bounds.Top + margin;
         float target = _scrollOffset.TargetOffset;
         if (top < target)
         {

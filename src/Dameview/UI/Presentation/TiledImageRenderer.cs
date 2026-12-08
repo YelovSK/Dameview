@@ -53,17 +53,17 @@ internal sealed class TiledImageRenderer : IDisposable
 
     internal void Draw(
         in UiDrawContext context,
-        float viewportWidthPixels,
-        float viewportHeightPixels,
+        System.Drawing.Size viewportPixelSize,
         BitmapInterpolationMode tileInterpolation)
     {
         // Everything below is drawn in stored image pixels.
-        Matrix3x2 toViewport = _viewport.GetImageTransform(new SizeF(_source.Width, _source.Height));
+        var sourceSize = new SizeF(_source.Width, _source.Height);
+        Matrix3x2 toViewport = ImagePlacement.Snap(_viewport.GetImageTransform(sourceSize), sourceSize, viewportPixelSize);
         using TransformScope scope = context.PushTransform(
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
         context.DrawBitmap(_overview, new Rect(0.0f, 0.0f, _source.Width, _source.Height));
 
-        CollectVisibleTiles(toViewport, viewportWidthPixels, viewportHeightPixels);
+        CollectVisibleTiles(toViewport, viewportPixelSize.Width, viewportPixelSize.Height);
         SelectAndRequestTiles();
         if (HasMissingTiles())
         {

@@ -212,16 +212,16 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
     {
         MinimumLength first = GetMinimumLength(FirstPane, _orientation);
         MinimumLength second = GetMinimumLength(SecondPane, _orientation);
+        float paneRoom = MathF.Max(0.0f, usableLength - first.Splitters - second.Splitters);
         // Without room for every pane's minimum, the splitters keep their size and the rest is
         // shared out by how many panes each side holds, so all the panes end up the same size.
         float maximum = usableLength - second.Total;
         if (maximum < first.Total)
         {
-            float paneRoom = MathF.Max(0.0f, usableLength - first.Splitters - second.Splitters);
-            return first.Splitters + paneRoom * first.Panes / (first.Panes + second.Panes);
+            return first.Splitters + (paneRoom * first.Panes / (first.Panes + second.Panes));
         }
 
-        return Math.Clamp(usableLength * _ratio.Current, first.Total, maximum);
+        return Math.Clamp(first.Splitters + (paneRoom * _ratio.Current), first.Total, maximum);
     }
 
     /// <summary>The room this split needs along an axis to give every pane in it the minimum size.</summary>
@@ -264,8 +264,8 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
     float ISplitResizerTarget.DividerPosition
     {
         get => _orientation == UiOrientation.Horizontal
-            ? FirstPaneBounds.Width
-            : FirstPaneBounds.Height;
+            ? _resizer.Bounds.X
+            : _resizer.Bounds.Y;
         set => SetFirstPaneLength(value);
     }
 
@@ -282,15 +282,17 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
             ? Bounds.Width
             : Bounds.Height;
         float usableLength = mainLength - SplitterSizeDips;
-        float firstMinimum = GetMinimumLength(FirstPane, _orientation).Total;
-        float maximum = usableLength - GetMinimumLength(SecondPane, _orientation).Total;
-        if (maximum < firstMinimum)
+        MinimumLength first = GetMinimumLength(FirstPane, _orientation);
+        MinimumLength second = GetMinimumLength(SecondPane, _orientation);
+        float maximum = usableLength - second.Total;
+        if (maximum < first.Total)
         {
             return;
         }
 
-        float firstLength = Math.Clamp(length, firstMinimum, maximum);
-        float ratio = firstLength / usableLength;
+        float firstLength = Math.Clamp(length, first.Total, maximum);
+        float paneRoom = usableLength - first.Splitters - second.Splitters;
+        float ratio = (firstLength - first.Splitters) / paneRoom;
         if (!_ratio.SetValue(ratio))
         {
             return;

@@ -108,7 +108,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         // A preview is drawn without the rescale, so it never waits to settle.
         _settling = !_isPreview
             && (_cachedImage ?? _ownedImage) is { } image
-            && IsSettling(image, _viewport.GetImageTransform(new SizeF(image.PixelSize.Width, image.PixelSize.Height)));
+            && IsSettling(image, GetPlacement(image));
     }
 
     internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext offscreenContext)
@@ -282,7 +282,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         if (_tiledImage is { } tiledImage)
         {
-            tiledImage.Draw(context, ToPixels(Bounds.Width), ToPixels(Bounds.Height), Interpolation);
+            tiledImage.Draw(context, _viewportPixelSize, Interpolation);
             return;
         }
 
@@ -294,11 +294,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         if (_isPreview && _previewImage is { } preview)
         {
-            DrawPreview(context, preview, _viewport.GetDestinationRectangle());
+            DrawPreview(context, preview, GetPreviewDestination(preview));
             return;
         }
 
-        Matrix3x2 placement = _viewport.GetImageTransform(new SizeF(image.PixelSize.Width, image.PixelSize.Height));
+        Matrix3x2 placement = GetPlacement(image);
 
         // Building the rescale is expensive, drawing one we already built is not. So while things
         // move, reuse a matching one if we have it and fall back to a plain draw if we don't.
@@ -366,7 +366,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         if (_previewImage is { } preview && _previewFade.Current > 0.0f)
         {
-            DrawPreview(context, preview, _viewport.GetDestinationRectangle(), _previewFade.Current);
+            DrawPreview(context, preview, GetPreviewDestination(preview), _previewFade.Current);
         }
     }
 
@@ -381,6 +381,23 @@ internal sealed class ImagePanel : UiElement, IDisposable
             placement * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
         var bounds = new Rect(0.0f, 0.0f, image.PixelSize.Width, image.PixelSize.Height);
         context.DrawBitmap(image, bounds, bounds, interpolation);
+    }
+
+    private Matrix3x2 GetPlacement(ID2D1Bitmap1 image)
+    {
+        var sourceSize = new SizeF(image.PixelSize.Width, image.PixelSize.Height);
+        return ImagePlacement.Snap(_viewport.GetImageTransform(sourceSize), sourceSize, _viewportPixelSize);
+    }
+
+    // Moved by the same snap as the full image, so the preview fades into it without a nudge.
+    private RectangleF GetPreviewDestination(ID2D1Bitmap1 preview)
+    {
+        var sourceSize = new SizeF(preview.PixelSize.Width, preview.PixelSize.Height);
+        Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
+        Matrix3x2 snapped = ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
+        RectangleF destination = _viewport.GetDestinationRectangle();
+        destination.Offset(snapped.M31 - placement.M31, snapped.M32 - placement.M32);
+        return destination;
     }
 
     // Thumbnails come already turned upright, so previews skip the image's orientation.

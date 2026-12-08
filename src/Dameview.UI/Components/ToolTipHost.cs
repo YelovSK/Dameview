@@ -87,9 +87,10 @@ internal sealed class ToolTipHost : UiElement
             return;
         }
 
+        float dpi = Root?.Dpi ?? UiDpi.Default;
         TextMetrics text = TextLayouts.Get(_bubble.Text, Font, new SizeF(MaximumWidthDips, float.MaxValue)).Metrics;
-        float width = text.WidthIncludingTrailingWhitespace + (2.0f * PaddingXDips);
-        float height = text.Height + (2.0f * PaddingYDips);
+        float width = UiDpi.CeilingToPixel(text.WidthIncludingTrailingWhitespace + (2.0f * PaddingXDips), dpi);
+        float height = UiDpi.CeilingToPixel(text.Height + (2.0f * PaddingYDips), dpi);
         float x = Math.Clamp(
             _anchor.X + ((_anchor.Width - width) / 2.0f),
             MarginDips,
