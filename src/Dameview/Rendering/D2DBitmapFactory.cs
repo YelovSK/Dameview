@@ -128,13 +128,14 @@ internal static class D2DBitmapFactory
             pixelSize,
             dpi,
             Matrix3x2.CreateScale(
-                PixelsToDips(pixelSize.Width, dpi) / source.Size.Width,
-                PixelsToDips(pixelSize.Height, dpi) / source.Size.Height),
+                (float)pixelSize.Width / source.PixelSize.Width,
+                (float)pixelSize.Height / source.PixelSize.Height),
             sharpness);
     }
 
+    /// <param name="dpi">Only sets the new bitmap's size in DIPs, for whoever draws it later.</param>
     /// <param name="placement">
-    /// Maps source pixels onto the new bitmap's DIPs. Besides scaling and moving, it may turn by
+    /// Maps source pixels onto the new bitmap's pixels. Besides scaling and moving, it may turn by
     /// quarter turns and mirror.
     /// </param>
     internal static ID2D1Bitmap1 CreateScaled(
@@ -212,7 +213,8 @@ internal static class D2DBitmapFactory
         try
         {
             deviceContext.Target = bitmap;
-            deviceContext.SetDpi(dpi, dpi);
+            // Effect output is not scaled up by the context DPI the way bitmaps are, so draw in pixels.
+            deviceContext.SetDpi(DefaultDpi, DefaultDpi);
             deviceContext.BeginDraw();
             deviceContext.Clear(new Color4(0.0f, 0.0f, 0.0f, 0.0f));
             if (transform is { } matrix)
@@ -244,6 +246,4 @@ internal static class D2DBitmapFactory
             deviceContext.Target = null;
         }
     }
-
-    private static float PixelsToDips(float pixels, float dpi) => pixels * DefaultDpi / dpi;
 }

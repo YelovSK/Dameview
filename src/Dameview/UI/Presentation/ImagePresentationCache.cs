@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Numerics;
 using Dameview.Rendering;
-using Dameview.UI.Foundation;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
 
@@ -81,9 +80,7 @@ internal sealed class ImagePresentationCache : IDisposable
             source,
             pixelSize,
             dpi,
-            placement
-                * Matrix3x2.CreateTranslation(-left, -top)
-                * Matrix3x2.CreateScale(UiDpi.PixelsToDips(1.0f, dpi)),
+            placement * Matrix3x2.CreateTranslation(-left, -top),
             upscales ? UpscaleSharpness : DownscaleSharpness);
         Clear();
         _bitmap = bitmap;

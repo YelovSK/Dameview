@@ -1,9 +1,11 @@
+using System.Numerics;
 using Dameview.Imaging;
 using Dameview.Rendering;
 using Vortice.Direct2D1;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
+using Vortice.Mathematics;
 
 namespace Dameview.Tests.Rendering;
 
@@ -49,6 +51,46 @@ public sealed class D2DBitmapFactoryTests
         using DecodedImageUpload arrived = D2DBitmapFactory.ReadBack(second.Context, uploaded);
 
         AssertSameRows(source, arrived);
+    }
+
+    [TestMethod]
+    [DataRow(96.0f, 1.0f)]
+    [DataRow(120.0f, 1.0f)]
+    [DataRow(120.0f, 1.5f)]
+    [DataRow(144.0f, 0.5f)]
+    public void ScaledBitmapCoversThePlacedPixelsAtAnyDpi(float dpi, float zoom)
+    {
+        using var device = new TestDevice();
+        byte[] pixels = new byte[40 * 40 * 4];
+        Array.Fill(pixels, (byte)255);
+        using ID2D1Bitmap1 source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 40, 40 * 4, pixels));
+
+        Matrix3x2 placement = Matrix3x2.CreateScale(zoom) * Matrix3x2.CreateTranslation(10.0f, 10.0f);
+        using ID2D1Bitmap1 scaled = D2DBitmapFactory.CreateScaled(device.Context, source, new SizeI(120, 120), dpi, placement, 0.5f);
+        using DecodedImageUpload readBack = D2DBitmapFactory.ReadBack(device.Context, scaled);
+
+        int last = 10 + (int)(40 * zoom) - 1;
+        Assert.AreEqual((10, last), OpaqueSpan(readBack, row: 20));
+        Assert.AreEqual((10, last), OpaqueSpan(readBack, column: 20));
+    }
+
+    private static (int First, int Last) OpaqueSpan(DecodedImageUpload image, int? row = null, int? column = null)
+    {
+        int length = row is not null ? image.Width : image.Height;
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < length; i++)
+        {
+            int x = column ?? i;
+            int y = row ?? i;
+            if (image.Span[(y * image.Stride) + (x * 4) + 3] > 128)
+            {
+                first = first < 0 ? i : first;
+                last = i;
+            }
+        }
+
+        return (first, last);
     }
 
     private static DecodedImage CreateImage(int width, int height)
