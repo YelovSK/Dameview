@@ -63,6 +63,24 @@ public sealed class ImagePlacementTests
     }
 
     [TestMethod]
+    public void PanningByWholePixelsFromAHalfPixelMovesByWholePixels()
+    {
+        var sourceSize = new SizeF(1001.0f, 1001.0f);
+        var viewportSize = new Size(500, 500);
+        float previous = ImagePlacement.Snap(Matrix3x2.CreateTranslation(-100.5f, 0.0f), sourceSize, viewportSize).M31;
+        for (int step = 1; step <= 4; step++)
+        {
+            float snapped = ImagePlacement.Snap(
+                Matrix3x2.CreateTranslation(-100.5f - step, 0.0f),
+                sourceSize,
+                viewportSize).M31;
+
+            Assert.AreEqual(previous - 1.0f, snapped, $"Step {step}");
+            previous = snapped;
+        }
+    }
+
+    [TestMethod]
     public void SnapLeavesMidTurnRotationsUntouched()
     {
         Matrix3x2 rotated = Matrix3x2.CreateRotation(0.3f) * Matrix3x2.CreateTranslation(10.4f, 20.6f);

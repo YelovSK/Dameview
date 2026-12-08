@@ -40,7 +40,7 @@ internal static class ImagePlacement
 
     private static float SnapAxisOrigin(float origin, float min, float max, int viewportLength)
     {
-        float snapped = MathF.Round(origin);
+        float snapped = MathF.Floor(origin + 0.5f);
         float delta = snapped - origin;
         if (max - min >= viewportLength)
         {
