@@ -22,6 +22,12 @@ internal interface IOpenedImage : IDisposable
 {
     public ImageInfo Info { get; }
 
+    /// <summary>
+    /// Reads the whole file into memory, so decoding doesn't wait on the disk, unless the file
+    /// is too big to hold. Returns whether the file is now in memory.
+    /// </summary>
+    public bool ReadIntoMemory(CancellationToken cancellationToken = default);
+
     /// <summary>Decodes the pixels into a disposable upload buffer.</summary>
     public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default);
 }

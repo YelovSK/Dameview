@@ -164,6 +164,8 @@ internal sealed class FakeImageDecoder(
     {
         public ImageInfo Info => info;
 
+        public bool ReadIntoMemory(CancellationToken cancellationToken = default) => true;
+
         public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default)
         {
             DecodedImage image = decode();

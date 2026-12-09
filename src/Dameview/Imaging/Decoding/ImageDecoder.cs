@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Dameview.Imaging.Loading;
 using Dameview.Win32;
+using Microsoft.Win32.SafeHandles;
 using SharpGen.Runtime;
 using SharpGen.Runtime.Win32;
 using Vortice.Mathematics;
@@ -7,18 +9,22 @@ using Vortice.WIC;
 
 namespace Dameview.Imaging.Decoding;
 
-internal sealed class ImageDecoder : IImageDecoder
+internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.DefaultMaxInMemoryFileBytes) : IImageDecoder
 {
+    internal const int DefaultMaxInMemoryFileBytes = 64 * 1024 * 1024;
+    private const int FileReadChunkBytes = 4 * 1024 * 1024;
+
     private readonly IWICImagingFactory2 _factory = new();
+    private readonly int _maxInMemoryFileBytes = maxInMemoryFileBytes;
 
     internal DecodedImage Decode(string path)
     {
-        using IWICBitmapDecoder decoder = CreateDecoder(path, DecodeOptions.CacheOnLoad);
+        using SafeFileHandle file = OpenFile(path);
+        using IWICBitmapDecoder decoder = CreateDecoder(file, DecodeOptions.CacheOnLoad);
         return Decode(decoder);
     }
 
-    internal OpenedImage Open(string path) =>
-        new(this, CreateDecoder(path, DecodeOptions.CacheOnDemand));
+    internal OpenedImage Open(string path) => new(this, OpenFile(path));
 
     private DecodedImageUpload DecodeUpload(
         IWICBitmapFrameDecode frame,
@@ -51,7 +57,8 @@ internal sealed class ImageDecoder : IImageDecoder
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using IWICBitmapDecoder decoder = CreateDecoder(path, DecodeOptions.CacheOnLoad);
+        using SafeFileHandle file = OpenFile(path);
+        using IWICBitmapDecoder decoder = CreateDecoder(file, DecodeOptions.CacheOnLoad);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
         ImageOrientation orientation = GetOrientation(frame);
         using IWICFormatConverter converter = _factory.CreateFormatConverter();
@@ -129,16 +136,15 @@ internal sealed class ImageDecoder : IImageDecoder
         return new DecodedImage(width, height, stride, pixels);
     }
 
-    private IWICBitmapDecoder CreateDecoder(string path, DecodeOptions options)
-    {
-        string fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath))
-        {
-            throw new FileNotFoundException("The image could not be found.", fullPath);
-        }
+    private static SafeFileHandle OpenFile(string path) => File.OpenHandle(
+        Path.GetFullPath(path),
+        FileMode.Open,
+        FileAccess.Read,
+        FileShare.ReadWrite | FileShare.Delete,
+        FileOptions.SequentialScan);
 
-        return _factory.CreateDecoderFromFileName(fullPath, FileAccess.Read, options);
-    }
+    private IWICBitmapDecoder CreateDecoder(SafeFileHandle file, DecodeOptions options) =>
+        _factory.CreateDecoderFromFileHandle((nuint)file.DangerousGetHandle(), null, options);
 
     internal static ImageOrientation GetOrientation(IWICBitmapFrameDecode frame)
     {
@@ -242,39 +248,152 @@ internal sealed class ImageDecoder : IImageDecoder
 
     internal sealed class OpenedImage : IOpenedImage
     {
-        private readonly ImageDecoder _owner;
-        private readonly IWICBitmapDecoder _decoder;
-        private readonly IWICBitmapFrameDecode _frame;
+        // Some codecs, such as JXL, make many small reads just to parse the header, and each
+        // one is a round trip on a network share. Reading a small file whole first costs little,
+        // even when the image turns out not to need it.
+        private const int ReadFirstFileBytes = 4 * 1024 * 1024;
 
-        internal OpenedImage(ImageDecoder owner, IWICBitmapDecoder decoder)
+        private readonly ImageDecoder _owner;
+        private SafeFileHandle? _file;
+        private InMemoryFile? _inMemory;
+        private IWICBitmapDecoder? _decoder;
+        private IWICBitmapFrameDecode? _frame;
+
+        internal OpenedImage(ImageDecoder owner, SafeFileHandle file)
         {
             _owner = owner;
-            _decoder = decoder;
+            _file = file;
             try
             {
-                _frame = decoder.GetFrame(0);
+                long length = RandomAccess.GetLength(file);
+                if (length <= Math.Min(ReadFirstFileBytes, owner._maxInMemoryFileBytes))
+                {
+                    _inMemory = InMemoryFile.Read(owner._factory, file, (int)length, CancellationToken.None);
+                    CloseFile();
+                }
+
+                OpenFrame();
                 // EXIF orientation is left for decoding, since rotation doesn't change the
                 // size limits the header is read for.
-                Info = new ImageInfo(_frame.Size.Width, _frame.Size.Height, checked((int)decoder.FrameCount));
+                Info = new ImageInfo(_frame!.Size.Width, _frame.Size.Height, checked((int)_decoder!.FrameCount));
             }
             catch
             {
-                _frame?.Dispose();
-                decoder.Dispose();
+                Dispose();
                 throw;
             }
         }
 
         public ImageInfo Info { get; }
 
+        public bool ReadIntoMemory(CancellationToken cancellationToken = default)
+        {
+            if (_inMemory is not null)
+            {
+                return true;
+            }
+
+            long length = RandomAccess.GetLength(_file!);
+            if (length > _owner._maxInMemoryFileBytes)
+            {
+                return false;
+            }
+
+            _inMemory = InMemoryFile.Read(_owner._factory, _file!, (int)length, cancellationToken);
+            CloseFrame();
+            CloseFile();
+            OpenFrame();
+            return true;
+        }
+
         public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default) =>
-            _owner.DecodeUpload(_frame, cancellationToken);
+            _owner.DecodeUpload(_frame!, cancellationToken);
 
         public void Dispose()
         {
-            _frame.Dispose();
-            _decoder.Dispose();
+            CloseFrame();
+            _inMemory?.Dispose();
+            CloseFile();
+        }
+
+        private void OpenFrame()
+        {
+            _decoder = _inMemory is null
+                ? _owner.CreateDecoder(_file!, DecodeOptions.CacheOnDemand)
+                : _owner._factory.CreateDecoderFromStream(_inMemory.Stream, DecodeOptions.CacheOnDemand);
+            _frame = _decoder.GetFrame(0);
+        }
+
+        private void CloseFrame()
+        {
+            _frame?.Dispose();
+            _frame = null;
+            _decoder?.Dispose();
+            _decoder = null;
+        }
+
+        private void CloseFile()
+        {
+            _file?.Dispose();
+            _file = null;
+        }
+    }
+
+    // The decoder reads straight from the buffer, so it has to be released before the buffer.
+    private sealed unsafe class InMemoryFile : IDisposable
+    {
+        private byte* _buffer;
+
+        private InMemoryFile(byte* buffer, IWICStream stream)
+        {
+            _buffer = buffer;
+            Stream = stream;
+        }
+
+        internal IWICStream Stream { get; }
+
+        internal static InMemoryFile Read(
+            IWICImagingFactory2 factory,
+            SafeFileHandle file,
+            int capacity,
+            CancellationToken cancellationToken)
+        {
+            byte* buffer = (byte*)NativeMemory.Alloc((nuint)capacity);
+            IWICStream? stream = null;
+            try
+            {
+                var destination = new Span<byte>(buffer, capacity);
+                int length = 0;
+                while (length < capacity)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int chunk = Math.Min(FileReadChunkBytes, capacity - length);
+                    int read = RandomAccess.Read(file, destination.Slice(length, chunk), length);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    length += read;
+                }
+
+                stream = factory.CreateStream();
+                stream.Initialize(new ReadOnlySpan<byte>(buffer, length));
+                return new InMemoryFile(buffer, stream);
+            }
+            catch
+            {
+                stream?.Dispose();
+                NativeMemory.Free(buffer);
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            Stream.Dispose();
+            NativeMemory.Free(_buffer);
+            _buffer = null;
         }
     }
 }
-

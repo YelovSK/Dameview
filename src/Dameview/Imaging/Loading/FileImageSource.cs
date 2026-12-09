@@ -44,6 +44,7 @@ internal sealed class FileImageSource(
                 Log.Debug("Image", $"Selected tiled representation for '{path}'.");
                 return new TiledImageRepresentation(backend.OpenTiledImage(path));
             default:
+                opened.ReadIntoMemory(cancellationToken);
                 Log.Debug("Image", $"Selected static representation for '{path}'.");
                 return new UploadImageRepresentation(opened.DecodeUpload(cancellationToken));
         }
