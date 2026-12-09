@@ -37,7 +37,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal ViewerPaneView(
         ID2D1DeviceContext deviceContext,
-        ID2D1DeviceContext offscreenContext,
+        ID2D1DeviceContext? offscreenContext,
         IBitmapUploader uploader,
         ViewerPane pane,
         ICommandRunner commands,
@@ -331,7 +331,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         UpdateChromeVisibility();
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext offscreenContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext? offscreenContext)
     {
         _imagePanel.RecreateDeviceResources(deviceContext, offscreenContext);
         _emptyStatePanel.RecreateDeviceResources(deviceContext);

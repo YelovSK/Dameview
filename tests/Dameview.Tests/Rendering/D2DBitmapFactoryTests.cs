@@ -93,6 +93,16 @@ public sealed class D2DBitmapFactoryTests
         Assert.AreEqual((10, 29), OpaqueSpan(readBack, column: 10));
     }
 
+    [TestMethod]
+    public void WarpDeviceIsNotReportedAsHardware()
+    {
+        using ID3D11Device device = D2DRenderer.CreateDevice(DriverType.Warp);
+        using IDXGIDevice dxgiDevice = device.QueryInterface<IDXGIDevice>();
+        using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
+
+        Assert.IsFalse(D2DRenderer.IsHardwareAdapter(adapter));
+    }
+
     private static (int First, int Last) OpaqueSpan(DecodedImageUpload image, int? row = null, int? column = null)
     {
         int length = row is not null ? image.Width : image.Height;

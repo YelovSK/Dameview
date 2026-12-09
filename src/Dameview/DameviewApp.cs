@@ -145,6 +145,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _window.MaximizedChanged += windowButtons.SetMaximized;
         _ui = new ViewerUi(
             _renderer.DeviceContext,
+            _renderer.IsHardware,
             _renderer.DirectWriteFactory,
             uploader,
             _workspace,
@@ -490,7 +491,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             }
         }
 
-        _ui.RecreateDeviceResources(deviceContext);
+        _ui.RecreateDeviceResources(deviceContext, _renderer.IsHardware);
         _images.ReleasePreloads();
         _window.RequestRepaint();
         if (adopted)

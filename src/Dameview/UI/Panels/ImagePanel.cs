@@ -18,7 +18,7 @@ namespace Dameview.UI.Panels;
 internal sealed class ImagePanel : UiElement, IDisposable
 {
     private ID2D1DeviceContext _deviceContext;
-    private ID2D1DeviceContext _offscreenContext;
+    private ID2D1DeviceContext? _offscreenContext;
     private readonly IBitmapUploader _uploader;
     private readonly ImagePresentationCache _presentationCache = new();
     private readonly Action<PointF> _contextMenuRequested;
@@ -51,7 +51,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     internal ImagePanel(
         ID2D1DeviceContext deviceContext,
-        ID2D1DeviceContext offscreenContext,
+        ID2D1DeviceContext? offscreenContext,
         IBitmapUploader uploader,
         ImageViewport viewport,
         ViewportAnimator animator,
@@ -108,7 +108,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         _settling = _image is { } image && IsSettling(image, transform);
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext offscreenContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext? offscreenContext)
     {
         ImageRepresentation? image = _image;
         bool isPreview = _isPreview;
@@ -308,7 +308,8 @@ internal sealed class ImagePanel : UiElement, IDisposable
             return;
         }
 
-        ImagePresentation? presentation = settling
+        ImagePresentation? presentation = _offscreenContext is null
+            || settling
             || _imageAnimation is not null
             || Root?.IsResizing == true
             || _viewport.Scale == 1.0f
@@ -507,6 +508,11 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     private void CreatePreviewImage(ID2D1Bitmap1 source)
     {
+        if (_offscreenContext is null)
+        {
+            return;
+        }
+
         try
         {
             _previewImage = D2DBitmapFactory.CreateBlurred(

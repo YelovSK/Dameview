@@ -29,7 +29,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private const float MenuButtonSizeDips = ViewerTabStrip.HeightDips;
 
     private readonly UiHost _host;
-    private ID2D1DeviceContext _offscreenContext;
+    private ID2D1DeviceContext? _offscreenContext;
     private readonly WorkspaceView _workspaceView;
     private readonly TabPreview _tabPreview;
     private readonly ToolTipHost _toolTipHost = new();
@@ -59,6 +59,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal ViewerUi(
         ID2D1DeviceContext deviceContext,
+        bool isHardware,
         IDWriteFactory directWriteFactory,
         IBitmapUploader uploader,
         ViewerWorkspace workspace,
@@ -73,7 +74,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         TimeProvider? timeProvider = null)
     {
         _host = new UiHost(this, deviceContext, directWriteFactory, dpi, theme, timeProvider);
-        _offscreenContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
+        // Software rasterization (WARP) makes offscreen cubic resamples and blurs slow.
+        _offscreenContext = isHardware ? D2DBitmapFactory.CreateOffscreenContext(deviceContext) : null;
         _workspace = workspace;
         _app = app;
         _tabPreview = new TabPreview(images);
@@ -278,12 +280,12 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         }
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, bool isHardware)
     {
         _workspaceView.FinishCollapses();
         _host.RecreateDeviceResources(deviceContext);
-        _offscreenContext.Dispose();
-        _offscreenContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
+        _offscreenContext?.Dispose();
+        _offscreenContext = isHardware ? D2DBitmapFactory.CreateOffscreenContext(deviceContext) : null;
         _galleryPanel.RecreateDeviceResources(_offscreenContext);
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
@@ -512,7 +514,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _tabPreview.Dispose();
         _galleryPanel.Dispose();
         _workspaceView.Dispose();
-        _offscreenContext.Dispose();
+        _offscreenContext?.Dispose();
     }
 
     private void HandlePointerPressed(UiElement? target)

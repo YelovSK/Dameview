@@ -70,6 +70,7 @@ internal sealed class D2DRenderer : IDisposable
     internal nint FrameLatencyWaitHandle => _device.FrameLatencyWaitHandle.DangerousGetHandle();
     internal ID2D1DeviceContext DeviceContext => _device.DeviceContext;
     internal ID3D11Device D3DDevice => _device.D3DDevice;
+    internal bool IsHardware => _device.IsHardware;
 
     /// <summary>Any thread. A reference to the current device, which the caller disposes.</summary>
     internal ID3D11Device AcquireD3DDevice()
@@ -80,6 +81,12 @@ internal sealed class D2DRenderer : IDisposable
         }
     }
     internal IDWriteFactory DirectWriteFactory => _directWriteFactory;
+
+    internal static bool IsHardwareAdapter(IDXGIAdapter adapter)
+    {
+        using IDXGIAdapter1? adapter1 = adapter.QueryInterfaceOrNull<IDXGIAdapter1>();
+        return adapter1 is null || (adapter1.Description1.Flags & AdapterFlags.Software) == 0;
+    }
 
     internal static ID3D11Device CreateDevice(DriverType driverType)
     {
@@ -303,6 +310,7 @@ internal sealed class D2DRenderer : IDisposable
                 using IDXGIDevice dxgiDevice = D3DDevice.QueryInterface<IDXGIDevice>();
                 D3DContext = D3DDevice.ImmediateContext;
                 using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
+                IsHardware = IsHardwareAdapter(adapter);
                 using IDXGIFactory2 dxgiFactory = adapter.GetParent<IDXGIFactory2>();
                 VideoMemoryAdapter = adapter.QueryInterfaceOrNull<IDXGIAdapter3>();
                 Log.Info("Native", $"Graphics device: {adapter.Description.Description}");
@@ -347,6 +355,7 @@ internal sealed class D2DRenderer : IDisposable
 
         internal ID3D11Device D3DDevice { get; }
         internal ID3D11DeviceContext D3DContext { get; }
+        internal bool IsHardware { get; }
         // Kept for its video memory reporting, which the rest of the adapter is not needed for.
         internal IDXGIAdapter3? VideoMemoryAdapter { get; }
         internal ID2D1DeviceContext DeviceContext { get; }

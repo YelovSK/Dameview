@@ -27,7 +27,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
     private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
 
-    private ID2D1DeviceContext _offscreenContext;
+    private ID2D1DeviceContext? _offscreenContext;
     private readonly IImagePipeline _images;
     private readonly Action<string> _openImage;
     private readonly Action<string> _openInNewTab;
@@ -58,7 +58,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private string? _pressedPath;
 
     internal GalleryPanel(
-        ID2D1DeviceContext offscreenContext,
+        ID2D1DeviceContext? offscreenContext,
         IImagePipeline images,
         Action<string> openImage,
         Action<string> openInNewTab,
@@ -179,7 +179,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         RevealSelectionIfPending();
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext offscreenContext)
+    internal void RecreateDeviceResources(ID2D1DeviceContext? offscreenContext)
     {
         foreach (GalleryItemSlot slot in _slots.Values)
         {
@@ -516,7 +516,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         ID2D1Bitmap1? bitmap = slot.TryGetDisplayBitmap(width, height, context.Dpi);
         // Building a scaled copy on every resize step is too slow. During a resize we reuse the
         // last copy if it still fits, and stretch the original otherwise.
-        if (bitmap is null && Root?.IsResizing != true)
+        if (bitmap is null && _offscreenContext is not null && Root?.IsResizing != true)
         {
             if (_resamplesLeft > 0)
             {
