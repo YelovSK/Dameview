@@ -29,6 +29,8 @@ internal abstract class UiElement
     internal SizeF DesiredSize { get; private set; }
     internal UiElement? Parent { get; private set; }
     internal UiRoot? Root { get; private set; }
+    /// <summary>The clock animations run on, which tests and benchmarks can replace.</summary>
+    protected TimeProvider Time => Root?.Time ?? TimeProvider.System;
     internal IReadOnlyList<UiElement> Children => _children;
     internal UiVisualState VisualState { get; private set; }
     /// <summary>Where the element was last drawn, in root DIPs, which is what has to be redrawn when it changes.</summary>

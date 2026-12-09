@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using System.Numerics;
 using Dameview.Imaging;
@@ -27,7 +26,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private ViewportAnimator _animator;
     private const float PanStartThresholdDips = 4.0f;
     // Long enough to ride out the gaps between pointer moves while dragging.
-    private static readonly long SettleTicks = Stopwatch.Frequency / 50;
+    private static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(20);
     // Borrowed from the session, which disposes it after replacing it or clearing the panel.
     private ImageRepresentation? _image;
     private ID2D1Bitmap1? _ownedImage;
@@ -244,7 +243,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         }
 
         // The frame that ends settling draws the image sharply, which nothing else marks as a change.
-        if (_awaitsSettle && Stopwatch.GetTimestamp() >= _settlesAt)
+        if (_awaitsSettle && Time.GetTimestamp() >= _settlesAt)
         {
             _awaitsSettle = false;
             Root?.MarkDirty(this);
@@ -342,7 +341,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     /// </summary>
     private bool IsSettling(ImageRepresentation image, Matrix3x2 placement)
     {
-        long now = Stopwatch.GetTimestamp();
+        long now = Time.GetTimestamp();
         if (!ReferenceEquals(image, _placedImage))
         {
             _placedImage = image;
@@ -350,8 +349,8 @@ internal sealed class ImagePanel : UiElement, IDisposable
         }
         else if (placement != _placement)
         {
-            _settlesAt = now + SettleTicks;
-            RequestUpdateAfter(Stopwatch.GetElapsedTime(now, _settlesAt));
+            _settlesAt = now + (long)(SettleTime.TotalSeconds * Time.TimestampFrequency);
+            RequestUpdateAfter(SettleTime);
         }
 
         _placement = placement;
