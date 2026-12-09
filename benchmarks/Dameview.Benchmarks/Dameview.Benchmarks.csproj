@@ -9,11 +9,21 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Benchmark classes free what they hold in [GlobalCleanup], which BenchmarkDotNet calls. -->
+    <NoWarn>$(NoWarn);CA1001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/Dameview.Model/Dameview.Model.csproj" />
     <ProjectReference Include="../../src/Dameview/Dameview.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="SamplesFolder" Value="$(MSBuildProjectDirectory)/Samples" />
   </ItemGroup>
 
 </Project>

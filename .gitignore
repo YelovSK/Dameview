@@ -5,3 +5,8 @@ obj/
 *.user
 *.suo
 
+BenchmarkDotNet.Artifacts/
+
+benchmarks/Dameview.Benchmarks/Samples/*
+!benchmarks/Dameview.Benchmarks/Samples/make-samples.ps1
+!benchmarks/Dameview.Benchmarks/Samples/README.md

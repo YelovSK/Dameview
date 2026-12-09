@@ -46,7 +46,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private double _wheelNotches;
     private bool _isPreview;
     private readonly AnimatedFloat _previewFade;
-    private const float PreviewBlurStandardDeviation = 0.75f;
+    internal const float PreviewBlurStandardDeviation = 0.75f;
     private System.Drawing.Size _viewportPixelSize;
 
     internal ImagePanel(

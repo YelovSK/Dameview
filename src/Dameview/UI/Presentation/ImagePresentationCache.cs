@@ -9,7 +9,7 @@ namespace Dameview.UI.Presentation;
 // Retains the expensive high-quality rasterization for an unchanged static viewport.
 internal sealed class ImagePresentationCache : IDisposable
 {
-    private const float DownscaleSharpness = 0.7f;
+    internal const float DownscaleSharpness = 0.7f;
     private const float UpscaleSharpness = 0.25f;
 
     private ID2D1Bitmap1? _bitmap;

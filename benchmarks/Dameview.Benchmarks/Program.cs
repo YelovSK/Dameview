@@ -1,10 +1,14 @@
 using System.Globalization;
+using BenchmarkDotNet.Running;
 using Dameview.Benchmarks;
+using Dameview.Benchmarks.Micro;
 using Dameview.Settings;
 
 const string Usage = """
-    End-to-end benchmarks of image loading through the app's own pipeline.
+    Benchmarks of image loading and drawing, using the app's own code.
     Build in Release: dotnet run -c Release --project benchmarks/Dameview.Benchmarks -- <command>
+
+    End to end, through the image pipeline, reading files the way the viewer does:
 
     browse <folder> [--interval 33] [--steps 30] [--preload 3] [--rounds 5]
         Steps through images at a fixed pace. 33 ms is roughly a held arrow key.
@@ -12,6 +16,13 @@ const string Usage = """
         Preloads a run of images at once.
     forget
         Forgets which files earlier runs read, so they count as unused again.
+
+    Micro benchmarks, with BenchmarkDotNet:
+
+    micro [--images <folder>] [BenchmarkDotNet options, such as --filter *Decode* or --job short]
+        Decoding still and animated images, and GPU uploading, scaling and blurring on the
+        hardware device and on WARP. Decodes the samples that Samples/make-samples.ps1 generates,
+        or one typical image per format from <folder>.
 
     Shared options:
       --ext .jpg,.png   only these formats (default: everything WIC decodes)
@@ -28,6 +39,30 @@ if (args.Length == 0)
 if (args[0] == "forget")
 {
     FreshFiles.ForgetUsed();
+    return 0;
+}
+
+if (args[0] == "micro")
+{
+    string[] benchmarkArgs = args[1..];
+    int images = Array.IndexOf(benchmarkArgs, "--images");
+    if (images >= 0 && images + 1 < benchmarkArgs.Length)
+    {
+        SampleImage.SourceFolder = benchmarkArgs[images + 1];
+        benchmarkArgs = [.. benchmarkArgs[..images], .. benchmarkArgs[(images + 2)..]];
+    }
+
+    // In-process, so the benchmarks see the folder and don't rebuild the app for every run.
+    benchmarkArgs = [.. benchmarkArgs, "--inProcess"];
+    // Without a filter, BenchmarkDotNet asks which benchmarks to run instead of running them all.
+    if (!benchmarkArgs.Contains("--filter") && !benchmarkArgs.Contains("-f"))
+    {
+        benchmarkArgs = [.. benchmarkArgs, "--filter", "*"];
+    }
+
+    BenchmarkSwitcher
+        .FromTypes([typeof(DecodeBenchmarks), typeof(AnimationBenchmarks), typeof(RenderBenchmarks), typeof(PreviewBlurBenchmarks)])
+        .Run(benchmarkArgs);
     return 0;
 }
 
