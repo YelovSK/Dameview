@@ -145,17 +145,7 @@ internal sealed class RenderBitmapCache : IDisposable
     {
         // Unleased entries were only preloaded; reloading them later is cheaper than copying
         // them twice on the window thread now.
-        LinkedListNode<CachedBitmap>? node = _recentlyUsed.First;
-        while (node is not null)
-        {
-            LinkedListNode<CachedBitmap>? next = node.Next;
-            if (node.Value.PinCount == 0)
-            {
-                Remove(node);
-            }
-
-            node = next;
-        }
+        EvictUnleased();
 
         try
         {
@@ -230,6 +220,22 @@ internal sealed class RenderBitmapCache : IDisposable
             }
 
             Remove(candidate);
+        }
+    }
+
+    /// <summary>Drops every bitmap that nothing holds, however much room is left.</summary>
+    internal void EvictUnleased()
+    {
+        LinkedListNode<CachedBitmap>? node = _recentlyUsed.First;
+        while (node is not null)
+        {
+            LinkedListNode<CachedBitmap>? next = node.Next;
+            if (node.Value.PinCount == 0)
+            {
+                Remove(node);
+            }
+
+            node = next;
         }
     }
 

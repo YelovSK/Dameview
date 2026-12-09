@@ -90,6 +90,7 @@ internal sealed unsafe class AppWindow : IDisposable
     internal event Action<WindowPointerEvent>? PointerInput;
     internal event Action<nuint, string>? CopyDataReceived;
     internal event Action<bool>? MaximizedChanged;
+    internal event Action? ActiveChanged;
 
     internal nint Handle { get; private set; }
     internal int ClientWidth { get; private set; }
@@ -97,6 +98,7 @@ internal sealed unsafe class AppWindow : IDisposable
     internal float Dpi { get; private set; }
     internal bool IsFullscreen => _windowedPlacement.HasValue;
     internal bool IsMaximized => Handle != 0 && IsZoomed((HWND)Handle);
+    internal bool IsActive { get; private set; }
 
     /// <summary>
     /// How many client pixels at the top are off the screen. A maximized window hangs its frame
@@ -820,6 +822,17 @@ internal sealed unsafe class AppWindow : IDisposable
                 limits->ptMinTrackSize.X = (int)MathF.Ceiling(_minimumSizeDips.Width * scale);
                 limits->ptMinTrackSize.Y = (int)MathF.Ceiling(_minimumSizeDips.Height * scale);
                 return default;
+
+            case WM_ACTIVATE:
+                bool active = GetLowWord((nint)(nuint)wParam) != WA_INACTIVE;
+                if (active != IsActive)
+                {
+                    IsActive = active;
+                    ActiveChanged?.Invoke();
+                }
+
+                // Windows still has to move the keyboard focus.
+                return DefWindowProc(window, message, wParam, lParam);
 
             case WM_ENTERSIZEMOVE:
                 SizeMoveStarted?.Invoke();

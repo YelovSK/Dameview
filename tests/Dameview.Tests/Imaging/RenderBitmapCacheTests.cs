@@ -139,6 +139,19 @@ public sealed class RenderBitmapCacheTests
         Assert.IsTrue(cache.Contains("displayed"));
     }
 
+    [TestMethod]
+    public void EvictingUnleasedKeepsOnlyLeasedEntries()
+    {
+        using var cache = new RenderBitmapCache(1024, _ => { });
+        using CachedBitmapLease lease = cache.Add("shown", 1, 1, default, null!);
+        AddInactive(cache, "preloaded", null!);
+
+        cache.EvictUnleased();
+
+        Assert.IsTrue(cache.Contains("shown"));
+        Assert.IsFalse(cache.Contains("preloaded"));
+    }
+
     private static void AddInactive(RenderBitmapCache cache, string path, ID2D1Bitmap1 bitmap) =>
         cache.Add(path, 1, 1, default, bitmap).Dispose();
 }

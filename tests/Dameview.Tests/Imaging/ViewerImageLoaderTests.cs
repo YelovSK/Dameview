@@ -16,7 +16,7 @@ public sealed class ViewerImageLoaderTests
                 return PipelineHarness.CreateImage(9, 9);
             }),
             new FakeSource(_ => PipelineHarness.CreateImage(512, 256)));
-        using var loader = new ViewerImageLoader(harness.Pipeline);
+        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
         var results = new List<ImageLoaded>();
 
         try
@@ -52,7 +52,7 @@ public sealed class ViewerImageLoaderTests
                 releasePreview.Wait();
                 return PipelineHarness.CreateImage(512, 512);
             }));
-        using var loader = new ViewerImageLoader(harness.Pipeline);
+        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
         var results = new List<ImageLoaded>();
 
         try
@@ -90,7 +90,7 @@ public sealed class ViewerImageLoaderTests
             },
             workerCount: 2);
         using var harness = new PipelineHarness(source);
-        using var loader = new ViewerImageLoader(harness.Pipeline);
+        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
         var delivered = new List<ImageLoadResult>();
 
         loader.Load("first", delivered.Add);
@@ -110,7 +110,7 @@ public sealed class ViewerImageLoaderTests
     {
         var source = new FakeSource(_ => PipelineHarness.CreateImage());
         using var harness = new PipelineHarness(source);
-        using var loader = new ViewerImageLoader(harness.Pipeline);
+        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
         ImageLoaded? first = null;
         loader.Load("image", result => first = (ImageLoaded)result);
         harness.PumpUntil(() => first is not null);
@@ -143,7 +143,7 @@ public sealed class ViewerImageLoaderTests
             },
             workerCount: 2);
         using var harness = new PipelineHarness(source);
-        using var loader = new ViewerImageLoader(harness.Pipeline);
+        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
 
         loader.Preload(["kept"]);
         Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
@@ -152,5 +152,45 @@ public sealed class ViewerImageLoaderTests
         harness.PumpPending();
 
         CollectionAssert.AreEquivalent(new[] { "kept", "added" }, source.Loaded);
+    }
+
+    [TestMethod]
+    public void PausedPreloadsCanBeEvictedAndAreLoadedAgainOnResume()
+    {
+        var source = new FakeSource(_ => PipelineHarness.CreateImage());
+        using var harness = new PipelineHarness(source);
+        var pause = new PreloadPause();
+        using var loader = new ViewerImageLoader(harness.Pipeline, pause);
+        RenderBitmapCache cache = harness.Pipeline.Caches.First();
+
+        loader.Preload(["next"]);
+        harness.PumpUntil(() => cache.Contains("next"));
+        pause.Set(paused: true);
+        cache.EvictUnleased();
+
+        Assert.IsFalse(cache.Contains("next"));
+
+        pause.Set(paused: false);
+        harness.PumpUntil(() => cache.Contains("next"));
+
+        CollectionAssert.AreEqual(new[] { "next", "next" }, source.Loaded);
+    }
+
+    [TestMethod]
+    public void PreloadsAskedForWhilePausedWaitForTheResume()
+    {
+        var source = new FakeSource(_ => PipelineHarness.CreateImage());
+        using var harness = new PipelineHarness(source);
+        var pause = new PreloadPause();
+        using var loader = new ViewerImageLoader(harness.Pipeline, pause);
+        pause.Set(paused: true);
+
+        loader.Preload(["next"]);
+        harness.PumpPending();
+
+        Assert.IsEmpty(source.Loaded);
+
+        pause.Set(paused: false);
+        harness.PumpUntil(() => harness.Pipeline.Caches.First().Contains("next"));
     }
 }

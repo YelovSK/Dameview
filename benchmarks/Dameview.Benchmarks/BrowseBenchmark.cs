@@ -63,7 +63,7 @@ internal static class BrowseBenchmark
     private static RoundResult RunRound(string[] run, TimeSpan interval, int steps, int preloadAhead, long cacheBytes)
     {
         using var viewer = new BenchmarkViewer(cacheBytes);
-        using var loader = new ViewerImageLoader(viewer.Pipeline);
+        using var loader = new ViewerImageLoader(viewer.Pipeline, new PreloadPause());
         double?[] full = new double?[steps];
         bool[] preview = new bool[steps];
         int failed = 0;

@@ -251,6 +251,21 @@ internal sealed class D2DRenderer : IDisposable
         return new VideoMemoryUsage((long)info.CurrentUsage, (long)info.Budget);
     }
 
+    /// <summary>Lets Direct2D and the driver free what they keep around only to draw faster.</summary>
+    internal void TrimMemory()
+    {
+        using (ID2D1Device device = _device.DeviceContext.Device)
+        {
+            device.ClearResources(0);
+        }
+
+        // Trim only frees what neither the pipeline nor queued commands still reference.
+        _device.D3DContext.ClearState();
+        _device.D3DContext.Flush();
+        using IDXGIDevice3? dxgiDevice = _device.D3DDevice.QueryInterfaceOrNull<IDXGIDevice3>();
+        dxgiDevice?.Trim();
+    }
+
     public void Dispose()
     {
         ReleaseTargetBitmap();

@@ -27,6 +27,8 @@ namespace Dameview;
 internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 {
     internal const long ThumbnailBitmapCacheCapacityBytes = 64L * 1024L * 1024L;
+    // Long enough that switching away and back again costs no reloads.
+    private static readonly TimeSpan BackgroundRelease = TimeSpan.FromSeconds(30);
 
     private readonly AppWindow _window;
     private readonly SynchronizationContext _uiContext;
@@ -43,6 +45,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     // Asks often whether an automatic update check is due; the update service decides that it
     // rarely is. The first ask waits until startup is long done.
     private readonly Timer _updateCheckTimer;
+    private readonly Timer _backgroundTimer;
+    private readonly PreloadPause _preloadPause = new();
     private readonly ToastService _toasts = new();
     private readonly FileActions _files;
     private readonly ImageDetailsReader _detailsReader = new();
@@ -188,6 +192,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             null,
             TimeSpan.FromSeconds(10),
             TimeSpan.FromHours(1));
+        _backgroundTimer = new Timer(_ => _uiContext.Post(_ => ReleaseBackgroundMemory(), null));
+        _window.ActiveChanged += HandleActiveChanged;
+        _window.PointerInput += HandleBackgroundWheel;
 
         // The window was created with its placement already.
         ApplyPreferences(new AppSettings(), startupSettings);
@@ -229,6 +236,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         // so this also remembers the size that will be restored after unmaximizing.
         _settings.Update(_settings.Current with { Window = _window.CapturePlacement() });
         _updateCheckTimer.Dispose();
+        _backgroundTimer.Dispose();
         _settings.Dispose();
         _files.Dispose();
         _detailsReader.Dispose();
@@ -410,8 +418,52 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             new FolderNavigator(),
             _folderSorts,
             new FolderMonitor(_folderSources),
-            new ViewerImageLoader(_images));
+            new ViewerImageLoader(_images, _preloadPause));
         return new ViewerTab(session);
+    }
+
+    // Several windows open at once would otherwise each keep a full cache while out of use.
+    private void HandleActiveChanged()
+    {
+        if (_window.IsActive)
+        {
+            _backgroundTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _preloadPause.Set(paused: false);
+            return;
+        }
+
+        StartBackgroundTimer();
+    }
+
+    // Windows sends the wheel to the window under the pointer, so an unfocused one can still be browsed.
+    private void HandleBackgroundWheel(WindowPointerEvent input)
+    {
+        if (input.Kind == WindowPointerEventKind.Wheel && !_window.IsActive)
+        {
+            _preloadPause.Set(paused: false);
+            StartBackgroundTimer();
+        }
+    }
+
+    private void StartBackgroundTimer() => _backgroundTimer.Change(BackgroundRelease, Timeout.InfiniteTimeSpan);
+
+    // Keeps only what is shown, in this tab or any other, so coming back is still instant.
+    private void ReleaseBackgroundMemory()
+    {
+        // Activated while this was on its way.
+        if (_window.IsActive)
+        {
+            return;
+        }
+
+        _preloadPause.Set(paused: true);
+        foreach (RenderBitmapCache cache in _images.Caches)
+        {
+            cache.EvictUnleased();
+        }
+
+        _renderer.TrimMemory();
+        Log.Debug("Memory", "Released cached images while in the background.");
     }
 
     private void HandleDpiChanged(float dpi)

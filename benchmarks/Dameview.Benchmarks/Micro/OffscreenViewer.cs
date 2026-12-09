@@ -45,11 +45,12 @@ internal sealed partial class OffscreenViewer : IDisposable
             scope => new FolderSource(scope, scanner, new FileSystemFolderWatcher(), _viewer.Context),
             _viewer.Context);
         var sorts = new FolderSortMemory();
+        var preloadPause = new PreloadPause();
         Workspace = new ViewerWorkspace(() => new ViewerTab(new ViewerSession(
             new FolderNavigator(),
             sorts,
             new FolderMonitor(folderSources),
-            new ViewerImageLoader(_viewer.Pipeline))));
+            new ViewerImageLoader(_viewer.Pipeline, preloadPause))));
 
         ID2D1DeviceContext context = _viewer.DeviceContext;
         _target = context.CreateBitmap(new Vortice.Mathematics.SizeI(Window.Width, Window.Height), 0, 0, Properties(BitmapOptions.Target | BitmapOptions.CannotDraw));
