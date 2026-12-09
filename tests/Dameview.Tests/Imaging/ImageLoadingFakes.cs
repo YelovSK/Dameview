@@ -77,9 +77,11 @@ internal sealed class FakeSource(
 
     internal Func<string, ImageLoadContext, ImageRepresentation?>? LoadWithContext { get; }
     internal string[] Loaded => [.. _loaded];
+    internal int PreloadWorkers { get; init; } = 2;
 
     public string WorkerName => "Test source";
     public int WorkerCount => workerCount;
+    public int PreloadWorkerCount => PreloadWorkers;
 
     public object? CreateWorkerState() => null;
 
@@ -130,6 +132,7 @@ internal sealed class FakeLoadContext(
     long cacheCapacityBytes = long.MaxValue) : ImageLoadContext
 {
     internal List<long?> Asked { get; } = [];
+    internal bool FileReadEnded { get; private set; }
     internal override CancellationToken CancellationToken => CancellationToken.None;
     internal override long CacheCapacityBytes => cacheCapacityBytes;
 
@@ -138,6 +141,8 @@ internal sealed class FakeLoadContext(
         Asked.Add(cachedBytes);
         return shouldLoad?.Invoke(cachedBytes) ?? true;
     }
+
+    internal override void EndFileRead() => FileReadEnded = true;
 }
 
 internal sealed class FakeImageDecoder(

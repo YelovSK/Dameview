@@ -109,10 +109,7 @@ internal sealed class ViewerSession : IDisposable
             FolderEntries = _folderNavigator.GetFiles(),
             CurrentEntry = _folderNavigator.CurrentEntry,
         };
-        if (!State.IsLoading)
-        {
-            PreloadNeighbours();
-        }
+        PreloadNeighbours();
 
         StateChanged?.Invoke();
     }
@@ -122,10 +119,7 @@ internal sealed class ViewerSession : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         _preloadAhead = count;
-        if (!State.IsLoading)
-        {
-            PreloadNeighbours();
-        }
+        PreloadNeighbours();
     }
 
     internal void ShowPreviousImage()
@@ -351,10 +345,7 @@ internal sealed class ViewerSession : IDisposable
             };
         }
 
-        if (!State.IsLoading)
-        {
-            PreloadNeighbours();
-        }
+        PreloadNeighbours();
 
         StateChanged?.Invoke();
     }
@@ -423,6 +414,7 @@ internal sealed class ViewerSession : IDisposable
         };
         StateChanged?.Invoke();
         _imageLoader.Load(path, CompleteImageLoad);
+        PreloadNeighbours();
     }
 
     private void ShowInViewport(ImageRepresentation representation)
@@ -464,7 +456,6 @@ internal sealed class ViewerSession : IDisposable
                         Message = null,
                         IsError = false,
                     };
-                    PreloadNeighbours();
 
                     break;
 

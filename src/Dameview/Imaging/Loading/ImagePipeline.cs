@@ -84,6 +84,10 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             job.Attempt.Dispose();
             Start(job, loaded);
         }
+        else if (priority == ImagePriority.Display)
+        {
+            job.Attempt.HoldPreloadsUntilFileRead();
+        }
 
         return subscription.Request;
     }
@@ -135,6 +139,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         try
         {
             image = attempt.TakeLoaded() ?? job.Store.Source.Load(workerState, job.Key.Path, attempt);
+            attempt.EndFileRead();
             if (image is { IsStatic: true } && attempt.ShouldUpload(image))
             {
                 attempt.Uploaded = _uploader.Upload(image);
@@ -142,6 +147,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
         catch (Exception exception)
         {
+            attempt.EndFileRead();
             image?.Dispose();
             Post(job, attempt, exception);
             return;
@@ -338,12 +344,19 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
 
     private sealed class Store(IImageSource source, RenderBitmapCache cache) : IDisposable
     {
+        // More reads at once barely add throughput, and on a hard drive they make the heads
+        // jump between files.
+        private const int MaxPreloadReads = 2;
+
         private readonly ComWorkerQueue<object?> _queue =
             new(source.WorkerName, source.WorkerCount, source.CreateWorkerState);
+        private readonly object _reads = new();
         // Workers of their own, so preloads never hold up an image on display. Started on the
         // first preload, which some sources never get.
         private ComWorkerQueue<object?>? _preloadQueue;
         private bool _preloadsHeld;
+        private int _displayReads;
+        private int _preloadReads;
 
         internal IImageSource Source { get; } = source;
         internal RenderBitmapCache Cache { get; } = cache;
@@ -357,7 +370,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
 
             if (_preloadQueue is null)
             {
-                _preloadQueue = new($"{Source.WorkerName} preloads", 2, Source.CreateWorkerState);
+                _preloadQueue = new($"{Source.WorkerName} preloads", Source.PreloadWorkerCount, Source.CreateWorkerState);
                 if (_preloadsHeld)
                 {
                     _preloadQueue.Pause();
@@ -377,6 +390,48 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         {
             _preloadsHeld = false;
             _preloadQueue?.Resume();
+        }
+
+        // Any thread. While a wanted image reads its file, preloads don't start reading theirs.
+        internal void BeginDisplayRead() => ChangeReads(() => _displayReads++);
+
+        internal void EndDisplayRead() => ChangeReads(() => _displayReads--);
+
+        /// <summary>
+        /// On a worker. Waits until the preload may read its file, and returns whether it took
+        /// one of the preload reads. A job that became wanted while waiting reads right away.
+        /// </summary>
+        internal bool EnterPreloadRead(Job job, CancellationToken cancellationToken)
+        {
+            using CancellationTokenRegistration wake = cancellationToken.Register(() => ChangeReads(() => { }));
+            lock (_reads)
+            {
+                while (job.Priority == ImagePriority.Preload)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (_displayReads == 0 && _preloadReads < MaxPreloadReads)
+                    {
+                        _preloadReads++;
+                        return true;
+                    }
+
+                    Monitor.Wait(_reads);
+                }
+
+                return false;
+            }
+        }
+
+        internal void ExitPreloadRead() => ChangeReads(() => _preloadReads--);
+
+        // Every change can let a waiting preload read, so they all wake the waiters to look again.
+        private void ChangeReads(Action change)
+        {
+            lock (_reads)
+            {
+                change();
+                Monitor.PulseAll(_reads);
+            }
         }
 
         public void Dispose()
@@ -399,36 +454,81 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     }
 
     // One go at loading a job. It is replaced when the job is queued again at a higher priority.
-    private sealed class Attempt(Job job, ImageRepresentation? loaded) : ImageLoadContext, IDisposable
+    private sealed class Attempt : ImageLoadContext, IDisposable
     {
-        private const int Queued = 0;
-        private const int Running = 1;
-        private const int Withdrawn = 2;
-
+        private readonly Job _job;
         private readonly CancellationTokenSource _cancellation = new();
-        private int _state;
+        private AttemptState _state;
+        private DisplayReadState _displayReadState;
+        private bool _holdsPreloadRead;
         private long _reservedBytes;
-        private ImageRepresentation? _loaded = loaded;
+        private ImageRepresentation? _loaded;
 
-        internal ImagePriority QueuedPriority { get; } = job.Priority;
+        internal Attempt(Job job, ImageRepresentation? loaded)
+        {
+            _job = job;
+            _loaded = loaded;
+            QueuedPriority = job.Priority;
+            if (loaded is not null)
+            {
+                _displayReadState = DisplayReadState.Done;
+            }
+            else if (QueuedPriority == ImagePriority.Display)
+            {
+                HoldPreloadsUntilFileRead();
+            }
+        }
+
+        internal ImagePriority QueuedPriority { get; }
         internal override CancellationToken CancellationToken => _cancellation.Token;
-        internal override long CacheCapacityBytes => job.Store.Cache.CapacityBytes;
+        internal override long CacheCapacityBytes => _job.Store.Cache.CapacityBytes;
         internal bool IsCancelled => _cancellation.IsCancellationRequested;
 
         /// <summary>Set by the worker, once it has uploaded a static image.</summary>
         internal IUploadedBitmap? Uploaded { get; set; }
 
+        internal void HoldPreloadsUntilFileRead()
+        {
+            if (Interlocked.CompareExchange(ref _displayReadState, DisplayReadState.Active, DisplayReadState.None) == DisplayReadState.None)
+            {
+                _job.Store.BeginDisplayRead();
+            }
+        }
+
+        internal void ReleaseDisplayRead()
+        {
+            if (Interlocked.Exchange(ref _displayReadState, DisplayReadState.Done) == DisplayReadState.Active)
+            {
+                _job.Store.EndDisplayRead();
+            }
+        }
+
+        internal override void BeginFileRead() =>
+            _holdsPreloadRead = _job.Store.EnterPreloadRead(_job, CancellationToken);
+
+        internal override void EndFileRead()
+        {
+            if (_holdsPreloadRead)
+            {
+                _holdsPreloadRead = false;
+                _job.Store.ExitPreloadRead();
+            }
+
+            ReleaseDisplayRead();
+        }
+
         // On a worker, which only runs the attempt if it hasn't been withdrawn.
-        internal bool TryStart() => Interlocked.CompareExchange(ref _state, Running, Queued) == Queued;
+        internal bool TryStart() => Interlocked.CompareExchange(ref _state, AttemptState.Running, AttemptState.Queued) == AttemptState.Queued;
 
         // Window thread. Takes the attempt back if no worker has started it yet.
         internal bool TryWithdraw()
         {
-            if (Interlocked.CompareExchange(ref _state, Withdrawn, Queued) != Queued)
+            if (Interlocked.CompareExchange(ref _state, AttemptState.Withdrawn, AttemptState.Queued) != AttemptState.Queued)
             {
                 return false;
             }
 
+            ReleaseDisplayRead();
             Cancel();
             return true;
         }
@@ -451,13 +551,13 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal ImageRepresentation? TakeLoaded() => Interlocked.Exchange(ref _loaded, null);
 
         internal override bool ShouldLoad(long? cachedBytes) =>
-            job.Priority > ImagePriority.Preload || (cachedBytes is { } bytes && TryReserve(bytes));
+            _job.Priority > ImagePriority.Preload || (cachedBytes is { } bytes && TryReserve(bytes));
 
         // On a worker. A preload is only uploaded if there is room to keep it, which sources
         // that can't tell the size up front haven't checked yet.
         internal bool ShouldUpload(ImageRepresentation image) =>
             !IsCancelled
-            && (job.Priority > ImagePriority.Preload
+            && (_job.Priority > ImagePriority.Preload
                 || TryReserve(DecodedImage.GetByteCount(image.Width, image.Height)));
 
         private bool TryReserve(long bytes)
@@ -467,7 +567,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
                 return true;
             }
 
-            if (!job.Store.Cache.TryReserve(bytes))
+            if (!_job.Store.Cache.TryReserve(bytes))
             {
                 return false;
             }
@@ -479,12 +579,28 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // Window thread, once whatever the attempt loaded is cached or gone.
         public void Dispose()
         {
-            job.Store.Cache.Unreserve(_reservedBytes);
+            ReleaseDisplayRead();
+            _job.Store.Cache.Unreserve(_reservedBytes);
             _reservedBytes = 0;
             _loaded?.Dispose();
             Uploaded?.Dispose();
             _cancellation.Dispose();
         }
+    }
+
+    private enum AttemptState
+    {
+        Queued,
+        Running,
+        Withdrawn,
+    }
+
+    // Whether an attempt holds back preload reads, which it does at most once.
+    private enum DisplayReadState
+    {
+        None,
+        Active,
+        Done,
     }
 
     private sealed class Subscription

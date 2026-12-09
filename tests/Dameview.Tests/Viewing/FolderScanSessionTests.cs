@@ -31,16 +31,16 @@ public sealed class FolderScanSessionTests
     }
 
     [TestMethod]
-    public void FolderCanFinishBeforeImageWithoutPreloadingUntilImageCompletes()
+    public void FolderCanFinishBeforeImageAndQueuePreloads()
     {
         using var fixture = new Fixture();
         fixture.Session.OpenImage(Fixture.First);
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
         Assert.IsTrue(fixture.Session.State.IsLoading);
-        Assert.HasCount(0, fixture.Loader.Preloads);
-        fixture.Loader.Complete();
         Assert.AreEqual(Fixture.Second, fixture.Loader.Preloads[0]);
+        fixture.Loader.Complete();
+        Assert.IsFalse(fixture.Session.State.IsLoading);
     }
 
     [TestMethod]

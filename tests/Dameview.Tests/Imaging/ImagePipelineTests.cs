@@ -426,6 +426,222 @@ public sealed class ImagePipelineTests
         DisposeAll(delivered);
     }
 
+    [TestMethod]
+    public void PreloadsWaitForDisplayFileReadAndStartBeforeDecodeFinishes()
+    {
+        using var displayReading = new ManualResetEventSlim();
+        using var releaseFileRead = new ManualResetEventSlim();
+        using var releaseDecode = new ManualResetEventSlim();
+        using var preloadStarted = new ManualResetEventSlim();
+        var source = new FakeSource((path, context) =>
+        {
+            if (path == "display")
+            {
+                displayReading.Set();
+                releaseFileRead.Wait();
+                context.EndFileRead();
+                releaseDecode.Wait();
+            }
+            else if (path == "neighbor")
+            {
+                context.BeginFileRead();
+                preloadStarted.Set();
+            }
+
+            return PipelineHarness.CreateImage();
+        });
+        using var harness = new PipelineHarness(source);
+        var delivered = new List<ImageLoadResult>();
+
+        try
+        {
+            using ImageRequest display = harness.Pipeline.Request(Full("display"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(displayReading.Wait(TimeSpan.FromSeconds(5)));
+            using ImageRequest preload = harness.Pipeline.Request(Full("neighbor"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+
+            Assert.IsFalse(preloadStarted.Wait(TimeSpan.FromMilliseconds(80)), "Preload started while display file was still being read.");
+
+            releaseFileRead.Set();
+            Assert.IsTrue(preloadStarted.Wait(TimeSpan.FromSeconds(5)), "Preload did not start once display file read finished.");
+
+            releaseDecode.Set();
+            harness.PumpUntil(() => delivered.Count == 2);
+        }
+        finally
+        {
+            releaseFileRead.Set();
+            releaseDecode.Set();
+            DisposeAll(delivered);
+        }
+    }
+
+    [TestMethod]
+    public void ExplicitPreloadHoldSurvivesDisplayFileReadCompletion()
+    {
+        using var preloadStarted = new ManualResetEventSlim();
+        var source = new FakeSource((path, context) =>
+        {
+            if (path == "display")
+            {
+                context.EndFileRead();
+            }
+            else if (path == "neighbor")
+            {
+                preloadStarted.Set();
+            }
+
+            return PipelineHarness.CreateImage();
+        });
+        using var harness = new PipelineHarness(source);
+        harness.Pipeline.HoldPreloads();
+        var delivered = new List<ImageLoadResult>();
+
+        using ImageRequest display = harness.Pipeline.Request(Full("display"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+        using ImageRequest preload = harness.Pipeline.Request(Full("neighbor"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+        harness.PumpUntil(() => delivered.Count == 1);
+        Assert.IsFalse(preloadStarted.Wait(TimeSpan.FromMilliseconds(80)));
+
+        harness.Pipeline.ReleasePreloads();
+        harness.PumpUntil(() => delivered.Count == 2);
+        DisposeAll(delivered);
+    }
+
+    [TestMethod]
+    public void AtMostTwoPreloadsReadTheirFilesAtOnce()
+    {
+        int reading = 0;
+        using var twoReading = new ManualResetEventSlim();
+        using var moreThanTwoReading = new ManualResetEventSlim();
+        using var releaseReads = new ManualResetEventSlim();
+        var source = new FakeSource((_, context) =>
+        {
+            context.BeginFileRead();
+            int now = Interlocked.Increment(ref reading);
+            (now > 2 ? moreThanTwoReading : twoReading).Set();
+            releaseReads.Wait();
+            Interlocked.Decrement(ref reading);
+            context.EndFileRead();
+            return PipelineHarness.CreateImage();
+        })
+        { PreloadWorkers = 4 };
+        using var harness = new PipelineHarness(source);
+        var delivered = new List<ImageLoadResult>();
+        ImageRequest[] preloads = [.. new[] { "a", "b", "c", "d" }.Select(path =>
+            harness.Pipeline.Request(Full(path), ImagePriority.Preload, request => delivered.Add(request.TakeResult())))];
+
+        try
+        {
+            Assert.IsTrue(twoReading.Wait(TimeSpan.FromSeconds(5)));
+            Assert.IsFalse(moreThanTwoReading.Wait(TimeSpan.FromMilliseconds(80)));
+
+            releaseReads.Set();
+            harness.PumpUntil(() => delivered.Count == 4);
+            Assert.IsFalse(moreThanTwoReading.IsSet);
+        }
+        finally
+        {
+            releaseReads.Set();
+            Array.ForEach(preloads, preload => preload.Dispose());
+            DisposeAll(delivered);
+        }
+    }
+
+    [TestMethod]
+    public void PreloadWaitingToReadGoesAheadOnceDisplayed()
+    {
+        using var waitingRead = new ManualResetEventSlim();
+        using var othersReading = new CountdownEvent(2);
+        using var releaseReads = new ManualResetEventSlim();
+        var source = new FakeSource((path, context) =>
+        {
+            context.BeginFileRead();
+            if (path == "waiting")
+            {
+                waitingRead.Set();
+            }
+            else
+            {
+                othersReading.Signal();
+                releaseReads.Wait();
+            }
+
+            context.EndFileRead();
+            return PipelineHarness.CreateImage();
+        })
+        { PreloadWorkers = 3 };
+        using var harness = new PipelineHarness(source);
+        var delivered = new List<ImageLoadResult>();
+
+        try
+        {
+            using ImageRequest first = harness.Pipeline.Request(Full("first"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            using ImageRequest second = harness.Pipeline.Request(Full("second"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(othersReading.Wait(TimeSpan.FromSeconds(5)));
+            using ImageRequest preload = harness.Pipeline.Request(Full("waiting"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(SpinWait.SpinUntil(() => source.Loaded.Contains("waiting"), TimeSpan.FromSeconds(5)));
+            Assert.IsFalse(waitingRead.Wait(TimeSpan.FromMilliseconds(80)));
+
+            using ImageRequest display = harness.Pipeline.Request(Full("waiting"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(waitingRead.Wait(TimeSpan.FromSeconds(5)));
+
+            releaseReads.Set();
+            harness.PumpUntil(() => delivered.Count == 4);
+        }
+        finally
+        {
+            releaseReads.Set();
+            DisposeAll(delivered);
+        }
+    }
+
+    [TestMethod]
+    public void CancelledPreloadStopsWaitingToRead()
+    {
+        using var cancelledWhileWaiting = new ManualResetEventSlim();
+        using var othersReading = new CountdownEvent(2);
+        using var releaseReads = new ManualResetEventSlim();
+        var source = new FakeSource((path, context) =>
+        {
+            try
+            {
+                context.BeginFileRead();
+            }
+            catch (OperationCanceledException)
+            {
+                cancelledWhileWaiting.Set();
+                throw;
+            }
+
+            othersReading.Signal();
+            releaseReads.Wait();
+            context.EndFileRead();
+            return PipelineHarness.CreateImage();
+        })
+        { PreloadWorkers = 3 };
+        using var harness = new PipelineHarness(source);
+        var delivered = new List<ImageLoadResult>();
+
+        try
+        {
+            using ImageRequest first = harness.Pipeline.Request(Full("first"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            using ImageRequest second = harness.Pipeline.Request(Full("second"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(othersReading.Wait(TimeSpan.FromSeconds(5)));
+            ImageRequest waiting = harness.Pipeline.Request(Full("waiting"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(SpinWait.SpinUntil(() => source.Loaded.Contains("waiting"), TimeSpan.FromSeconds(5)));
+
+            waiting.Dispose();
+            Assert.IsTrue(cancelledWhileWaiting.Wait(TimeSpan.FromSeconds(5)));
+
+            releaseReads.Set();
+            harness.PumpUntil(() => delivered.Count == 2);
+        }
+        finally
+        {
+            releaseReads.Set();
+            DisposeAll(delivered);
+        }
+    }
+
     private static ImageKey Full(string path) => new(path, ImageVariant.Full);
 
     private static void DisposeAll(IEnumerable<ImageLoadResult> results)

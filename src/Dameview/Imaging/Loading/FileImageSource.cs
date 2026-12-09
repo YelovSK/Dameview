@@ -14,6 +14,10 @@ internal sealed class FileImageSource(
     // So that two images shown side by side load side by side.
     public int WorkerCount => 2;
 
+    // Decoding is CPU work, so several preloads decode at once. Their file reads are limited
+    // separately.
+    public int PreloadWorkerCount => 6;
+
     public object? CreateWorkerState() => backend.CreateDecoder();
 
     public ImageRepresentation? Load(object? workerState, string path, ImageLoadContext context)
@@ -21,6 +25,7 @@ internal sealed class FileImageSource(
         var decoder = (IImageDecoder)workerState!;
         CancellationToken cancellationToken = context.CancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
+        context.BeginFileRead();
         using IOpenedImage opened = decoder.Open(path);
         ImageInfo info = opened.Info;
         ImageRepresentationKind kind = representationPolicy.Select(
@@ -44,7 +49,11 @@ internal sealed class FileImageSource(
                 Log.Debug("Image", $"Selected tiled representation for '{path}'.");
                 return new TiledImageRepresentation(backend.OpenTiledImage(path));
             default:
-                opened.ReadIntoMemory(cancellationToken);
+                if (opened.ReadIntoMemory(cancellationToken))
+                {
+                    context.EndFileRead();
+                }
+
                 Log.Debug("Image", $"Selected static representation for '{path}'.");
                 return new UploadImageRepresentation(opened.DecodeUpload(cancellationToken));
         }

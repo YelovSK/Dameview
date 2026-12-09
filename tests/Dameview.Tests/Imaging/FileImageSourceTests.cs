@@ -91,6 +91,28 @@ public sealed class FileImageSourceTests
         }
     }
 
+    [TestMethod]
+    public void EndsFileReadBeforeDecodingStaticImagePixels()
+    {
+        bool endedBeforeDecode = false;
+        var context = new FakeLoadContext();
+        var source = new FileImageSource(
+            new FakeImageLoadingBackend(() => new FakeImageDecoder(
+                _ =>
+                {
+                    endedBeforeDecode = context.FileReadEnded;
+                    return FakeImageDecoder.CreateImage(4, 4);
+                },
+                _ => new ImageInfo(4, 4, 1))),
+            PipelineHarness.TestPolicy);
+
+        using ImageRepresentation? image = Load(source, "static.png", context);
+
+        Assert.IsTrue(context.FileReadEnded);
+        Assert.IsTrue(endedBeforeDecode);
+        Assert.IsInstanceOfType<UploadImageRepresentation>(image);
+    }
+
     private static ImageRepresentation? Load(FileImageSource source, string path, ImageLoadContext context)
     {
         using var decoder = (IImageDecoder)source.CreateWorkerState()!;

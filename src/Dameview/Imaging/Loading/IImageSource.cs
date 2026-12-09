@@ -8,8 +8,11 @@ internal interface IImageSource
 {
     public string WorkerName { get; }
 
-    /// <summary>Workers for wanted images. Preloads get one more of their own.</summary>
+    /// <summary>Workers for wanted images.</summary>
     public int WorkerCount { get; }
+
+    /// <summary>Workers for preloads, started lazily on the first preload.</summary>
+    public int PreloadWorkerCount => 2;
 
     /// <summary>Called once on each worker, which disposes it if it is disposable.</summary>
     public object? CreateWorkerState();
@@ -38,4 +41,20 @@ internal abstract class ImageLoadContext
     /// image and won't be cached at all.
     /// </param>
     internal abstract bool ShouldLoad(long? cachedBytes);
+
+    /// <summary>
+    /// Called before the source reads the image's file, which may wait for other reads to
+    /// finish first. Throws if the load is cancelled while waiting.
+    /// </summary>
+    internal virtual void BeginFileRead()
+    {
+    }
+
+    /// <summary>
+    /// Called once the file is read, so other loads can read theirs while this one decodes.
+    /// Loads that never call it end their read when they finish.
+    /// </summary>
+    internal virtual void EndFileRead()
+    {
+    }
 }
