@@ -26,7 +26,7 @@ namespace Dameview;
 
 internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 {
-    private const long ThumbnailBitmapCacheCapacityBytes = 64L * 1024L * 1024L;
+    internal const long ThumbnailBitmapCacheCapacityBytes = 64L * 1024L * 1024L;
 
     private readonly AppWindow _window;
     private readonly SynchronizationContext _uiContext;

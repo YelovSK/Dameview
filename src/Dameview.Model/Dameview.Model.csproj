@@ -15,6 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Dameview" />
     <InternalsVisibleTo Include="Dameview.Tests" />
+    <InternalsVisibleTo Include="Dameview.Benchmarks" />
   </ItemGroup>
 
 </Project>

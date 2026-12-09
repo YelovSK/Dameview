@@ -377,11 +377,15 @@ internal sealed class ViewerSession : IDisposable
     {
         if (!State.IsError && State.FolderError is null)
         {
-            // The nearest image on each side comes first, since even a change of direction needs one.
-            int step = _browseDirection == BrowseDirection.Backward ? -1 : 1;
-            _imageLoader.Preload(_folderNavigator.GetRelativePaths(
-                [step, -step, .. Enumerable.Range(2, _preloadAhead - 1).Select(distance => distance * step)]));
+            _imageLoader.Preload(_folderNavigator.GetRelativePaths(GetPreloadOffsets(_browseDirection, _preloadAhead)));
         }
+    }
+
+    // The nearest image on each side comes first, since even a change of direction needs one.
+    internal static int[] GetPreloadOffsets(BrowseDirection direction, int preloadAhead)
+    {
+        int step = direction == BrowseDirection.Backward ? -1 : 1;
+        return [step, -step, .. Enumerable.Range(2, preloadAhead - 1).Select(distance => distance * step)];
     }
 
     private void OpenNavigatedImage(string? path)

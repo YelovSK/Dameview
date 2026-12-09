@@ -4,4 +4,5 @@
   <Project Path="src/Dameview.Win32/Dameview.Win32.csproj" />
   <Project Path="src/Dameview/Dameview.csproj" />
   <Project Path="tests/Dameview.Tests/Dameview.Tests.csproj" />
+  <Project Path="benchmarks/Dameview.Benchmarks/Dameview.Benchmarks.csproj" />
 </Solution>

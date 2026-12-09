@@ -29,6 +29,9 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         _stores[(int)ImageVariant.Thumbnail] = new Store(thumbnails.Source, thumbnails.Cache);
     }
 
+    /// <summary>Whether every requested image has been delivered or dropped.</summary>
+    internal bool IsIdle => _jobs.Count == 0;
+
     /// <summary>For moving the cached bitmaps to a new device.</summary>
     internal IEnumerable<RenderBitmapCache> Caches => _stores.Select(store => store.Cache);
 
