@@ -9,6 +9,7 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Benchmark classes free what they hold in [GlobalCleanup], which BenchmarkDotNet calls. -->
     <NoWarn>$(NoWarn);CA1001</NoWarn>
   </PropertyGroup>

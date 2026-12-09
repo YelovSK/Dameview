@@ -12,7 +12,7 @@ namespace Dameview.Benchmarks.Micro;
 public sealed class SampleImage
 {
     // Read from the project rather than copied next to the build, so generating them needs no rebuild.
-    private static readonly string GeneratedFolder = typeof(SampleImage).Assembly
+    internal static readonly string GeneratedFolder = typeof(SampleImage).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "SamplesFolder").Value!;
     private static readonly string PickedFolder = Path.Combine(Path.GetTempPath(), "Dameview.Benchmarks.samples");

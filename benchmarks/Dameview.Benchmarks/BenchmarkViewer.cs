@@ -33,9 +33,22 @@ internal sealed class BenchmarkViewer : IDisposable
 
     internal ImagePipeline Pipeline { get; }
 
+    /// <summary>Where the pipeline posts its results, standing in for the window thread.</summary>
+    internal SynchronizationContext Context => _pump;
+
+    internal IBitmapUploader Uploader => _gpu;
+
+    /// <summary>The context bitmaps are created on, which anything drawing them has to use too.</summary>
+    internal ID2D1DeviceContext DeviceContext => _gpu.Context;
+
     /// <summary>Runs the pipeline's posted work until <paramref name="until"/>, or until <paramref name="done"/> holds.</summary>
     internal void Pump(long until, Func<bool>? done = null)
     {
+        while (_pump.TryTake(TimeSpan.Zero, out Action? ready))
+        {
+            ready();
+        }
+
         while (done?.Invoke() != true)
         {
             TimeSpan left = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), until);
@@ -76,28 +89,28 @@ internal sealed class BenchmarkViewer : IDisposable
         private readonly IDXGIDevice _dxgiDevice;
         private readonly ID2D1Factory1 _factory = D2D1.D2D1CreateFactory<ID2D1Factory1>();
         private readonly ID2D1Device _device;
-        private readonly ID2D1DeviceContext _context;
-
         internal GpuUploader()
         {
             _dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
             _device = _factory.CreateDevice(_dxgiDevice);
-            _context = _device.CreateDeviceContext();
+            Context = _device.CreateDeviceContext();
         }
+
+        internal ID2D1DeviceContext Context { get; }
 
         public IUploadedBitmap Upload(ImageRepresentation image) => image switch
         {
             UploadImageRepresentation upload => Upload(upload.Upload),
-            DecodedImageRepresentation decoded => new Uploaded(_context, D2DBitmapFactory.CreateTexture(_d3dDevice, decoded.Image)),
+            DecodedImageRepresentation decoded => new Uploaded(Context, D2DBitmapFactory.CreateTexture(_d3dDevice, decoded.Image)),
             _ => throw new ArgumentException("Only static images can be uploaded.", nameof(image)),
         };
 
         public IUploadedBitmap Upload(DecodedImageUpload image) =>
-            new Uploaded(_context, D2DBitmapFactory.CreateTexture(_d3dDevice, image));
+            new Uploaded(Context, D2DBitmapFactory.CreateTexture(_d3dDevice, image));
 
         public void Dispose()
         {
-            _context.Dispose();
+            Context.Dispose();
             _device.Dispose();
             _factory.Dispose();
             _dxgiDevice.Dispose();

@@ -20,9 +20,9 @@ const string Usage = """
     Micro benchmarks, with BenchmarkDotNet:
 
     micro [--images <folder>] [BenchmarkDotNet options, such as --filter *Decode* or --job short]
-        Decoding still and animated images, and GPU uploading, scaling and blurring on the
-        hardware device and on WARP. Decodes the samples that Samples/make-samples.ps1 generates,
-        or one typical image per format from <folder>.
+        Decoding still and animated images, GPU uploading, scaling and blurring on the hardware
+        device and on WARP, and whole frames of the UI. Decodes the samples that
+        Samples/make-samples.ps1 generates, or one typical image per format from <folder>.
 
     Shared options:
       --ext .jpg,.png   only these formats (default: everything WIC decodes)
@@ -61,7 +61,7 @@ if (args[0] == "micro")
     }
 
     BenchmarkSwitcher
-        .FromTypes([typeof(DecodeBenchmarks), typeof(AnimationBenchmarks), typeof(RenderBenchmarks), typeof(PreviewBlurBenchmarks)])
+        .FromTypes([typeof(DecodeBenchmarks), typeof(AnimationBenchmarks), typeof(RenderBenchmarks), typeof(PreviewBlurBenchmarks), typeof(FrameBenchmarks), typeof(PaneBenchmarks)])
         .Run(benchmarkArgs);
     return 0;
 }
