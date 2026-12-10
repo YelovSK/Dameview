@@ -24,8 +24,8 @@ public sealed class ImageDecoderTests
         {
             using var decoder = new ImageDecoder();
             using var tooSmall = new ImageDecoder(maxInMemoryFileBytes: 0);
-            using ImageDecoder.OpenedImage inMemory = decoder.Open(path);
-            using ImageDecoder.OpenedImage fromFile = tooSmall.Open(path);
+            using IOpenedImage inMemory = decoder.Open(path);
+            using IOpenedImage fromFile = tooSmall.Open(path);
 
             Assert.IsTrue(inMemory.ReadIntoMemory());
             Assert.IsFalse(fromFile.ReadIntoMemory());
@@ -47,7 +47,7 @@ public sealed class ImageDecoderTests
         try
         {
             using var decoder = new ImageDecoder();
-            using ImageDecoder.OpenedImage opened = decoder.Open(path);
+            using IOpenedImage opened = decoder.Open(path);
 
             Assert.ThrowsExactly<OperationCanceledException>(
                 () => opened.ReadIntoMemory(new CancellationToken(canceled: true)));
@@ -67,7 +67,7 @@ public sealed class ImageDecoderTests
         try
         {
             using var decoder = new ImageDecoder();
-            using ImageDecoder.OpenedImage opened = decoder.Open(path);
+            using IOpenedImage opened = decoder.Open(path);
 
             Assert.IsTrue(opened.ReadIntoMemory(new CancellationToken(canceled: true)));
         }

@@ -31,6 +31,7 @@
 - Color themes
 - Built-in installer and updater
 - Tiled rendering for large images
+- Static SVG viewing with [Direct2D's supported SVG elements and attributes](https://learn.microsoft.com/en-us/windows/win32/direct2d/svg-support). SVGs are rasterized on load, up to 4096 pixels per side.
 
 ## Tech stack
 
@@ -38,7 +39,7 @@
 - Native AOT for Windows x64
 - Raw Win32 window and message loop
 - Direct2D through Vortice.Windows
-- WIC for image decoding
+- WIC for raster image decoding
 - Custom-drawn UI
 
 More in [ARCHITECTURE.md](ARCHITECTURE.md).

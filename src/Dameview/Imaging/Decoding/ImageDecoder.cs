@@ -4,6 +4,7 @@ using Dameview.Win32;
 using Microsoft.Win32.SafeHandles;
 using SharpGen.Runtime;
 using SharpGen.Runtime.Win32;
+using Vortice.Direct2D1;
 using Vortice.Mathematics;
 using Vortice.WIC;
 
@@ -16,15 +17,45 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
 
     private readonly IWICImagingFactory2 _factory = new();
     private readonly int _maxInMemoryFileBytes = maxInMemoryFileBytes;
+    private ID2D1DeviceContext5? _svgContext;
 
     internal DecodedImage Decode(string path)
     {
+        if (SvgImage.CanOpen(path))
+        {
+            using SvgImage svg = OpenSvg(path);
+            using DecodedImageUpload pixels = svg.DecodeUpload();
+            return new DecodedImage(pixels.Width, pixels.Height, pixels.Stride, pixels.Span.ToArray());
+        }
+
         using SafeFileHandle file = OpenFile(path);
         using IWICBitmapDecoder decoder = CreateDecoder(file, DecodeOptions.CacheOnLoad);
         return Decode(decoder);
     }
 
-    internal OpenedImage Open(string path) => new(this, OpenFile(path));
+    internal IOpenedImage Open(string path) => SvgImage.CanOpen(path)
+        ? OpenSvg(path)
+        : new WicOpenedImage(this, OpenFile(path));
+
+    private SvgImage OpenSvg(string path)
+    {
+        using var file = new FileStream(OpenFile(path), FileAccess.Read);
+        using IWICStream stream = _factory.CreateStream(file);
+        _svgContext ??= SvgImage.CreateContext();
+        return SvgImage.Open(_svgContext, stream);
+    }
+
+    internal DecodedImageUpload? DecodeThumbnail(string path, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SvgImage.CanOpen(path))
+        {
+            return WindowsThumbnail.Load(_factory, path);
+        }
+
+        using SvgImage svg = OpenSvg(path);
+        return svg.Rasterize(512, cancellationToken);
+    }
 
     private DecodedImageUpload DecodeUpload(
         IWICBitmapFrameDecode frame,
@@ -52,11 +83,23 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
         }
     }
 
-    internal ClipboardBitmap DecodeClipboardBitmap(
+    internal unsafe ClipboardBitmap DecodeClipboardBitmap(
         string path,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (SvgImage.CanOpen(path))
+        {
+            using SvgImage svg = OpenSvg(path);
+            using DecodedImageUpload pixels = svg.DecodeUpload(cancellationToken);
+            using IWICBitmap bitmap = _factory.CreateBitmapFromMemory(
+                (uint)pixels.Width, (uint)pixels.Height, PixelFormat.Format32bppPBGRA,
+                (uint)pixels.Stride, (uint)pixels.Length, (void*)pixels.Pixels);
+            using IWICFormatConverter straightAlpha = _factory.CreateFormatConverter();
+            straightAlpha.Initialize(bitmap, PixelFormat.Format32bppBGRA).CheckError();
+            return CopyToClipboardBitmap(straightAlpha, cancellationToken);
+        }
+
         using SafeFileHandle file = OpenFile(path);
         using IWICBitmapDecoder decoder = CreateDecoder(file, DecodeOptions.CacheOnLoad);
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
@@ -178,12 +221,14 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
 
     public void Dispose()
     {
+        _svgContext?.Dispose();
         _factory.Dispose();
     }
 
     internal unsafe HashSet<string> GetProbablySupportedExtensions()
     {
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        extensions.Add(SvgImage.Extension);
         using IEnumUnknown components = _factory.CreateComponentEnumerator(ComponentType.Decoder);
         var componentBuffer = new IUnknown[1];
 
@@ -246,7 +291,7 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
 
     IOpenedImage IImageDecoder.Open(string path) => Open(path);
 
-    internal sealed class OpenedImage : IOpenedImage
+    private sealed class WicOpenedImage : IOpenedImage
     {
         // Some codecs, such as JXL, make many small reads just to parse the header, and each
         // one is a round trip on a network share. Reading a small file whole first costs little,
@@ -259,7 +304,7 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
         private IWICBitmapDecoder? _decoder;
         private IWICBitmapFrameDecode? _frame;
 
-        internal OpenedImage(ImageDecoder owner, SafeFileHandle file)
+        internal WicOpenedImage(ImageDecoder owner, SafeFileHandle file)
         {
             _owner = owner;
             _file = file;

@@ -1,6 +1,6 @@
 namespace Dameview.Imaging.Loading;
 
-internal readonly record struct ImageInfo(int Width, int Height, int FrameCount);
+internal readonly record struct ImageInfo(int Width, int Height, int FrameCount, bool CanTile = true);
 
 internal enum ImageRepresentationKind
 {
@@ -42,8 +42,9 @@ internal readonly record struct ImageRepresentationPolicy
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(image.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(image.Height);
 
-        return image.Width > MaximumBitmapDimension
-            || image.Height > MaximumBitmapDimension
-            || DecodedImage.GetByteCount(image.Width, image.Height) > cacheCapacityBytes / 2;
+        return image.CanTile
+            && (image.Width > MaximumBitmapDimension
+                || image.Height > MaximumBitmapDimension
+                || DecodedImage.GetByteCount(image.Width, image.Height) > cacheCapacityBytes / 2);
     }
 }

@@ -30,7 +30,7 @@ public class DecodeBenchmarks
     [Benchmark]
     public int OpenAndDecode()
     {
-        using ImageDecoder.OpenedImage opened = _decoder.Open(Image.FilePath);
+        using IOpenedImage opened = _decoder.Open(Image.FilePath);
         opened.ReadIntoMemory();
         using DecodedImageUpload upload = opened.DecodeUpload();
         return upload.Width;

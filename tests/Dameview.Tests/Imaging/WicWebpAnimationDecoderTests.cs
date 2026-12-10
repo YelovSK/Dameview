@@ -158,7 +158,7 @@ public sealed class WicWebpAnimationDecoderTests
 
     private static int ReadFrameCount(ImageDecoder decoder, string path)
     {
-        using ImageDecoder.OpenedImage image = decoder.Open(path);
+        using IOpenedImage image = decoder.Open(path);
         return image.Info.FrameCount;
     }
 }
