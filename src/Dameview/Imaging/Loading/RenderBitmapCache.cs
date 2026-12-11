@@ -139,7 +139,8 @@ internal sealed class RenderBitmapCache : IDisposable
 
     /// <summary>
     /// Moves the leased bitmaps to system memory before a device switch, and drops the rest.
-    /// Leases stay valid through the following <see cref="Upload"/>.
+    /// Leases stay valid through the following <see cref="Upload"/>. If either step fails,
+    /// call <see cref="Clear"/> to release the mix of bitmaps and system memory.
     /// </summary>
     internal void ReadBack(ID2D1DeviceContext deviceContext)
     {
@@ -147,54 +148,19 @@ internal sealed class RenderBitmapCache : IDisposable
         // them twice on the window thread now.
         EvictUnleased();
 
-        try
-        {
-            // Read everything before releasing anything, so a failure leaves the cache usable.
-            foreach (CachedBitmap entry in _recentlyUsed)
-            {
-                entry.Pixels = D2DBitmapFactory.ReadBack(deviceContext, entry.Bitmap);
-            }
-        }
-        catch
-        {
-            foreach (CachedBitmap entry in _recentlyUsed)
-            {
-                entry.ReleasePixels();
-            }
-
-            throw;
-        }
-
         foreach (CachedBitmap entry in _recentlyUsed)
         {
+            entry.Pixels = D2DBitmapFactory.ReadBack(deviceContext, entry.Bitmap);
             _disposeBitmap(entry.Bitmap);
         }
     }
 
-    /// <summary>
-    /// Puts the read-back bitmaps on the replacement device. Nothing changes if this fails, so
-    /// <see cref="Clear"/> still knows which bitmaps are already gone.
-    /// </summary>
+    /// <summary>Restores the leased bitmaps on the replacement device after <see cref="ReadBack"/>.</summary>
     internal void Upload(ID2D1DeviceContext deviceContext)
     {
-        var uploaded = new List<ID2D1Bitmap1>(_recentlyUsed.Count);
-        try
-        {
-            foreach (CachedBitmap entry in _recentlyUsed)
-            {
-                uploaded.Add(D2DBitmapFactory.Create(deviceContext, entry.Pixels!));
-            }
-        }
-        catch
-        {
-            uploaded.ForEach(_disposeBitmap);
-            throw;
-        }
-
-        int index = 0;
         foreach (CachedBitmap entry in _recentlyUsed)
         {
-            entry.Bitmap = uploaded[index++];
+            entry.Bitmap = D2DBitmapFactory.Create(deviceContext, entry.Pixels!);
             entry.ReleasePixels();
         }
     }

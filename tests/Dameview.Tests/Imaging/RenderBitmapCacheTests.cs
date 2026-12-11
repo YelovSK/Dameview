@@ -1,4 +1,7 @@
+using Dameview.Imaging;
 using Dameview.Imaging.Loading;
+using Dameview.Rendering;
+using Dameview.Tests.Rendering;
 using Vortice.Direct2D1;
 
 namespace Dameview.Tests.Imaging;
@@ -6,6 +9,39 @@ namespace Dameview.Tests.Imaging;
 [TestClass]
 public sealed class RenderBitmapCacheTests
 {
+    [TestMethod]
+    public void ClearReleasesBothBitmapsAndPixelsAfterAPartialUpload()
+    {
+        using var first = new TestDevice();
+        using var second = new TestDevice();
+        using var source = DecodedImageUpload.Allocate(1, 1, 4);
+        var released = new List<ID2D1Bitmap1>();
+        using var cache = new RenderBitmapCache(12, bitmap =>
+        {
+            released.Add(bitmap);
+            bitmap.Dispose();
+        });
+        CachedBitmapLease Add(string path) =>
+            cache.Add(path, 1, 1, default, D2DBitmapFactory.Create(first.Context, source));
+
+        // Most recent first. Force the middle upload to fail.
+        using CachedBitmapLease pending = Add("pending");
+        using CachedBitmapLease failed = Add("failed");
+        using CachedBitmapLease moved = Add("moved");
+        cache.ReadBack(first.Context);
+        DecodedImageUpload pixels = pending.Entry.Pixels!;
+        failed.Entry.Pixels!.Dispose();
+
+        Assert.ThrowsExactly<ObjectDisposedException>(() => cache.Upload(second.Context));
+        Assert.IsNull(moved.Entry.Pixels);
+        cache.Clear();
+
+        Assert.HasCount(4, released);
+        Assert.HasCount(4, released.Distinct(ReferenceEqualityComparer.Instance).ToArray());
+        Assert.AreSame(moved.Bitmap, released.Last());
+        Assert.ThrowsExactly<ObjectDisposedException>(() => _ = pixels.Pixels);
+    }
+
     [TestMethod]
     public void TrimmingProtectsLeasedAndEvictsLeastRecentlyUsedInactiveEntry()
     {
