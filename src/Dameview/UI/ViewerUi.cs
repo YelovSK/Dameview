@@ -156,6 +156,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             command => app.CanExecute(command, app.ActiveContext),
             keyBindings => app.UpdateSettings(settings => settings with { KeyBindings = keyBindings }));
 
+        // Later children draw above earlier ones.
         AddChild(_splitView);
         AddChild(_menuButton);
         AddChild(_tabPreview);
@@ -502,7 +503,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _dragController.HandleExternalFiles(input.Paths, new UiDragEvent(kind, position));
     }
 
-    // Every child is a layer covering the whole window, stacked in the order they were added.
     public void Dispose()
     {
         _host.Dispose();

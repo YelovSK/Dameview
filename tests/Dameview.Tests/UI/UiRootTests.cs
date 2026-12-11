@@ -1,5 +1,7 @@
 using System.Drawing;
+using Dameview.Diagnostics;
 using Dameview.UI.Foundation;
+using Dameview.UI.Panels;
 using Dameview.Win32.Input;
 
 namespace Dameview.Tests.UI;
@@ -319,6 +321,27 @@ public sealed class UiRootTests
         time.Advance(TimeSpan.FromMilliseconds(400));
         root.Update(new UiUpdateContext(0.0));
         Assert.IsNull(root.NextUpdateDelay);
+    }
+
+    [TestMethod]
+    public void PerformanceHeartbeatRepaintsOnlyTheOverlayWithoutRelayout()
+    {
+        var time = new ManualTimeProvider();
+        var overlay = new PerformanceOverlay(new PerformanceMonitor());
+        var root = new UiRoot(overlay, UiDpi.Default, TestTextLayouts.Shared, time);
+        var region = new UiDirtyRegion();
+        var size = new Size(1280, 720);
+        root.Update(new UiUpdateContext(0.0));
+        root.CollectDirtyRegion(size, region);
+        int passes = root.LayoutPasses;
+
+        time.Advance(TimeSpan.FromMilliseconds(500));
+        root.Update(new UiUpdateContext(0.0));
+        root.CollectDirtyRegion(size, region);
+
+        Assert.IsFalse(region.IsEmpty);
+        Assert.IsFalse(region.IsFull);
+        Assert.AreEqual(passes, root.LayoutPasses);
     }
 
     private sealed class ManualTimeProvider : TimeProvider

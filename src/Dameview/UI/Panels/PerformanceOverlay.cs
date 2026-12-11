@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Drawing;
 using Dameview.Diagnostics;
 using Dameview.UI.Foundation;
@@ -13,7 +12,7 @@ internal sealed class PerformanceOverlay : UiElement
     private const float ColumnWidth = 72.0f;
     private const float MaximumTextWidth = 1024.0f;
     private const float MaximumTextHeight = 256.0f;
-    private static readonly long TextRefreshTicks = (long)(Stopwatch.Frequency * 0.25);
+    private static readonly TimeSpan TextRefreshInterval = TimeSpan.FromMilliseconds(250);
     private static readonly UiFont TextFont = new(
         13.0f,
         FontWeight.Medium,
@@ -33,6 +32,8 @@ internal sealed class PerformanceOverlay : UiElement
     internal PerformanceOverlay(PerformanceMonitor monitor)
     {
         _monitor = monitor;
+        HorizontalAlignment = VerticalAlignment = UiAlignment.Start;
+        Margin = new UiThickness(UiDesign.WindowMargin);
     }
 
     internal override bool IsHitTestVisible => false;
@@ -43,13 +44,21 @@ internal sealed class PerformanceOverlay : UiElement
         _monitor.Enabled = IsVisible;
     }
 
+    protected override SizeF MeasureCore(SizeF availableSize) =>
+        new(_textSize.Width + 2.0f * Padding, _textSize.Height + 2.0f * Padding);
+
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        long now = Stopwatch.GetTimestamp();
-        if (_text is null || now - _lastTextRefresh >= TextRefreshTicks)
+        if (_text is null || Time.GetElapsedTime(_lastTextRefresh) >= TextRefreshInterval)
         {
+            SizeF previousSize = _textSize;
             RefreshText();
-            _lastTextRefresh = now;
+            _lastTextRefresh = Time.GetTimestamp();
+            if (_textSize != previousSize)
+            {
+                InvalidateLayout();
+            }
+
             Root?.MarkDirty(this);
             RequestUpdateAfter(HeartbeatInterval);
         }
@@ -64,18 +73,13 @@ internal sealed class PerformanceOverlay : UiElement
             return;
         }
 
-        // Arranged over the whole window, so the panel places itself in the corner.
-        var bounds = new RectangleF(
-            UiDesign.WindowMargin,
-            UiDesign.WindowMargin,
-            _textSize.Width + 2.0f * Padding,
-            _textSize.Height + 2.0f * Padding);
+        var bounds = new RectangleF(PointF.Empty, Bounds.Size);
         var panel = new RoundedRectangle(bounds, UiDesign.PanelCornerRadius, UiDesign.PanelCornerRadius);
         context.FillRoundedRectangle(panel, context.Palette.OverlaySurface, 0.94f);
         context.DrawRoundedRectangle(panel, context.Palette.SurfaceBorder);
         context.DrawTextLayout(
             GetTextLayout(_text),
-            new System.Numerics.Vector2(bounds.X + Padding, bounds.Y + Padding),
+            new System.Numerics.Vector2(Padding, Padding),
             context.Palette.PrimaryText,
             DrawTextOptions.Clip);
     }
