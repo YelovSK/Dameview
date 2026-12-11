@@ -149,32 +149,32 @@ public sealed class D2DBitmapFactoryTests
             }
         }
     }
+}
 
-    private sealed class TestDevice : IDisposable
+internal sealed class TestDevice : IDisposable
+{
+    private readonly ID3D11Device _d3dDevice;
+    private readonly IDXGIDevice _dxgiDevice;
+    private readonly ID2D1Factory1 _factory;
+    private readonly ID2D1Device _device;
+
+    internal TestDevice()
     {
-        private readonly ID3D11Device _d3dDevice;
-        private readonly IDXGIDevice _dxgiDevice;
-        private readonly ID2D1Factory1 _factory;
-        private readonly ID2D1Device _device;
+        _d3dDevice = D2DRenderer.CreateDevice(DriverType.Warp);
+        _dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
+        _factory = D2D1.D2D1CreateFactory<ID2D1Factory1>();
+        _device = _factory.CreateDevice(_dxgiDevice);
+        Context = _device.CreateDeviceContext();
+    }
 
-        internal TestDevice()
-        {
-            _d3dDevice = D2DRenderer.CreateDevice(DriverType.Warp);
-            _dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
-            _factory = D2D1.D2D1CreateFactory<ID2D1Factory1>();
-            _device = _factory.CreateDevice(_dxgiDevice);
-            Context = _device.CreateDeviceContext();
-        }
+    internal ID2D1DeviceContext Context { get; }
 
-        internal ID2D1DeviceContext Context { get; }
-
-        public void Dispose()
-        {
-            Context.Dispose();
-            _device.Dispose();
-            _factory.Dispose();
-            _dxgiDevice.Dispose();
-            _d3dDevice.Dispose();
-        }
+    public void Dispose()
+    {
+        Context.Dispose();
+        _device.Dispose();
+        _factory.Dispose();
+        _dxgiDevice.Dispose();
+        _d3dDevice.Dispose();
     }
 }

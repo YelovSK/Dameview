@@ -19,7 +19,7 @@ public sealed class TileDecodeSchedulerTests
         var calls = new ConcurrentQueue<ImageTile>();
         int active = 0;
         int maximumActive = 0;
-        var source = new FakeTileSource((tile, token) =>
+        using var source = new TestTileSource((tile, token) =>
         {
             int current = Interlocked.Increment(ref active);
             UpdateMaximum(ref maximumActive, current);
@@ -33,7 +33,7 @@ public sealed class TileDecodeSchedulerTests
                     releaseInitialWorkers.Wait(token);
                 }
 
-                return CreateImage();
+                return TestTileSource.CreateImage();
             }
             finally
             {
@@ -85,12 +85,12 @@ public sealed class TileDecodeSchedulerTests
         ImageTile failedTile = new(0, 0, 1, 1);
         ImageTile healthyTile = new(1, 0, 1, 1);
         var calls = new ConcurrentQueue<ImageTile>();
-        var source = new FakeTileSource((tile, _) =>
+        using var source = new TestTileSource((tile, _) =>
         {
             calls.Enqueue(tile);
             return tile == failedTile
                 ? throw new InvalidDataException("Broken tile")
-                : CreateImage();
+                : TestTileSource.CreateImage();
         });
         var posted = new BlockingCollection<Action>();
         var completed = new List<ImageTile>();
@@ -119,14 +119,14 @@ public sealed class TileDecodeSchedulerTests
     {
         using var started = new ManualResetEventSlim();
         using var canceled = new ManualResetEventSlim();
-        var source = new FakeTileSource((_, token) =>
+        using var source = new TestTileSource((_, token) =>
         {
             started.Set();
             try
             {
                 token.WaitHandle.WaitOne();
                 token.ThrowIfCancellationRequested();
-                return CreateImage();
+                return TestTileSource.CreateImage();
             }
             finally
             {
@@ -152,11 +152,11 @@ public sealed class TileDecodeSchedulerTests
     {
         var decoded = new ConcurrentQueue<ImageTile>();
         using var decodeStarted = new SemaphoreSlim(0);
-        var source = new FakeTileSource((tile, _) =>
+        using var source = new TestTileSource((tile, _) =>
         {
             decoded.Enqueue(tile);
             decodeStarted.Release();
-            return CreateImage();
+            return TestTileSource.CreateImage();
         });
         var posted = new BlockingCollection<Action>();
         using var scheduler = new TileDecodeScheduler(
@@ -205,41 +205,39 @@ public sealed class TileDecodeSchedulerTests
 
     private static ImageTile[] CreateTiles(int startX, int count) =>
         [.. Enumerable.Range(startX, count).Select(x => new ImageTile(x, 0, 1, 1))];
+}
 
-    private static DecodedImageUpload CreateImage() => DecodedImageUpload.Allocate(1, 1, 4);
+internal sealed class TestTileSource(
+    Func<ImageTile, CancellationToken, DecodedImageUpload> decode) : IImageTileSource
+{
+    private readonly Func<ImageTile, CancellationToken, DecodedImageUpload> _decode = decode;
+    private int _createdDecoders;
 
-    private sealed class FakeTileSource(
-        Func<ImageTile, CancellationToken, DecodedImageUpload> decode) : IImageTileSource
+    internal static DecodedImageUpload CreateImage() => DecodedImageUpload.Allocate(1, 1, 4);
+
+    public int Width => 10_000;
+    public int Height => 10_000;
+    public ImageOrientation Orientation => default;
+    public int TileSize => 1;
+    public DecodedImageUpload Overview { get; } = CreateImage();
+    internal int CreatedDecoders => Volatile.Read(ref _createdDecoders);
+
+    public IImageTileDecoder CreateTileDecoder()
     {
-        private readonly Func<ImageTile, CancellationToken, DecodedImageUpload> _decode = decode;
-        private int _createdDecoders;
+        Interlocked.Increment(ref _createdDecoders);
+        return new FakeTileDecoder(_decode);
+    }
 
-        public int Width => 10_000;
-        public int Height => 10_000;
-        public ImageOrientation Orientation => default;
-        public int TileSize => 1;
-        public DecodedImageUpload Overview { get; } = CreateImage();
-        internal int CreatedDecoders => Volatile.Read(ref _createdDecoders);
+    public void Dispose() => Overview.Dispose();
 
-        public IImageTileDecoder CreateTileDecoder()
-        {
-            Interlocked.Increment(ref _createdDecoders);
-            return new FakeTileDecoder(_decode);
-        }
+    private sealed class FakeTileDecoder(
+        Func<ImageTile, CancellationToken, DecodedImageUpload> decode) : IImageTileDecoder
+    {
+        public DecodedImageUpload DecodeTile(ImageTile tile, CancellationToken cancellationToken) =>
+            decode(tile, cancellationToken);
 
         public void Dispose()
         {
-        }
-
-        private sealed class FakeTileDecoder(
-            Func<ImageTile, CancellationToken, DecodedImageUpload> decode) : IImageTileDecoder
-        {
-            public DecodedImageUpload DecodeTile(ImageTile tile, CancellationToken cancellationToken) =>
-                decode(tile, cancellationToken);
-
-            public void Dispose()
-            {
-            }
         }
     }
 }

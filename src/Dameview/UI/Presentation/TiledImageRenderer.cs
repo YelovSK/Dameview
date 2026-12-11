@@ -65,8 +65,7 @@ internal sealed class TiledImageRenderer : IDisposable
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
         context.DrawBitmap(_overview, new Rect(0.0f, 0.0f, _source.Width, _source.Height));
 
-        CollectVisibleTiles(toViewport, viewportPixelSize.Width, viewportPixelSize.Height);
-        SelectAndRequestTiles();
+        RequestVisibleTiles(toViewport, viewportPixelSize);
         if (HasMissingTiles())
         {
             DrawOtherLevels(context, _candidates[0].Tile.Level, tileInterpolation);
@@ -203,8 +202,10 @@ internal sealed class TiledImageRenderer : IDisposable
         context.DrawBitmap(entry.Bitmap, new Rect(x, y, width, height), interpolationMode: interpolation);
     }
 
-    private void SelectAndRequestTiles()
+    internal void RequestVisibleTiles(Matrix3x2 toViewport, System.Drawing.Size viewportPixelSize)
     {
+        CollectVisibleTiles(toViewport, viewportPixelSize.Width, viewportPixelSize.Height);
+        int previouslyMissing = _requests.Count;
         _candidates.Sort(static (left, right) => left.Priority.CompareTo(right.Priority));
         _nextDesiredTiles.Clear();
         _requests.Clear();
@@ -219,8 +220,7 @@ internal sealed class TiledImageRenderer : IDisposable
             }
 
             long bytes = DecodedImage.GetByteCount(tile.Width, tile.Height);
-            if (selectedBytes + bytes > MaximumTileBytes
-                || _nextDesiredTiles.Count == TileDecodeScheduler.MaximumPendingTiles)
+            if (selectedBytes + bytes > MaximumTileBytes)
             {
                 continue;
             }
@@ -233,7 +233,10 @@ internal sealed class TiledImageRenderer : IDisposable
             }
         }
 
-        if (_desiredTiles.SetEquals(_nextDesiredTiles))
+        // The scheduler takes only the first batch. Even with the same viewport, each completed
+        // tile makes room for another request until the entire missing set fits.
+        bool refill = previouslyMissing > TileDecodeScheduler.MaximumPendingTiles && _requests.Count < previouslyMissing;
+        if (!refill && _desiredTiles.SetEquals(_nextDesiredTiles))
         {
             return;
         }
