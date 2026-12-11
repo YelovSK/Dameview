@@ -31,9 +31,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private ImageRepresentation? _image;
     private ID2D1Bitmap1? _ownedImage;
     private ID2D1Bitmap1? _previewImage;
-    private ID2D1Bitmap1? _cachedImage;
     private TiledImageRenderer? _tiledImage;
-    private AnimatedImagePlayer? _imageAnimation;
     private ImageRepresentation? _placedImage;
     private Matrix3x2 _followedTransform;
     private long? _lastMove;
@@ -86,7 +84,9 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     internal float ZoomPercentage => _viewport.Scale * 100.0f;
     internal SizeF ImageSize => _viewport.ImageSize;
-    internal Exception? AnimationError => _imageAnimation?.Error;
+    internal Exception? AnimationError => Animation?.Error;
+
+    private AnimatedImagePlayer? Animation => (_image as AnimatedImageRepresentation)?.Player;
 
     /// <summary>
     /// Catches up with the viewport once per frame, after layout and before drawing. Panning,
@@ -144,11 +144,9 @@ internal sealed class ImagePanel : UiElement, IDisposable
     // Drops whatever the current image is drawn from. The preview fade is handled separately.
     private void ReleaseContent()
     {
+        Animation?.Pause();
         _image = null;
-        _imageAnimation?.Pause();
-        _imageAnimation = null;
         _presentationCache.Clear();
-        _cachedImage = null;
         _tiledImage?.Dispose();
         _tiledImage = null;
         _ownedImage?.Dispose();
@@ -185,7 +183,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
         switch (image)
         {
             case CachedBitmapLease cached:
-                _cachedImage = cached.Bitmap;
                 if (isPreview)
                 {
                     CreatePreviewImage(cached.Bitmap);
@@ -199,7 +196,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
             case AnimatedImageRepresentation animated:
                 SetBitmap(animated.Player.CurrentImage);
-                _imageAnimation = animated.Player;
                 break;
 
             default:
@@ -240,7 +236,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
             ClearPreviewTransition();
         }
 
-        if (_imageAnimation is { } animation)
+        if (Animation is { } animation)
         {
             if (animation.Update())
             {
@@ -287,7 +283,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
             return;
         }
 
-        ID2D1Bitmap1? image = _cachedImage ?? _ownedImage;
+        ID2D1Bitmap1? image = (_image as CachedBitmapLease)?.Bitmap ?? _ownedImage;
         if (image is null)
         {
             return;
@@ -313,7 +309,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         ImagePresentation? presentation = _offscreenContext is null
             || _lastMove.HasValue
-            || _imageAnimation is not null
+            || Animation is not null
             || Root?.IsResizing == true
             || _viewport.Scale == 1.0f
                 ? _presentationCache.TryGet(image, placement, _viewportPixelSize, context.Dpi)
