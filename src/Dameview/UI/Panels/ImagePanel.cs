@@ -35,11 +35,8 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private TiledImageRenderer? _tiledImage;
     private AnimatedImagePlayer? _imageAnimation;
     private ImageRepresentation? _placedImage;
-    private Matrix3x2 _placement;
     private Matrix3x2 _followedTransform;
-    private long _settlesAt;
-    private bool _awaitsSettle;
-    private bool _settling;
+    private long? _lastMove;
     private bool _pointerPressed;
     private PointF _panFrom;
     private double _wheelNotches;
@@ -98,13 +95,29 @@ internal sealed class ImagePanel : UiElement, IDisposable
     internal void PrepareFrame()
     {
         Matrix3x2 transform = _viewport.ImageTransform;
-        if (transform != _followedTransform)
+        bool moved = transform != _followedTransform;
+        _followedTransform = transform;
+        if (!ReferenceEquals(_placedImage, _image))
         {
-            _followedTransform = transform;
-            Root?.MarkDirty(this);
+            // A newly shown image should be sharp immediately.
+            _placedImage = _image;
+            _lastMove = null;
+        }
+        else if (moved && _image is not null)
+        {
+            _lastMove = Time.GetTimestamp();
         }
 
-        _settling = _image is { } image && IsSettling(image, transform);
+        bool settled = _lastMove is long start && !KeepWaiting(start, SettleTime);
+        if (settled)
+        {
+            _lastMove = null;
+        }
+
+        if (moved || settled)
+        {
+            Root?.MarkDirty(this);
+        }
     }
 
     internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, ID2D1DeviceContext? offscreenContext)
@@ -241,13 +254,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
             }
         }
 
-        // The frame that ends settling draws the image sharply, which nothing else marks as a change.
-        if (_awaitsSettle && Time.GetTimestamp() >= _settlesAt)
-        {
-            _awaitsSettle = false;
-            Root?.MarkDirty(this);
-        }
-
         return continues;
     }
 
@@ -297,7 +303,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         // Building the rescale is expensive, drawing one we already built is not. So while things
         // move, reuse a matching one if we have it and fall back to a plain draw if we don't.
-        bool settling = _settling;
         if (Interpolation == BitmapInterpolationMode.NearestNeighbor)
         {
             // The resampled copy would smooth away exactly the pixels this is meant to show.
@@ -307,7 +312,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         }
 
         ImagePresentation? presentation = _offscreenContext is null
-            || settling
+            || _lastMove.HasValue
             || _imageAnimation is not null
             || Root?.IsResizing == true
             || _viewport.Scale == 1.0f
@@ -334,30 +339,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
         ? BitmapInterpolationMode.NearestNeighbor
         : BitmapInterpolationMode.Linear;
 
-    /// <summary>
-    /// Whether the image moved too recently to be worth drawing sharply, whatever moved it.
-    /// A newly shown image has not moved.
-    /// </summary>
-    private bool IsSettling(ImageRepresentation image, Matrix3x2 placement)
-    {
-        long now = Time.GetTimestamp();
-        if (!ReferenceEquals(image, _placedImage))
-        {
-            _placedImage = image;
-            _settlesAt = now;
-        }
-        else if (placement != _placement)
-        {
-            _settlesAt = now + (long)(SettleTime.TotalSeconds * Time.TimestampFrequency);
-            RequestUpdateAfter(SettleTime);
-        }
-
-        _placement = placement;
-        bool settling = now < _settlesAt;
-        _awaitsSettle |= settling;
-        return settling;
-    }
-
     private void DrawPreviewTransition(in UiDrawContext context)
     {
         if (_previewImage is { } preview && _previewFade.Current > 0.0f)
@@ -382,7 +363,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private Matrix3x2 GetPlacement(SizeF sourceSize)
     {
         Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
-        return _settling ? placement : ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
+        return _lastMove.HasValue ? placement : ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
     }
 
     // Moved by the same snap as the full image, so the preview fades into it without a nudge.

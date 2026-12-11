@@ -132,9 +132,9 @@ internal sealed class UiHost : IDisposable
 
     private void RequestDelayedFrame()
     {
-        if (Root.NextUpdateDelay is { } delay)
+        if (!_collecting && Root.NextUpdateDelay is { } delay)
         {
-            RequestFrame(delay);
+            FrameRequested?.Invoke(delay);
         }
     }
 

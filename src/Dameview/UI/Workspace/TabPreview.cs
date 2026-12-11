@@ -28,8 +28,7 @@ internal sealed class TabPreview : UiElement, IDisposable
     // Outlives the path while the panel fades out.
     private string _caption = string.Empty;
     private ViewerTabView? _tab;
-    private long _hoverStarted;
-    private bool _waiting;
+    private long? _hoverStarted;
 
     internal TabPreview(IImagePipeline images)
     {
@@ -60,8 +59,7 @@ internal sealed class TabPreview : UiElement, IDisposable
 
         Reset();
         _path = path;
-        _waiting = true;
-        _hoverStarted = Root?.Time.GetTimestamp() ?? 0;
+        _hoverStarted = Time.GetTimestamp();
         RequestUpdateAfter(HoverDelay);
     }
 
@@ -70,7 +68,7 @@ internal sealed class TabPreview : UiElement, IDisposable
         _nextThumbnail?.Dispose();
         _nextThumbnail = null;
         _path = null;
-        _waiting = false;
+        _hoverStarted = null;
         _panel.IsPresent = false;
     }
 
@@ -91,12 +89,12 @@ internal sealed class TabPreview : UiElement, IDisposable
             _thumbnail = null;
         }
 
-        if (!_waiting || _path is null || Root is not { } root || root.Time.GetElapsedTime(_hoverStarted) < HoverDelay)
+        if (_hoverStarted is not long start || _path is null || KeepWaiting(start, HoverDelay))
         {
             return false;
         }
 
-        _waiting = false;
+        _hoverStarted = null;
         LoadThumbnail(_path);
         return false;
     }
@@ -158,7 +156,7 @@ internal sealed class TabPreview : UiElement, IDisposable
         _nextThumbnail?.Dispose();
         _nextThumbnail = null;
         _path = null;
-        _waiting = false;
+        _hoverStarted = null;
         _panel.IsPresent = false;
         _panel.FinishTransition();
     }

@@ -1,5 +1,6 @@
 using System.Drawing;
 using Dameview.Diagnostics;
+using Dameview.UI.Components;
 using Dameview.UI.Foundation;
 using Dameview.UI.Panels;
 using Dameview.Win32.Input;
@@ -304,7 +305,7 @@ public sealed class UiRootTests
     }
 
     [TestMethod]
-    public void RequestedUpdatesCountDownAndClearOnceDue()
+    public void AnEarlyUpdateConsumesAllRequests()
     {
         var time = new ManualTimeProvider();
         var root = new UiRoot(new TestElement(), UiDpi.Default, TestTextLayouts.Shared, time);
@@ -314,13 +315,29 @@ public sealed class UiRootTests
         root.RequestUpdateAfter(TimeSpan.FromMilliseconds(100));
         Assert.AreEqual(TimeSpan.FromMilliseconds(100), root.NextUpdateDelay);
 
-        time.Advance(TimeSpan.FromMilliseconds(100));
-        root.Update(new UiUpdateContext(0.0));
-        Assert.AreEqual(TimeSpan.FromMilliseconds(400), root.NextUpdateDelay, "The later request is still waiting.");
-
-        time.Advance(TimeSpan.FromMilliseconds(400));
+        root.RequestUpdateAfter(TimeSpan.FromMilliseconds(300));
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(60), root.NextUpdateDelay);
         root.Update(new UiUpdateContext(0.0));
         Assert.IsNull(root.NextUpdateDelay);
+    }
+
+    [TestMethod]
+    public void EarlyUpdatesPreserveTheOriginalToolTipDeadline()
+    {
+        var time = new ManualTimeProvider();
+        var host = new ToolTipHost();
+        var root = new UiRoot(host, UiDpi.Default, TestTextLayouts.Shared, time);
+        host.Show(new TestElement { ToolTip = new UiToolTip("Zoom") });
+
+        time.Advance(TimeSpan.FromMilliseconds(200));
+        root.Update(new UiUpdateContext(0.0));
+        Assert.IsFalse(host.Children.Single().IsPresent);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(300), root.NextUpdateDelay);
+
+        time.Advance(TimeSpan.FromMilliseconds(300));
+        root.Update(new UiUpdateContext(0.0));
+        Assert.IsTrue(host.Children.Single().IsPresent);
     }
 
     [TestMethod]
@@ -335,7 +352,11 @@ public sealed class UiRootTests
         root.CollectDirtyRegion(size, region);
         int passes = root.LayoutPasses;
 
-        time.Advance(TimeSpan.FromMilliseconds(500));
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        root.Update(new UiUpdateContext(0.0));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(400), root.NextUpdateDelay);
+
+        time.Advance(TimeSpan.FromMilliseconds(400));
         root.Update(new UiUpdateContext(0.0));
         root.CollectDirtyRegion(size, region);
 

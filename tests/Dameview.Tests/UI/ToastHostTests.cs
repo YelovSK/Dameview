@@ -129,6 +129,31 @@ public sealed class ToastHostTests
         Assert.IsEmpty(host.Children.OfType<ToastView>().ToArray());
     }
 
+    [TestMethod]
+    public void EachToastWakesTheHostAtItsOwnDeadline()
+    {
+        var time = new ManualTimeProvider();
+        var service = new ToastService(time);
+        using var host = new ToastHost(service);
+        var root = new UiRoot(host, UiDpi.Default, TestTextLayouts.Shared, time);
+        var frame = new UiUpdateContext(0.0, AnimationsEnabled: false);
+        service.Notify("First.", ToastSeverity.Success);
+        root.Update(frame);
+
+        var gap = TimeSpan.FromSeconds(1);
+        time.Advance(gap);
+        service.Notify("Second.", ToastSeverity.Success);
+        root.Update(frame);
+        Assert.AreEqual(ToastService.Lifetime - gap, root.NextUpdateDelay);
+
+        time.Advance(ToastService.Lifetime - gap);
+        root.Update(frame);
+        Assert.AreEqual(gap, root.NextUpdateDelay);
+        time.Advance(gap);
+        root.Update(frame);
+        Assert.IsNull(root.NextUpdateDelay);
+    }
+
     private sealed class ManualTimeProvider : TimeProvider
     {
         private long _timestamp;

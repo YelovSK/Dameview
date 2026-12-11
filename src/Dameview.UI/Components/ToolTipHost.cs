@@ -23,8 +23,7 @@ internal sealed class ToolTipHost : UiElement
     // which span the whole window.
     private string? _text;
     private RectangleF _anchor;
-    private bool _waiting;
-    private long _waitStarted;
+    private long? _waitStarted;
 
     internal ToolTipHost()
     {
@@ -44,18 +43,17 @@ internal sealed class ToolTipHost : UiElement
 
         string? text = owner?.ToolTip?.Text;
         RectangleF anchor = owner is null ? RectangleF.Empty : GetAnchor(owner);
-        if (text is not null && text == _text && anchor == _anchor && (_waiting || _bubble.IsPresent))
+        if (text is not null && text == _text && anchor == _anchor && (_waitStarted.HasValue || _bubble.IsPresent))
         {
             return;
         }
 
         _text = text;
         _anchor = anchor;
-        _waiting = text is not null;
+        _waitStarted = text is null ? null : Time.GetTimestamp();
         _bubble.IsPresent = false;
-        if (_waiting && Root is { } root)
+        if (_waitStarted.HasValue)
         {
-            _waitStarted = root.Time.GetTimestamp();
             RequestUpdateAfter(Delay);
         }
     }
@@ -63,7 +61,7 @@ internal sealed class ToolTipHost : UiElement
     internal void Hide()
     {
         _text = null;
-        _waiting = false;
+        _waitStarted = null;
         _bubble.IsPresent = false;
     }
 
@@ -103,13 +101,13 @@ internal sealed class ToolTipHost : UiElement
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        if (!_waiting || _text is null || Root is not { } root || root.Time.GetElapsedTime(_waitStarted) < Delay)
+        if (_waitStarted is not long start || _text is null || KeepWaiting(start, Delay))
         {
             return false;
         }
 
         _bubble.Text = _text;
-        _waiting = false;
+        _waitStarted = null;
         _bubble.IsPresent = true;
         InvalidateLayout();
         return false;

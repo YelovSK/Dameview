@@ -29,13 +29,13 @@ public sealed class ToastServiceTests
         service.Notify("Saved.", ToastSeverity.Success);
 
         time.Advance(ToastService.Lifetime - TimeSpan.FromMilliseconds(1));
-        Assert.IsFalse(service.RemoveExpired());
+        Assert.AreEqual(TimeSpan.FromMilliseconds(1), service.RemoveExpired());
         Assert.AreEqual(1, service.Toasts.Count);
 
         time.Advance(TimeSpan.FromMilliseconds(1));
-        Assert.IsTrue(service.RemoveExpired());
+        Assert.IsNull(service.RemoveExpired());
         Assert.AreEqual(0, service.Toasts.Count);
-        Assert.IsFalse(service.RemoveExpired(), "An empty service has nothing left to announce.");
+        Assert.IsNull(service.RemoveExpired(), "An empty service has nothing left to announce.");
     }
 
     [TestMethod]
@@ -49,7 +49,7 @@ public sealed class ToastServiceTests
 
         time.Advance(ToastService.Lifetime - TimeSpan.FromSeconds(3));
 
-        Assert.IsTrue(service.RemoveExpired());
+        Assert.AreEqual(TimeSpan.FromSeconds(3), service.RemoveExpired());
         Assert.AreEqual("Second.", service.Toasts.Single().Message);
     }
 

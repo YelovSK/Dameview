@@ -461,7 +461,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _host.Root.Arrange(pixelSize);
         LastLayoutTime = Stopwatch.GetElapsedTime(layoutStarted);
 
-        // Where an image lands depends on the size layout gave its pane.
+        // Images need their final pane sizes and must renew settle delays before EndFrame schedules the next update.
         _workspaceView.PrepareImages();
 
         // The tree is arranged by now, so this only collects what changed.

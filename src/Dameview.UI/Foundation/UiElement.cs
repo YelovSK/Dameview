@@ -642,6 +642,19 @@ internal abstract class UiElement
         return animation;
     }
 
+    /// <summary>If this update arrived early, requests another for the remaining delay and returns true.</summary>
+    protected bool KeepWaiting(long started, TimeSpan duration)
+    {
+        TimeSpan remaining = duration - Time.GetElapsedTime(started);
+        if (remaining <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        RequestUpdateAfter(remaining);
+        return true;
+    }
+
     /// <inheritdoc cref="UiRoot.RequestUpdateAfter"/>
     protected void RequestUpdateAfter(TimeSpan delay) => Root?.RequestUpdateAfter(delay);
     /// <summary>Asks for an update soon, which then decides for itself what to redraw.</summary>

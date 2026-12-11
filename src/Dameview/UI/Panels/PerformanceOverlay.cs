@@ -60,9 +60,9 @@ internal sealed class PerformanceOverlay : UiElement
             }
 
             Root?.MarkDirty(this);
-            RequestUpdateAfter(HeartbeatInterval);
         }
 
+        RequestUpdateAfter(HeartbeatInterval - Time.GetElapsedTime(_lastTextRefresh));
         return false;
     }
 

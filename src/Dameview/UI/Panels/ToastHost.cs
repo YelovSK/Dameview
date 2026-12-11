@@ -50,7 +50,11 @@ internal sealed class ToastHost : UiElement, IDisposable
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        _toasts.RemoveExpired();
+        if (_toasts.RemoveExpired() is { } delay)
+        {
+            RequestUpdateAfter(delay);
+        }
+
         return false;
     }
 
@@ -88,7 +92,6 @@ internal sealed class ToastHost : UiElement, IDisposable
             var view = new ToastView(toast, () => _toasts.Dismiss(toast.Id));
             _views.Add(view);
             AddChild(view);
-            RequestUpdateAfter(ToastService.Lifetime);
         }
 
         foreach (ToastView view in _views)

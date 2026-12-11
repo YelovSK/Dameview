@@ -39,6 +39,7 @@ internal sealed class ToastService
     internal void Notify(string message, ToastSeverity severity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        // Use monotonic time so clock adjustments cannot cut a toast short.
         long expiresAt = _time.GetTimestamp()
             + (long)(Lifetime.TotalSeconds * _time.TimestampFrequency);
         _toasts.Add(new Toast(_nextId++, message, severity, expiresAt));
@@ -59,17 +60,28 @@ internal sealed class ToastService
     }
 
     /// <summary>Drops the messages whose time is up.</summary>
-    /// <returns><see langword="true"/> when anything was removed.</returns>
-    internal bool RemoveExpired()
+    /// <returns>The delay until the next message expires, if any.</returns>
+    internal TimeSpan? RemoveExpired()
     {
-        // A monotonic timestamp, so that the clock moving does not cut a message short.
-        long now = _time.GetTimestamp();
-        if (_toasts.RemoveAll(toast => toast.ExpiresAt <= now) == 0)
+        if (_toasts.Count == 0)
         {
-            return false;
+            return null;
         }
 
-        Changed?.Invoke();
-        return true;
+        long now = _time.GetTimestamp();
+        // Toasts are appended with the same lifetime, so they expire in order.
+        int expired = 0;
+        while (expired < _toasts.Count && _toasts[expired].ExpiresAt <= now)
+        {
+            expired++;
+        }
+
+        if (expired > 0)
+        {
+            _toasts.RemoveRange(0, expired);
+            Changed?.Invoke();
+        }
+
+        return _toasts.Count == 0 ? null : _time.GetElapsedTime(now, _toasts[0].ExpiresAt);
     }
 }

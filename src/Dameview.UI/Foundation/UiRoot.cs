@@ -15,8 +15,7 @@ internal sealed class UiRoot
     // Where changed elements were drawn, in root DIPs. Where they are now is only known after layout.
     private readonly List<RectangleF> _dirtyBounds = [];
     private readonly HashSet<UiElement> _dirtyElements = [];
-    // Timestamps of Time.
-    private readonly List<long> _updateTimes = [];
+    private long? _nextUpdate;
     private int _activeResizes;
 
     internal UiRoot(UiElement content, float dpi, UiTextLayoutCache textLayouts, TimeProvider? time = null)
@@ -104,23 +103,21 @@ internal sealed class UiRoot
     /// <returns><see langword="true"/> when another update may be needed.</returns>
     internal bool Update(in UiUpdateContext context)
     {
-        long now = Time.GetTimestamp();
-        for (int index = _updateTimes.Count - 1; index >= 0; index--)
-        {
-            if (_updateTimes[index] <= now)
-            {
-                _updateTimes.RemoveAt(index);
-            }
-        }
-
+        _nextUpdate = null;
         return _content.UpdateTree(context);
     }
 
     /// <summary>Updates the tree again after a delay, for things that wait rather than animate.</summary>
-    /// <remarks>Something else can update the tree sooner, so the caller checks whether its time has come.</remarks>
+    /// <remarks>Each update consumes all requests. Elements still waiting must request the remaining delay again.</remarks>
     internal void RequestUpdateAfter(TimeSpan delay)
     {
-        _updateTimes.Add(Time.GetTimestamp() + (long)(delay.TotalSeconds * Time.TimestampFrequency));
+        long next = Time.GetTimestamp() + (long)(delay.TotalSeconds * Time.TimestampFrequency);
+        if (_nextUpdate <= next)
+        {
+            return;
+        }
+
+        _nextUpdate = next;
         UpdateRequested?.Invoke();
     }
 
@@ -128,15 +125,9 @@ internal sealed class UiRoot
     {
         get
         {
-            if (_updateTimes.Count == 0)
+            if (_nextUpdate is not long next)
             {
                 return null;
-            }
-
-            long next = _updateTimes[0];
-            for (int index = 1; index < _updateTimes.Count; index++)
-            {
-                next = Math.Min(next, _updateTimes[index]);
             }
 
             TimeSpan delay = Time.GetElapsedTime(Time.GetTimestamp(), next);
