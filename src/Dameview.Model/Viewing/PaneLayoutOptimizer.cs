@@ -71,7 +71,7 @@ internal static class PaneLayoutOptimizer
                     continue;
                 }
 
-                var buckets = new Candidate?[AspectBucketCount];
+                var buckets = new SplitChoice?[AspectBucketCount];
                 ulong anchor = mask & (~mask + 1UL);
                 for (ulong firstMask = (mask - 1UL) & mask;
                     firstMask != 0;
@@ -92,13 +92,22 @@ internal static class PaneLayoutOptimizer
                     {
                         foreach (Candidate second in candidates[secondMask])
                         {
-                            AddCandidate(buckets, Combine(first, second, WorkspaceSplitOrientation.Horizontal));
-                            AddCandidate(buckets, Combine(first, second, WorkspaceSplitOrientation.Vertical));
+                            AddCandidate(buckets, new SplitChoice(first, second, WorkspaceSplitOrientation.Horizontal));
+                            AddCandidate(buckets, new SplitChoice(first, second, WorkspaceSplitOrientation.Vertical));
                         }
                     }
                 }
 
-                candidates[mask] = [.. buckets.OfType<Candidate>()];
+                List<Candidate> winners = [];
+                foreach (SplitChoice? bucket in buckets)
+                {
+                    if (bucket is { } choice)
+                    {
+                        winners.Add(choice.Build());
+                    }
+                }
+
+                candidates[mask] = winners;
             }
         }
 
@@ -126,10 +135,10 @@ internal static class PaneLayoutOptimizer
         return node switch
         {
             ViewerPane pane => new Candidate(pane, GetAspect(imageSizes[pane])),
-            WorkspaceSplit split => Combine(
+            WorkspaceSplit split => new SplitChoice(
                 OptimizeExisting(split.First, imageSizes),
                 OptimizeExisting(split.Second, imageSizes),
-                split.Orientation),
+                split.Orientation).Build(),
         };
     }
 
@@ -145,18 +154,15 @@ internal static class PaneLayoutOptimizer
         {
             int bestFirst = 0;
             int bestSecond = 1;
-            Candidate best = Combine(
-                candidates[bestFirst],
-                candidates[bestSecond],
-                WorkspaceSplitOrientation.Horizontal);
-            double bestWaste = GetAspectWaste(best.Aspect, targetAspect);
+            SplitChoice best = default;
+            double bestWaste = double.PositiveInfinity;
             for (int firstIndex = 0; firstIndex < candidates.Count - 1; firstIndex++)
             {
                 for (int secondIndex = firstIndex + 1; secondIndex < candidates.Count; secondIndex++)
                 {
                     foreach (WorkspaceSplitOrientation orientation in Orientations)
                     {
-                        Candidate combined = Combine(
+                        var combined = new SplitChoice(
                             candidates[firstIndex],
                             candidates[secondIndex],
                             orientation);
@@ -175,36 +181,10 @@ internal static class PaneLayoutOptimizer
             }
 
             candidates.RemoveAt(bestSecond);
-            candidates[bestFirst] = best;
+            candidates[bestFirst] = best.Build();
         }
 
         return candidates[0];
-    }
-
-    private static Candidate Combine(
-        Candidate first,
-        Candidate second,
-        WorkspaceSplitOrientation orientation)
-    {
-        double total = first.Aspect + second.Aspect;
-        double aspect;
-        double ratio;
-        if (orientation == WorkspaceSplitOrientation.Horizontal)
-        {
-            aspect = total;
-            ratio = first.Aspect / total;
-        }
-        else
-        {
-            aspect = first.Aspect * second.Aspect / total;
-            ratio = second.Aspect / total;
-        }
-
-        aspect = Math.Clamp(aspect, MinimumAspect, MaximumAspect);
-        float splitRatio = (float)Math.Clamp(ratio, MinimumAspect, 1.0 - MinimumAspect);
-        return new Candidate(
-            new WorkspaceSplit(orientation, first.Root, second.Root, splitRatio),
-            aspect);
     }
 
     private static void OptimizeRatios(
@@ -291,7 +271,7 @@ internal static class PaneLayoutOptimizer
             + GetScore(split.Second, secondArea, imageSizes);
     }
 
-    private static void AddCandidate(Candidate?[] buckets, Candidate candidate)
+    private static void AddCandidate(SplitChoice?[] buckets, SplitChoice candidate)
     {
         // Keep representative shapes across the aspect range instead of retaining an
         // exponentially growing set of equivalent slicing trees.
@@ -384,4 +364,21 @@ internal static class PaneLayoutOptimizer
     }
 
     private sealed record Candidate(WorkspaceNode Root, double Aspect);
+
+    private readonly record struct SplitChoice(Candidate First, Candidate Second, WorkspaceSplitOrientation Orientation)
+    {
+        internal double Aspect { get; } = Math.Clamp(
+            Orientation == WorkspaceSplitOrientation.Horizontal
+                ? First.Aspect + Second.Aspect
+                : First.Aspect * Second.Aspect / (First.Aspect + Second.Aspect),
+            MinimumAspect,
+            MaximumAspect);
+
+        internal Candidate Build()
+        {
+            double numerator = Orientation == WorkspaceSplitOrientation.Horizontal ? First.Aspect : Second.Aspect;
+            float ratio = (float)Math.Clamp(numerator / (First.Aspect + Second.Aspect), MinimumAspect, 1.0 - MinimumAspect);
+            return new Candidate(new WorkspaceSplit(Orientation, First.Root, Second.Root, ratio), Aspect);
+        }
+    }
 }
