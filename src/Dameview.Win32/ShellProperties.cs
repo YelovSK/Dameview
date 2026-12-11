@@ -8,12 +8,14 @@ using static Windows.Win32.PInvoke;
 namespace Dameview.Win32;
 
 /// <summary>Reads a file's properties through the Windows property system, as Explorer shows them.</summary>
-internal static class ShellProperties
+internal readonly unsafe ref struct ShellProperties
 {
-    /// <param name="names">Canonical property names, such as <c>System.Photo.FNumber</c>.</param>
-    /// <returns>Each property formatted for display, or <see langword="null"/> where the file has none.</returns>
+    private readonly IPropertyStore* _store;
+
+    private ShellProperties(IPropertyStore* store) => _store = store;
+
     /// <remarks>Runs on a COM-initialized thread.</remarks>
-    internal static unsafe string?[] Read(string path, IReadOnlyList<string> names)
+    internal static T Read<T>(string path, Func<ShellProperties, T> read)
     {
         Guid iid = IPropertyStore.IID_Guid;
         void* instance;
@@ -26,13 +28,7 @@ internal static class ShellProperties
         var store = (IPropertyStore*)instance;
         try
         {
-            string?[] values = new string?[names.Count];
-            for (int index = 0; index < values.Length; index++)
-            {
-                values[index] = ReadValue(store, names[index]);
-            }
-
-            return values;
+            return read(new ShellProperties(store));
         }
         finally
         {
@@ -40,11 +36,13 @@ internal static class ShellProperties
         }
     }
 
-    private static unsafe string? ReadValue(IPropertyStore* store, string name)
+    /// <param name="name">A canonical property name such as <c>System.Photo.FNumber</c>.</param>
+    /// <returns>The display text, or <see langword="null"/> if the value is missing, empty or cannot be formatted.</returns>
+    internal string? Get(string name)
     {
         PSGetPropertyKeyFromName(name, out PROPERTYKEY key).ThrowOnFailure();
         PROPVARIANT value = default;
-        store->GetValue(&key, &value);
+        _store->GetValue(&key, &value);
         try
         {
             if (value.vt == VARENUM.VT_EMPTY

@@ -13,12 +13,12 @@ public sealed class ShellPropertiesTests
         try
         {
             using var queue = new ComWorkerQueue<object?>("test", 1, () => null);
-            string?[] values = queue.Enqueue((_, _) => ShellProperties.Read(
-                path,
-                ["System.DateModified", "System.Photo.FNumber"])).GetAwaiter().GetResult();
+            (string? modified, string? aperture) = queue.Enqueue((_, _) => ShellProperties.Read(path, properties => (
+                properties.Get("System.DateModified"),
+                properties.Get("System.Photo.FNumber")))).GetAwaiter().GetResult();
 
-            Assert.IsFalse(string.IsNullOrEmpty(values[0]), "Every file has a modified date.");
-            Assert.IsNull(values[1], "A text file has no aperture.");
+            Assert.IsFalse(string.IsNullOrEmpty(modified), "Every file has a modified date.");
+            Assert.IsNull(aperture, "A text file has no aperture.");
         }
         finally
         {
