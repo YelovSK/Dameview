@@ -234,7 +234,7 @@ internal sealed class StatusPanel : UiElement
         Color4 valueColor = WithOpacity(context.Palette.PrimaryText, expansion);
         float left = panelBounds.X + HorizontalPadding;
         float valueX = left + _labelWidth + TextGap;
-        float valueWidth = MathF.Max(0.0f, panelBounds.Right - HorizontalPadding - valueX);
+        float valueWidth = MathF.Max(0.0f, Bounds.Width - (2.0f * HorizontalPadding) - _labelWidth - TextGap);
         float rowsBottom = Bounds.Height - HeightDips - ExpandedBottomGap;
 
         // Rows sit on the summary line, so the growing panel uncovers them from the top.
@@ -242,7 +242,7 @@ internal sealed class StatusPanel : UiElement
         context.PushClip(new RectangleF(
             panelBounds.X,
             clipTop,
-            panelBounds.Width,
+            MathF.Max(0.0f, panelBounds.Width - HorizontalPadding),
             MathF.Max(0.0f, rowsBottom - clipTop)));
         for (int index = 0; index < _infoRows.Length; index++)
         {
