@@ -552,7 +552,8 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             return;
         }
 
-        (int first, int lastExclusive) = Layout.GetVisibleRange(_state.ScrollOffset.Offset);
+        // Start decoding the next row in either direction before it scrolls into view.
+        (int first, int lastExclusive) = Layout.GetVisibleRange(_state.ScrollOffset.Offset, overscanRows: 1);
         for (int index = first; index < lastExclusive; index++)
         {
             string path = _state.Entries[index].FullName;

@@ -26,15 +26,14 @@ public sealed class GalleryLayoutTests
             count);
 
     [TestMethod]
-    public void VisibleRangeOnlyIncludesTheViewportAndOverscan()
+    public void VisibleRangeIncludesPartialRowsAndOnlyPadsOnRequest()
     {
         GalleryLayout layout = Create(100);
 
-        (int first, int last) = layout.GetVisibleRange(10 * RowHeight);
-
         Assert.AreEqual(1, layout.ColumnCount);
-        Assert.AreEqual(8, first);
-        Assert.AreEqual(14, last);
+        Assert.AreEqual((9, 13), layout.GetVisibleRange(10 * RowHeight));
+        Assert.AreEqual((8, 14), layout.GetVisibleRange(10 * RowHeight, overscanRows: 1));
+        Assert.AreEqual((10, 13), layout.GetVisibleRange(layout.GetItemBounds(9, 0).Bottom));
     }
 
     [TestMethod]
@@ -48,11 +47,9 @@ public sealed class GalleryLayoutTests
     {
         GalleryLayout layout = Create(100, width: 300.0f, height: 2 * RowHeight);
 
-        (int first, int last) = layout.GetVisibleRange(0.0f);
-
         Assert.AreEqual(2, layout.ColumnCount);
-        Assert.AreEqual(0, first);
-        Assert.AreEqual(6, last);
+        Assert.AreEqual((0, 4), layout.GetVisibleRange(0.0f));
+        Assert.AreEqual((0, 6), layout.GetVisibleRange(0.0f, overscanRows: 1));
     }
 
     [TestMethod]

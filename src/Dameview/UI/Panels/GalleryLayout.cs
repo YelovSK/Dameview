@@ -21,7 +21,6 @@ internal readonly struct GalleryLayout
     private const float ItemPadding = 6.0f;
     private const float LabelHeight = 24.0f;
     private const float ScrollbarGap = 2.0f;
-    private const int OverscanRows = 1;
 
     private readonly SizeF _size;
     private readonly UiOrientation _orientation;
@@ -107,11 +106,7 @@ internal readonly struct GalleryLayout
         MathF.Max(0.0f, item.Width - (2.0f * ItemPadding)),
         LabelHeight);
 
-    /// <summary>
-    /// The half-open range of items worth holding on to, padded by a row at each end so that
-    /// scrolling does not have to decode a thumbnail the instant it becomes visible.
-    /// </summary>
-    internal (int First, int LastExclusive) GetVisibleRange(float scrollOffset)
+    internal (int First, int LastExclusive) GetVisibleRange(float scrollOffset, int overscanRows = 0)
     {
         if (_count <= 0 || ViewportLength <= 0.0f || _itemLength <= 0.0f)
         {
@@ -120,11 +115,11 @@ internal readonly struct GalleryLayout
 
         int firstRow = Math.Max(
             0,
-            (int)MathF.Floor((scrollOffset - PanelPadding) / _itemLength) - OverscanRows);
+            (int)MathF.Floor((scrollOffset - PanelPadding + UiDesign.SmallSpacing) / _itemLength) - overscanRows);
         int lastRow = Math.Max(
             firstRow,
             (int)MathF.Ceiling((scrollOffset + ViewportLength - PanelPadding) / _itemLength)
-                + OverscanRows);
+                + overscanRows);
         return (
             Math.Min(_count, firstRow * ColumnCount),
             Math.Min(_count, lastRow * ColumnCount));
