@@ -67,6 +67,62 @@ public sealed class FolderNavigatorTests
     }
 
     [TestMethod]
+    public void HiddenCurrentFileSitsBetweenMatchesInBothDirections()
+    {
+        const string first = @"C:\images\a-cat.jpg";
+        const string current = @"C:\images\b.jpg";
+        const string last = @"C:\images\c-cat.jpg";
+        var navigator = new FolderNavigator { NameFilter = "cat" };
+        navigator.ReplaceFiles([Entry(first), Entry(current), Entry(last)]);
+        navigator.SetCurrent(current);
+
+        Assert.IsTrue(navigator.HasOtherMatch);
+        CollectionAssert.AreEqual(new[] { last, first }, navigator.GetRelativePaths([1, -1, 2, -2]));
+        Assert.AreEqual(first, navigator.MoveToPreviousPath());
+        navigator.SetCurrent(current);
+        Assert.AreEqual(last, navigator.MoveToNextPath());
+
+        navigator.SetCurrent(current);
+        navigator.SetSort(FolderSort.NameDescending);
+        Assert.AreEqual(first, navigator.MoveToNextPath());
+        navigator.NameFilter = string.Empty;
+        Assert.AreEqual(current, navigator.MoveToPreviousPath());
+    }
+
+    [TestMethod]
+    public void OnlyMatchIsReachableFromAHiddenFileButNeverItsOwnNeighbour()
+    {
+        const string hidden = @"C:\images\a.jpg";
+        const string match = @"C:\images\b.jpg";
+        var navigator = new FolderNavigator { NameFilter = "b.jpg" };
+        navigator.SetCurrent(hidden);
+        navigator.AddFiles([Entry(hidden)]);
+        Assert.IsFalse(navigator.HasOtherMatch);
+
+        navigator.AddFiles([Entry(match)]);
+        Assert.IsTrue(navigator.HasOtherMatch);
+        CollectionAssert.AreEqual(new[] { match }, navigator.GetRelativePaths([-1, 1, 2]));
+        Assert.AreEqual(match, navigator.MoveToPreviousPath());
+        Assert.IsFalse(navigator.HasOtherMatch);
+        Assert.IsNull(navigator.MoveToNextPath());
+        Assert.IsEmpty(navigator.GetRelativePaths([1, -1]));
+    }
+
+    [TestMethod]
+    public void RescanFindsTheNextSurvivingMatchFromAHiddenSelection()
+    {
+        const string first = @"C:\images\a-cat.jpg";
+        const string current = @"C:\images\b.jpg";
+        const string other = @"C:\images\c.jpg";
+        var navigator = new FolderNavigator { NameFilter = "cat" };
+        navigator.ReplaceFiles([Entry(first), Entry(current), Entry(other)]);
+        navigator.SetCurrent(current);
+
+        Assert.AreEqual(first, navigator.ReplaceFiles([Entry(first), Entry(other)]));
+        Assert.AreEqual(first, navigator.CurrentEntry!.FullName);
+    }
+
+    [TestMethod]
     public void ChangingSortKeepsTheCurrentFileSelected()
     {
         var directory = new FolderFiles();
@@ -137,6 +193,23 @@ public sealed class FolderNavigatorTests
         Assert.AreEqual(current, navigator.CurrentEntry!.FullName);
         Assert.AreEqual(nested, navigator.GetRelativePaths([1]).Single());
         Assert.AreEqual(first, navigator.GetRelativePaths([-1]).Single());
+    }
+
+    [TestMethod]
+    public void ScanReplacesAnUnlistedMatchEvenAfterNavigatingAway()
+    {
+        const string opened = @"C:\images\cat-b.jpg";
+        const string next = @"C:\images\cat-a.jpg";
+        var navigator = new FolderNavigator { NameFilter = "cat" };
+        navigator.SetCurrent(opened);
+        navigator.AddFiles([Entry(next)]);
+        Assert.AreEqual(next, navigator.MoveToNextPath());
+        Assert.AreEqual(1, navigator.GetFiles().Length);
+
+        navigator.AddFiles([Entry(opened)]);
+        Assert.AreEqual(opened, navigator.MoveToNextPath());
+        Assert.AreEqual(opened, navigator.CurrentEntry!.FullName);
+        Assert.AreEqual(next, navigator.MoveToNextPath());
     }
 
     [TestMethod]

@@ -404,15 +404,8 @@ internal sealed class ViewerSession : IDisposable
         }
     }
 
-    private void MoveTo(string path)
-    {
-        if (_folderNavigator.GetDirectionTo(path) is { } direction)
-        {
-            _browseDirection = direction;
-        }
-
-        _folderNavigator.SetCurrent(path);
-    }
+    private void MoveTo(string path) =>
+        _browseDirection = _folderNavigator.SetCurrent(path) ?? _browseDirection;
 
     private void BeginImageLoad(string path)
     {
