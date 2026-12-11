@@ -21,7 +21,7 @@ const string Usage = """
 
     micro [--images <folder>] [BenchmarkDotNet options, such as --filter *Decode* or --job short]
         Decoding still and animated images, GPU uploading, scaling and blurring on the hardware
-        device and on WARP, and whole frames of the UI. Decodes the samples that
+        device and on WARP, pane layout optimization, and whole frames of the UI. Decodes the samples that
         Samples/make-samples.ps1 generates, or one typical image per format from <folder>.
 
     Shared options:
@@ -61,7 +61,7 @@ if (args[0] == "micro")
     }
 
     BenchmarkSwitcher
-        .FromTypes([typeof(DecodeBenchmarks), typeof(AnimationBenchmarks), typeof(RenderBenchmarks), typeof(PreviewBlurBenchmarks), typeof(FrameBenchmarks), typeof(PaneBenchmarks)])
+        .FromTypes([typeof(DecodeBenchmarks), typeof(AnimationBenchmarks), typeof(RenderBenchmarks), typeof(PreviewBlurBenchmarks), typeof(FrameBenchmarks), typeof(PaneBenchmarks), typeof(PaneLayoutBenchmarks)])
         .Run(benchmarkArgs);
     return 0;
 }
