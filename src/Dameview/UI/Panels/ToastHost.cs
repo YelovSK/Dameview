@@ -50,7 +50,12 @@ internal sealed class ToastHost : UiElement, IDisposable
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        bool expired = _toasts.RemoveExpired();
+        _toasts.RemoveExpired();
+        return false;
+    }
+
+    protected override void OnChildrenUpdated()
+    {
         for (int index = _views.Count - 1; index >= 0; index--)
         {
             if (_views[index].HasLeft)
@@ -58,18 +63,8 @@ internal sealed class ToastHost : UiElement, IDisposable
                 ToastView left = _views[index];
                 _views.RemoveAt(index);
                 RemoveChild(left);
-                InvalidateLayout();
             }
         }
-
-        // A leaving view is removed only on the update after its exit ends, and until then still takes clicks.
-        bool leaving = false;
-        foreach (ToastView view in _views)
-        {
-            leaving |= !view.IsPresent;
-        }
-
-        return expired || leaving;
     }
 
     protected override bool HitTestCore(PointF position) => false;

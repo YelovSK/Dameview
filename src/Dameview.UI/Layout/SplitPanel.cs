@@ -16,8 +16,6 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
     private readonly SplitResizer _resizer;
     private readonly AnimatedFloat _ratio;
     private readonly AnimatedFloat _transition;
-    private Action? _collapseCompleted;
-    private bool _collapsing;
     private bool _collapsingFirstPane;
 
     internal SplitPanel(
@@ -101,10 +99,10 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
     }
 
     /// <summary>Shrinks a pane away from wherever the split is now, even partway through opening.</summary>
-    internal void Collapse(UiElement pane, Action? completed = null)
+    internal void Collapse(UiElement pane)
     {
         ArgumentNullException.ThrowIfNull(pane);
-        if (_collapsing)
+        if (_transition.Target == 0.0f)
         {
             throw new InvalidOperationException("A pane is already collapsing.");
         }
@@ -115,8 +113,6 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
             throw new ArgumentException("The pane is not a child of this split.", nameof(pane));
         }
 
-        _collapsing = true;
-        _collapseCompleted = completed;
         _collapsingFirstPane = collapseFirstPane;
         _transition.SetTarget(0.0f);
     }
@@ -192,21 +188,8 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
 
     protected override bool HitTestCore(PointF position) => false;
 
-    protected override bool UpdateCore(in UiUpdateContext context)
-    {
-        bool continues = _transition.Update(context) | _ratio.Update(context);
-        if (_collapsing && _transition.Current == 0.0f)
-        {
-            _collapsing = false;
-            Action? completed = _collapseCompleted;
-            _collapseCompleted = null;
-            completed?.Invoke();
-            // Ancestors waiting for the collapse, which update before this, see it on the next update.
-            RequestUpdate();
-        }
-
-        return continues;
-    }
+    protected override bool UpdateCore(in UiUpdateContext context) =>
+        _transition.Update(context) | _ratio.Update(context);
 
     private float CalculateFirstLength(float usableLength)
     {
@@ -255,7 +238,7 @@ internal sealed class SplitPanel : UiElement, ISplitResizerTarget
                 ? Bounds.Width
                 : Bounds.Height;
             return _transition.Current == 1.0f
-                && !_collapsing
+                && _transition.Target == 1.0f
                 && mainLength - SplitterSizeDips
                     >= (GetMinimumLength(FirstPane, _orientation) + GetMinimumLength(SecondPane, _orientation)).Total;
         }

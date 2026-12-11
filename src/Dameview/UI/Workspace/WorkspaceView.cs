@@ -182,14 +182,16 @@ internal sealed class WorkspaceView : UiElement, IDisposable
 
     protected override bool HitTestCore(PointF position) => false;
 
-    // Collapses finish while the children update, so the layout is replaced on the next update.
-    protected override bool UpdateCore(in UiUpdateContext context)
+    protected override void OnChildrenUpdated()
     {
         if (_collapses.Count > 0 && _collapses.TrueForAll(static collapse => collapse.Panel.Openness == 0.0f))
         {
             Rebuild(_root, openingSplit: null);
         }
+    }
 
+    protected override bool UpdateCore(in UiUpdateContext context)
+    {
         if (_maximizedLayer.Pane is null)
         {
             return false;

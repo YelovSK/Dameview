@@ -80,7 +80,9 @@ public sealed class ToastHostTests
     }
 
     [TestMethod]
-    public void ADismissedToastLeavesTheTreeOnceItHasFadedOut()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ADismissedToastLeavesOnTheFinalUpdate(bool animate)
     {
         var service = new ToastService();
         using var host = new ToastHost(service);
@@ -88,7 +90,8 @@ public sealed class ToastHostTests
         Arrange(host);
 
         var frame = new UiUpdateContext(1.0 / 60.0);
-        for (int index = 0; index < 60 && host.Children.OfType<ToastView>().Single().Opacity < 1.0f; index++)
+        ToastView view = host.Children.OfType<ToastView>().Single();
+        for (int index = 0; index < 60 && view.Opacity < 1.0f; index++)
         {
             host.UpdateTree(frame);
         }
@@ -97,9 +100,9 @@ public sealed class ToastHostTests
 
         // The view outlives its message so that it can animate away, then goes.
         Assert.HasCount(1, host.Children.OfType<ToastView>().ToArray());
-        for (int index = 0; index < 120 && host.Children.OfType<ToastView>().Any(); index++)
+        for (int index = 0; index < 120 && view.IsVisible; index++)
         {
-            host.UpdateTree(frame);
+            host.UpdateTree(new UiUpdateContext(1.0 / 60.0, AnimationsEnabled: animate));
         }
 
         Assert.IsEmpty(host.Children.OfType<ToastView>().ToArray(), "The faded toast was never removed.");

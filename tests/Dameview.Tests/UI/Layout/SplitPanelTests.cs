@@ -271,10 +271,9 @@ public sealed class SplitPanelTests
         var second = new FixedContent();
         var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.6f);
         var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
-        int completions = 0;
         root.Arrange(new SizeF(1008.0f, 600.0f));
 
-        panel.Collapse(second, () => completions++);
+        panel.Collapse(second);
         Assert.IsTrue(root.Update(new UiUpdateContext(0.05)));
         root.Arrange(new SizeF(1008.0f, 600.0f));
         Assert.IsGreaterThan(600.0f, first.Bounds.Width);
@@ -284,27 +283,28 @@ public sealed class SplitPanelTests
 
         CompleteAnimations(root);
         root.Arrange(new SizeF(1008.0f, 600.0f));
-        Assert.AreEqual(1, completions);
+        Assert.AreEqual(0.0f, panel.Openness);
+        Assert.IsNull(root.NextUpdateDelay);
         Assert.AreEqual(1008.0f, first.Bounds.Width);
         Assert.AreEqual(1008.0f, second.Bounds.X);
         Assert.AreEqual(0.0f, second.Bounds.Width);
     }
 
     [TestMethod]
-    public void DisabledAnimationsCollapseImmediatelyAndRunCompletion()
+    public void DisabledAnimationsCollapseImmediately()
     {
         var first = new FixedContent();
         var second = new FixedContent();
         var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.6f);
         var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
-        int completions = 0;
         root.Arrange(new SizeF(1008.0f, 600.0f));
 
-        panel.Collapse(second, () => completions++);
+        panel.Collapse(second);
         Assert.IsFalse(root.Update(new UiUpdateContext(0.0, AnimationsEnabled: false)));
         root.Arrange(new SizeF(1008.0f, 600.0f));
 
-        Assert.AreEqual(1, completions);
+        Assert.AreEqual(0.0f, panel.Openness);
+        Assert.IsNull(root.NextUpdateDelay);
         Assert.AreEqual(1008.0f, first.Bounds.Width);
         Assert.AreEqual(0.0f, second.Bounds.Width);
     }
@@ -316,14 +316,14 @@ public sealed class SplitPanelTests
         var second = new FixedContent();
         var panel = new SplitPanel(first, second, UiOrientation.Vertical, 0.25f);
         var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
-        int completions = 0;
         root.Arrange(new SizeF(500.0f, 408.0f));
 
-        panel.Collapse(first, () => completions++);
+        panel.Collapse(first);
         CompleteAnimations(root);
         root.Arrange(new SizeF(500.0f, 408.0f));
 
-        Assert.AreEqual(1, completions);
+        Assert.AreEqual(0.0f, panel.Openness);
+        Assert.IsNull(root.NextUpdateDelay);
         Assert.AreEqual(0.0f, first.Bounds.Height);
         Assert.AreEqual(0.0f, second.Bounds.Y);
         Assert.AreEqual(408.0f, second.Bounds.Height);
