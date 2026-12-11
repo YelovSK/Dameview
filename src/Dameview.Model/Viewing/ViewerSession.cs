@@ -6,6 +6,14 @@ using Dameview.Navigation;
 
 namespace Dameview.Viewing;
 
+/// <param name="DefaultSort">Used when the folder neither specifies nor inherits a sort order.</param>
+/// <param name="ZoomStep">The zoom factor per wheel notch.</param>
+/// <param name="PreloadAhead">Images to preload in the browsing direction. One is also requested behind.</param>
+internal sealed record ViewerSessionOptions(
+    FolderSort DefaultSort = FolderSort.NameAscending,
+    double ZoomStep = ImageViewport.DefaultZoomStep,
+    int PreloadAhead = 1);
+
 // Owner-thread confined. The monitor and loader deliver their results on this thread.
 // The session owns its monitor, loader, and the representation attached to its
 // currently displayed image.
@@ -16,9 +24,8 @@ internal sealed class ViewerSession : IDisposable
     private readonly IFolderMonitor _folderMonitor;
     private readonly IImageLoader _imageLoader;
     private long _scanStarted;
-    private int _preloadAhead = 1;
+    private ViewerSessionOptions _options = new();
     private BrowseDirection _browseDirection = BrowseDirection.Forward;
-    private FolderSort _defaultSort = FolderSort.NameAscending;
     private bool _disposed;
 
     internal ViewerSession(
@@ -45,12 +52,21 @@ internal sealed class ViewerSession : IDisposable
     /// <summary>Whether next and previous lead to another image, which the name filter may rule out.</summary>
     internal bool HasOtherImages => _folderNavigator.HasOtherMatch;
 
-    /// <summary>The sort used for folders that neither have nor inherit a sort of their own.</summary>
-    internal void SetDefaultSort(FolderSort sort)
+    internal void ApplyOptions(ViewerSessionOptions options)
     {
-        _defaultSort = sort;
-        _folderNavigator.SetSort(GetEffectiveSort());
-        RefreshFolderEntries();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.PreloadAhead);
+        bool preloadChanged = options.PreloadAhead != _options.PreloadAhead;
+        _options = options;
+        Viewport.ZoomStep = options.ZoomStep;
+        if (_folderNavigator.Sort != GetEffectiveSort())
+        {
+            _folderNavigator.SetSort(GetEffectiveSort());
+            RefreshFolderEntries();
+        }
+        else if (preloadChanged)
+        {
+            PreloadNeighbours();
+        }
     }
 
     /// <summary>
@@ -65,7 +81,7 @@ internal sealed class ViewerSession : IDisposable
         }
     }
 
-    private FolderSort GetEffectiveSort() => State.SortChoice.Sort ?? _defaultSort;
+    private FolderSort GetEffectiveSort() => State.SortChoice.Sort ?? _options.DefaultSort;
 
     /// <summary>Lists and navigates only the images whose names contain the filter, without leaving the current image.</summary>
     internal void SetNameFilter(string filter)
@@ -112,14 +128,6 @@ internal sealed class ViewerSession : IDisposable
         PreloadNeighbours();
 
         StateChanged?.Invoke();
-    }
-
-    /// <param name="count">How many images to preload in the direction of browsing. One behind is always preloaded too.</param>
-    internal void SetPreloadAhead(int count)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        _preloadAhead = count;
-        PreloadNeighbours();
     }
 
     internal void ShowPreviousImage()
@@ -377,7 +385,7 @@ internal sealed class ViewerSession : IDisposable
     {
         if (!State.IsError && State.FolderError is null)
         {
-            _imageLoader.Preload(_folderNavigator.GetRelativePaths(GetPreloadOffsets(_browseDirection, _preloadAhead)));
+            _imageLoader.Preload(_folderNavigator.GetRelativePaths(GetPreloadOffsets(_browseDirection, _options.PreloadAhead)));
         }
     }
 

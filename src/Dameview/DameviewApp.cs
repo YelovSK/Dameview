@@ -338,7 +338,10 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         Log.SetMinimumLevel(current.Logging.Level);
         _ui.ApplySettings(current);
         _workspace.AutoBalancePanes = current.AutoBalancePanes;
-        _workspace.SetPreloadAhead(current.PreloadAhead);
+        _workspace.ApplySessionOptions(new ViewerSessionOptions(
+            current.Sort,
+            1.0 + (current.WheelZoomPercent / 100.0),
+            current.PreloadAhead));
         _imageCache.CapacityBytes = ToBytes(current.ImageCacheMegabytes);
 
         if (previous.Theme != current.Theme)
@@ -346,16 +349,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             Theme theme = Themes.Get(current.Theme);
             _ui.Palette = theme.Palette;
             _window.SetTitleBarTheme(theme.IsDark, theme.Palette.WindowCaptionColor, theme.Palette.WindowTextColor);
-        }
-
-        if (previous.Sort != current.Sort)
-        {
-            _workspace.SetSort(current.Sort);
-        }
-
-        if (previous.WheelZoomPercent != current.WheelZoomPercent)
-        {
-            _workspace.SetZoomStep(1.0 + (current.WheelZoomPercent / 100.0));
         }
 
         _window.RequestRepaint();

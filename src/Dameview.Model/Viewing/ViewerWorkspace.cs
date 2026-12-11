@@ -1,5 +1,4 @@
 using System.Drawing;
-using Dameview.Navigation;
 
 namespace Dameview.Viewing;
 
@@ -13,9 +12,7 @@ internal sealed class ViewerWorkspace : IDisposable
     // How the workspace looked when the operation under way began.
     private WorkspaceChange.Snapshot? _beforeEdit;
     private ViewportSync? _viewportSync;
-    private FolderSort _sort = FolderSort.NameAscending;
-    private double _zoomStep = ImageViewport.DefaultZoomStep;
-    private int _preloadAhead = 1;
+    private ViewerSessionOptions _sessionOptions = new();
 
     internal ViewerWorkspace(Func<ViewerTab> createTab)
     {
@@ -336,37 +333,17 @@ internal sealed class ViewerWorkspace : IDisposable
         return true;
     }
 
-    internal void SetSort(FolderSort sort)
+    internal void ApplySessionOptions(ViewerSessionOptions options)
     {
-        _sort = sort;
-        foreach (ViewerSession session in Sessions)
-        {
-            session.SetDefaultSort(sort);
-        }
-    }
-
-    /// <param name="zoomStep">The factor one wheel notch zooms by, in every tab.</param>
-    internal void SetZoomStep(double zoomStep)
-    {
-        _zoomStep = zoomStep;
-        foreach (ViewerSession session in Sessions)
-        {
-            session.Viewport.ZoomStep = zoomStep;
-        }
-    }
-
-    /// <param name="count">How many images every tab preloads in the direction of browsing.</param>
-    internal void SetPreloadAhead(int count)
-    {
-        if (_preloadAhead == count)
+        if (_sessionOptions == options)
         {
             return;
         }
 
-        _preloadAhead = count;
+        _sessionOptions = options;
         foreach (ViewerSession session in Sessions)
         {
-            session.SetPreloadAhead(count);
+            session.ApplyOptions(options);
         }
     }
 
@@ -381,9 +358,7 @@ internal sealed class ViewerWorkspace : IDisposable
     private ViewerTab CreateTab(string? path = null)
     {
         ViewerTab tab = _createTab();
-        tab.Session.SetDefaultSort(_sort);
-        tab.Session.Viewport.ZoomStep = _zoomStep;
-        tab.Session.SetPreloadAhead(_preloadAhead);
+        tab.Session.ApplyOptions(_sessionOptions);
         if (path is not null)
         {
             tab.Session.OpenImage(path);

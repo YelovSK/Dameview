@@ -49,7 +49,9 @@ public sealed class ViewerSessionTests
         DeliverFolder(session);
 
         session.SetFolderSort(FolderSort.NameDescending);
-        session.SetDefaultSort(FolderSort.NameAscending);
+        FolderEntry[] entries = session.State.FolderEntries;
+        session.ApplyOptions(new ViewerSessionOptions(DefaultSort: FolderSort.TypeAscending));
+        Assert.AreSame(entries, session.State.FolderEntries);
         Assert.AreEqual(files.Third, session.State.FolderEntries[0].FullName);
 
         session.SetFolderSort(null);
@@ -189,7 +191,7 @@ public sealed class ViewerSessionTests
 
         session.ShowPreviousImage();
         loader.Complete(CreateImage());
-        session.SetPreloadAhead(1);
+        session.ApplyOptions(new ViewerSessionOptions(PreloadAhead: 2));
 
         CollectionAssert.AreEqual(new[] { files.First, files.Third }, loader.Preloads);
     }
