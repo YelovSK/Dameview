@@ -12,7 +12,6 @@ internal sealed class AnimatedImagePlayer
     private double _remainingSeconds;
     private long? _timestamp;
     private bool _finished;
-    private bool _frameChanged;
 
     internal AnimatedImagePlayer(IAnimationSession session, TimeProvider? timeProvider = null)
     {
@@ -49,7 +48,6 @@ internal sealed class AnimatedImagePlayer
             : 0.0;
         _timestamp = timestamp;
         _remainingSeconds -= Math.Max(0.0, elapsedSeconds);
-        bool changed = false;
         int transitions = 0;
         while (_remainingSeconds <= 0.0 && transitions < MaximumCatchUpFrames)
         {
@@ -65,13 +63,11 @@ internal sealed class AnimatedImagePlayer
                     _remainingSeconds = 0.0;
                 }
 
-                return changed;
+                return transitions > 0;
             }
 
             _current = next;
             _remainingSeconds += ToSeconds(next.Duration);
-            changed = true;
-            _frameChanged = true;
             transitions++;
         }
 
@@ -80,15 +76,7 @@ internal sealed class AnimatedImagePlayer
             _remainingSeconds = ToSeconds(_current.Duration);
         }
 
-        return changed;
-    }
-
-    internal bool TryTakeUpdatedImage(out DecodedImage image)
-    {
-        image = _current.Image;
-        bool changed = _frameChanged;
-        _frameChanged = false;
-        return changed;
+        return transitions > 0;
     }
 
     private static double ToSeconds(TimeSpan duration)

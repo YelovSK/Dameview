@@ -229,10 +229,9 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
         if (_imageAnimation is { } animation)
         {
-            animation.Update();
-            if (animation.TryTakeUpdatedImage(out DecodedImage image))
+            if (animation.Update())
             {
-                UpdateImagePixels(image);
+                UpdateImagePixels(animation.CurrentImage);
                 Root?.MarkDirty(this);
             }
 

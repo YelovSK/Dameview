@@ -139,8 +139,7 @@ public sealed class AnimatedImagePlayerTests
 
         time.Advance(TimeSpan.FromMilliseconds(50));
         Assert.IsTrue(player.Update());
-        Assert.IsTrue(player.TryTakeUpdatedImage(out DecodedImage updated));
-        Assert.AreEqual(2, updated.Pixels[0]);
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
         Assert.IsNull(player.NextFrameDelay);
     }
 
