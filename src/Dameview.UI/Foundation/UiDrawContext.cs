@@ -107,30 +107,15 @@ internal readonly record struct UiDrawContext
         ID2D1Bitmap bitmap,
         Rect destination,
         float opacity = 1.0f,
-        BitmapInterpolationMode interpolationMode = BitmapInterpolationMode.Linear) =>
-        DrawBitmap(
-            bitmap,
-            destination,
-            new Rect(0.0f, 0.0f, bitmap.Size.Width, bitmap.Size.Height),
-            interpolationMode,
-            opacity);
+        BitmapInterpolationMode interpolationMode = BitmapInterpolationMode.Linear)
+    {
+        Vortice.Mathematics.Size size = bitmap.Size;
+        DrawBitmap(bitmap, destination, new Rect(0.0f, 0.0f, size.Width, size.Height), interpolationMode, opacity);
+    }
 
     /// <summary>Draws a whole bitmap, scaled to fit and centered within an area.</summary>
-    internal void DrawBitmapFitted(ID2D1Bitmap bitmap, RectangleF area)
-    {
-        float scale = MathF.Min(
-            area.Width / bitmap.PixelSize.Width,
-            area.Height / bitmap.PixelSize.Height);
-        float width = bitmap.PixelSize.Width * scale;
-        float height = bitmap.PixelSize.Height * scale;
-        DrawBitmap(
-            bitmap,
-            new Rect(
-                area.X + (area.Width - width) / 2.0f,
-                area.Y + (area.Height - height) / 2.0f,
-                width,
-                height));
-    }
+    internal void DrawBitmapFitted(ID2D1Bitmap bitmap, RectangleF area) =>
+        DrawBitmap(bitmap, RectangleMath.FitBitmap(bitmap.PixelSize, area));
 
     /// <summary>
     /// Draws in a space that <paramref name="transform"/> maps onto the current one, until the

@@ -1,6 +1,5 @@
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
-using Dameview.UI.Foundation;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
 
@@ -18,24 +17,13 @@ internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
     internal ID2D1Bitmap1? SourceBitmap => thumbnail.Bitmap;
 
     /// <summary>Returns the last resampled thumbnail if it still fits the requested size.</summary>
-    internal ID2D1Bitmap1? TryGetDisplayBitmap(float width, float height, float dpi) =>
-        _displayPixelSize == ToPixelSize(width, height, dpi) && _displayDpi == dpi ? _displayBitmap : null;
+    internal ID2D1Bitmap1? TryGetDisplayBitmap(SizeI pixelSize, float dpi) =>
+        _displayPixelSize == pixelSize && _displayDpi == dpi ? _displayBitmap : null;
 
-    /// <summary>Returns the thumbnail resampled to the requested size, reusing the last one when it still fits.</summary>
-    internal ID2D1Bitmap1 GetDisplayBitmap(
-        ID2D1DeviceContext scaleContext,
-        float width,
-        float height,
-        float dpi)
+    internal ID2D1Bitmap1 CreateDisplayBitmap(ID2D1DeviceContext scaleContext, SizeI pixelSize, float dpi)
     {
-        if (TryGetDisplayBitmap(width, height, dpi) is { } current)
-        {
-            return current;
-        }
-
         ID2D1Bitmap1 source = SourceBitmap
             ?? throw new InvalidOperationException("The thumbnail has not been loaded.");
-        SizeI pixelSize = ToPixelSize(width, height, dpi);
         ID2D1Bitmap1 bitmap = D2DBitmapFactory.CreateScaled(
             scaleContext,
             source,
@@ -63,8 +51,4 @@ internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
         _displayPixelSize = default;
         _displayDpi = 0.0f;
     }
-
-    private static SizeI ToPixelSize(float width, float height, float dpi) => new(
-        Math.Max(1, (int)MathF.Round(UiDpi.DipsToPixels(width, dpi))),
-        Math.Max(1, (int)MathF.Round(UiDpi.DipsToPixels(height, dpi))));
 }

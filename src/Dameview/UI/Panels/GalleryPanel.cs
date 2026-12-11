@@ -508,19 +508,18 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private void DrawThumbnail(in UiDrawContext context, GalleryItemSlot slot, RectangleF bounds)
     {
         ID2D1Bitmap1 source = slot.SourceBitmap!;
-        float scale = MathF.Min(
-            bounds.Width / source.PixelSize.Width,
-            bounds.Height / source.PixelSize.Height);
-        float width = source.PixelSize.Width * scale;
-        float height = source.PixelSize.Height * scale;
-        ID2D1Bitmap1? bitmap = slot.TryGetDisplayBitmap(width, height, context.Dpi);
+        Rect fitted = RectangleMath.FitBitmap(source.PixelSize, bounds);
+        var pixelSize = new SizeI(
+            Math.Max(1, (int)MathF.Round(UiDpi.DipsToPixels(fitted.Width, context.Dpi))),
+            Math.Max(1, (int)MathF.Round(UiDpi.DipsToPixels(fitted.Height, context.Dpi))));
+        ID2D1Bitmap1? bitmap = slot.TryGetDisplayBitmap(pixelSize, context.Dpi);
         // Building a scaled copy on every resize step is too slow. During a resize we reuse the
         // last copy if it still fits, and stretch the original otherwise.
         if (bitmap is null && _offscreenContext is not null && Root?.IsResizing != true)
         {
             if (_resamplesLeft > 0)
             {
-                bitmap = slot.GetDisplayBitmap(_offscreenContext, width, height, context.Dpi);
+                bitmap = slot.CreateDisplayBitmap(_offscreenContext, pixelSize, context.Dpi);
                 _resamplesLeft--;
             }
             else
@@ -531,17 +530,17 @@ internal sealed class GalleryPanel : UiElement, IDisposable
 
         if (bitmap is null)
         {
-            context.DrawBitmapFitted(source, bounds);
+            context.DrawBitmap(source, fitted);
             return;
         }
 
-        context.DrawBitmap(
-            bitmap,
-            new Rect(
-                bounds.X + ((bounds.Width - bitmap.Size.Width) / 2.0f),
-                bounds.Y + ((bounds.Height - bitmap.Size.Height) / 2.0f),
-                bitmap.Size.Width,
-                bitmap.Size.Height));
+        Vortice.Mathematics.Size size = bitmap.Size;
+        var destination = new Rect(
+            bounds.X + (bounds.Width - size.Width) / 2.0f,
+            bounds.Y + (bounds.Height - size.Height) / 2.0f,
+            size.Width,
+            size.Height);
+        context.DrawBitmap(bitmap, destination, new Rect(0.0f, 0.0f, size.Width, size.Height));
     }
 
     private void RefreshVisibleThumbnails()
