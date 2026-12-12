@@ -4,6 +4,8 @@ using Dameview.Win32;
 
 namespace Dameview.Imaging.Loading;
 
+internal sealed record SvgImage(byte[] Data, int Width, int Height);
+
 internal sealed class SvgImageFormat : IImageFormat
 {
     public bool CanOpen(string path) => Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase);
@@ -28,26 +30,25 @@ internal sealed class SvgImageFormat : IImageFormat
             context.BeginFileRead();
             byte[] data = File.ReadAllBytes(path);
             context.EndFileRead();
-            return Parse(data, context.CancellationToken);
+            SvgImage image = Parse(data, context.CancellationToken);
+            DecodedImageUpload overview = Rasterizer.RenderFitted(image, 2048, context.CancellationToken);
+            return new TiledImageRepresentation(new SvgImageTileSource(image, overview));
         }
 
         public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumDimension);
-            using SvgImageRepresentation image = Read(path, cancellationToken);
-            double scale = (double)maximumDimension / Math.Max(image.Width, image.Height);
-            int width = Math.Max(1, (int)Math.Round(image.Width * scale));
-            int height = Math.Max(1, (int)Math.Round(image.Height * scale));
-            return Rasterizer.Render(image, width, height, cancellationToken);
+            SvgImage image = Read(path, cancellationToken);
+            return Rasterizer.RenderFitted(image, maximumDimension, cancellationToken);
         }
 
         public IImageExport OpenExport(string path, CancellationToken cancellationToken)
         {
-            using SvgImageRepresentation image = Read(path, cancellationToken);
+            SvgImage image = Read(path, cancellationToken);
             return new SvgExport(Rasterizer.Render(image, image.Width, image.Height, cancellationToken));
         }
 
-        private static SvgImageRepresentation Read(string path, CancellationToken token)
+        private static SvgImage Read(string path, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             return Parse(File.ReadAllBytes(path), token);
@@ -56,11 +57,11 @@ internal sealed class SvgImageFormat : IImageFormat
         public void Dispose() => _rasterizer?.Dispose();
     }
 
-    internal static SvgImageRepresentation Parse(byte[] data, CancellationToken token)
+    internal static SvgImage Parse(byte[] data, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         (int width, int height) = XmlRoot.Read(data, ReadSize, token);
-        return new SvgImageRepresentation(data, width, height);
+        return new SvgImage(data, width, height);
     }
 
     private static (int Width, int Height) ReadSize(XmlRoot reader)

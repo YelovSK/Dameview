@@ -11,22 +11,6 @@ using Windows.Win32;
 
 namespace Dameview.Rendering;
 
-internal static class SvgDocument
-{
-    internal static unsafe ID2D1SvgDocument Create(ID2D1DeviceContext5 context, SvgImageRepresentation image)
-    {
-        nint pointer = (nint)PInvoke.SHCreateMemStream(image.Data);
-        if (pointer == 0)
-        {
-            throw new IOException("Could not create SVG stream.");
-        }
-
-        using var stream = new ComStream(pointer);
-        return context.CreateSvgDocument(stream, new Size(image.Width, image.Height));
-    }
-}
-
-/// <summary>One software device context per worker that needs SVG pixels.</summary>
 internal sealed class SvgRasterizer : IDisposable
 {
     private readonly ID2D1DeviceContext5 _context;
@@ -42,7 +26,27 @@ internal sealed class SvgRasterizer : IDisposable
         _context.SetDpi(96, 96);
     }
 
-    internal DecodedImageUpload Render(SvgImageRepresentation image, int width, int height, CancellationToken token)
+    internal unsafe ID2D1SvgDocument Open(SvgImage image)
+    {
+        nint pointer = (nint)PInvoke.SHCreateMemStream(image.Data);
+        if (pointer == 0)
+        {
+            throw new IOException("Could not create SVG stream.");
+        }
+
+        using var stream = new ComStream(pointer);
+        return _context.CreateSvgDocument(stream, new Size(image.Width, image.Height));
+    }
+
+    internal DecodedImageUpload RenderFitted(SvgImage image, int maximumDimension, CancellationToken token)
+    {
+        double scale = (double)maximumDimension / Math.Max(image.Width, image.Height);
+        int width = Math.Max(1, (int)Math.Round(image.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(image.Height * scale));
+        return Render(image, width, height, token);
+    }
+
+    internal DecodedImageUpload Render(SvgImage image, int width, int height, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (Math.Max(width, height) > D2DBitmapFactory.MaximumTextureDimension)
@@ -50,7 +54,14 @@ internal sealed class SvgRasterizer : IDisposable
             throw new InvalidDataException("SVG exceeds the maximum bitmap dimensions.");
         }
 
-        using ID2D1SvgDocument document = SvgDocument.Create(_context, image);
+        using ID2D1SvgDocument document = Open(image);
+        var scale = Matrix3x2.CreateScale((float)width / image.Width, (float)height / image.Height);
+        return Render(document, width, height, scale, token);
+    }
+
+    internal DecodedImageUpload Render(
+        ID2D1SvgDocument document, int width, int height, Matrix3x2 transform, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         var properties = new BitmapProperties1(
             new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -60,7 +71,7 @@ internal sealed class SvgRasterizer : IDisposable
         try
         {
             // Keep the original SVG viewport for percentage lengths and scale only the output.
-            _context.Transform = Matrix3x2.CreateScale((float)width / image.Width, (float)height / image.Height);
+            _context.Transform = transform;
             _context.BeginDraw();
             _context.Clear(default(Color4));
             _context.DrawSvgDocument(document);

@@ -183,7 +183,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     private IImagePresenter CreatePresenter(ImageRepresentation image) => image switch
     {
-        SvgImageRepresentation svg => new SvgImagePresenter(_deviceContext, svg),
         CachedBitmapLease cached => new BitmapPresenter(cached.Bitmap, _offscreenContext),
         TiledImageRepresentation tiled => new TiledImagePresenter(_deviceContext, tiled.Source, _uploader, InvalidateVisual),
         AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player),

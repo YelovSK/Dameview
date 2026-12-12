@@ -35,17 +35,19 @@ public sealed class ImagePresenterLifecycleTests
     public void TranslucentTilesReplaceTheOverviewAndPreviousLevel()
     {
         using var device = new TestDevice();
-        using var source = new TestTileSource((_, _) => TestTileSource.CreateImage());
+        using var source = new TestTileSource((_, _) =>
+        {
+            DecodedImageUpload tile = TestTileSource.CreateImage();
+            tile.Span.Fill(128);
+            return tile;
+        });
         source.Overview.Span.Fill(128);
         ImageViewport viewport = CreateViewport();
         viewport.SetImageSize(new Size(source.Width, source.Height));
-        using var posted = new BlockingCollection<Action>();
-        SynchronizationContext? previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new Win32.WindowSynchronizationContext(posted.Add));
-        try
+        WithWindowContext(posted =>
         {
             using var presenter = new TiledImagePresenter(device.Context, source,
-                new TranslucentUploader(device.Context), () => { });
+                new TestUploader(device.Context), () => { });
             foreach (float scale in new[] { 0.5f, 1.0f })
             {
                 viewport.SetScaleAt(scale, PointF.Empty, PointF.Empty);
@@ -57,6 +59,17 @@ public sealed class ImagePresenterLifecycleTests
                     Assert.AreEqual(128, Render(device.Context, presenter, viewport)[3]);
                 }
             }
+        });
+    }
+
+    private static void WithWindowContext(Action<BlockingCollection<Action>> test)
+    {
+        using var posted = new BlockingCollection<Action>();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Win32.WindowSynchronizationContext(posted.Add));
+        try
+        {
+            test(posted);
         }
         finally
         {
@@ -64,74 +77,72 @@ public sealed class ImagePresenterLifecycleTests
         }
     }
 
-    private sealed class TranslucentUploader(ID2D1DeviceContext context) : IBitmapUploader, IUploadedBitmap
+    private sealed class TestUploader(ID2D1DeviceContext context) : IBitmapUploader
     {
-        public IUploadedBitmap Upload(DecodedImageUpload image) => this;
+        public IUploadedBitmap Upload(DecodedImageUpload image) =>
+            new UploadResult(context, new DecodedImage(image.Width, image.Height, image.Stride, image.Span.ToArray()));
 
-        public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+        private sealed class UploadResult(ID2D1DeviceContext context, DecodedImage image) : IUploadedBitmap
         {
-            using DecodedImageUpload image = TestTileSource.CreateImage();
-            image.Span.Fill(128);
-            bitmap = D2DBitmapFactory.Create(context, image);
-            return true;
-        }
+            public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+            {
+                bitmap = D2DBitmapFactory.Create(context, image);
+                return true;
+            }
 
-        public void Dispose()
-        {
+            public void Dispose()
+            {
+            }
         }
+    }
+
+    [TestMethod]
+    public void SvgZoomReplacesTheOverviewWithSubpixelDetail()
+    {
+        SvgImage svg = SvgImageFormat.Parse(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width=".5" height="1" fill="red"/></svg>"""u8.ToArray(),
+            CancellationToken.None);
+        using var rasterizer = new SvgRasterizer();
+        using var source = new SvgImageTileSource(svg, rasterizer.RenderFitted(svg, 1, CancellationToken.None));
+        using var device = new TestDevice();
+        ImageViewport viewport = CreateViewport();
+        viewport.SetImageSize(new Size(1, 1));
+        WithWindowContext(posted =>
+        {
+            using var presenter = new TiledImagePresenter(device.Context, source, new TestUploader(device.Context), () => { });
+            Assert.IsTrue(Render(device.Context, presenter, viewport)[3] is 127 or 128);
+            Assert.IsTrue(posted.TryTake(out Action? publish, TimeSpan.FromSeconds(5)));
+            publish();
+            CollectionAssert.AreEqual(Red, Render(device.Context, presenter, viewport));
+        });
     }
 
     [TestMethod]
     public void SvgRetainsSubpixelDetailAcrossDevices()
     {
-        using SvgImageRepresentation image = SvgImageFormat.Parse(
+        SvgImage svg = SvgImageFormat.Parse(
             """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width=".5" height="1" fill="red"/></svg>"""u8.ToArray(),
             CancellationToken.None);
+        using var rasterizer = new SvgRasterizer();
+        using var image = new TiledImageRepresentation(
+            new SvgImageTileSource(svg, rasterizer.RenderFitted(svg, Side, CancellationToken.None)));
         var viewport = new ImageViewport(new Size(Side, Side));
         viewport.SetImageSize(new Size(image.Width, image.Height));
         using var first = new TestDevice();
         using var second = new TestDevice();
-        using var panel = new ImagePanel(first.Context, null, new FakeUploader(), viewport,
-            new ViewportAnimator(viewport), _ => { }, _ => { });
-        panel.Arrange(new RectangleF(0, 0, Side, Side));
-        panel.SetImage(image, isPreview: false);
-        Assert.IsNull(panel.PresentationError);
-        CollectionAssert.AreEqual(Red, Render(first.Context, panel.Draw));
-        panel.RecreateDeviceResources(second.Context, null);
-        CollectionAssert.AreEqual(Red, Render(second.Context, panel.Draw));
-        byte[] faded = Render(second.Context, (in UiDrawContext context) => panel.Draw(context.WithOpacity(0.5f)));
-        Assert.IsTrue(faded[3] is 127 or 128);
-    }
-
-    [TestMethod]
-    public void SvgUsesTheCurrentDrawTargetAndCountsTheDraw()
-    {
-        using SvgImageRepresentation image = SvgImageFormat.Parse(
-            """<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="red"/></svg>"""u8.ToArray(),
-            CancellationToken.None);
-        using var device = new TestDevice();
-        using var presenter = new SvgImagePresenter(device.Context, image);
-        using ID2D1DeviceContext other = D2DBitmapFactory.CreateOffscreenContext(device.Context);
-        var tally = new UiDrawTally();
-        var state = new ImageDrawState(CreateViewport(), new Size(Side, Side), BitmapInterpolationMode.Linear, false, false);
-        byte[] pixel = Render(other, (in UiDrawContext context) => presenter.Draw(context, state), tally);
-        CollectionAssert.AreEqual(Red, pixel);
-        Assert.AreEqual(1, tally.Operations);
-    }
-
-    [TestMethod]
-    public void RejectedSvgReportsAnErrorUntilThePanelRebinds()
-    {
-        using var device = new TestDevice();
-        using var rejected = new SvgImageRepresentation("<svg><"u8.ToArray(), Side, Side);
-        using var valid = new AnimatedImageRepresentation(CreateSession());
-        ImageViewport viewport = CreateViewport();
-        using var panel = new ImagePanel(device.Context, null, new FakeUploader(), viewport,
-            new ViewportAnimator(viewport), _ => { }, _ => { });
-        panel.SetImage(rejected, isPreview: false);
-        Assert.IsNotNull(panel.PresentationError);
-        panel.SetImage(valid, isPreview: false);
-        Assert.IsNull(panel.PresentationError);
+        WithWindowContext(_ =>
+        {
+            using var panel = new ImagePanel(first.Context, null, new FakeUploader(), viewport,
+                new ViewportAnimator(viewport), _ => { }, _ => { });
+            panel.Arrange(new RectangleF(0, 0, Side, Side));
+            panel.SetImage(image, isPreview: false);
+            Assert.IsNull(panel.PresentationError);
+            CollectionAssert.AreEqual(Red, Render(first.Context, panel.Draw));
+            panel.RecreateDeviceResources(second.Context, null);
+            CollectionAssert.AreEqual(Red, Render(second.Context, panel.Draw));
+            byte[] faded = Render(second.Context, (in UiDrawContext context) => panel.Draw(context.WithOpacity(0.5f)));
+            Assert.IsTrue(faded[3] is 127 or 128);
+        });
     }
 
     [TestMethod]
@@ -240,7 +251,7 @@ public sealed class ImagePresenterLifecycleTests
                 new ImageDrawState(viewport, new Size(Side, Side), BitmapInterpolationMode.Linear, IsMoving: false, IsResizing: false)));
 
     // Returns the top left pixel, which is enough since every frame is one color.
-    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw, UiDrawTally? tally = null)
+    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw)
     {
         var properties = new BitmapProperties1(
             new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -253,7 +264,7 @@ public sealed class ImagePresenterLifecycleTests
         deviceContext.SetDpi(96, 96);
         deviceContext.BeginDraw();
         deviceContext.Clear(default(Color4));
-        draw(new UiDrawContext(deviceContext, brush, TextLayouts, tally ?? new UiDrawTally(), Themes.Dark.Palette, 96));
+        draw(new UiDrawContext(deviceContext, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, 96));
         deviceContext.EndDraw().CheckError();
         deviceContext.Target = null;
 

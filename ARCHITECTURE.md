@@ -157,8 +157,6 @@ flowchart TD
     Thumb --> Formats
     Formats -->|full| Raster[RasterImageFormat]
     Formats -->|full| Svg[SvgImageFormat]
-    Svg --> Document[SvgImageRepresentation]
-    Document -.-> SvgImagePresenter
     Raster -->|still| Pixels[DecodedImageUpload]
     Formats -->|thumbnail| Pixels
     Pixels --> Upload[BitmapUploader]
@@ -168,6 +166,7 @@ flowchart TD
     Raster -->|tiled| Tiles[TiledImageRepresentation]
     Lease -.-> BitmapPresenter
     Animation -.-> AnimatedImagePresenter
+    Svg --> Tiles
     Tiles -.-> TiledImagePresenter
 ```
 

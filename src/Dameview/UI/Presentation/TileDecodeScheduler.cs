@@ -36,7 +36,7 @@ internal sealed class TileDecodeScheduler : IDisposable
         _source = source;
         _uploader = uploader;
         _completed = completed;
-        _maximumWorkers = maximumWorkers ?? DefaultMaximumWorkers;
+        _maximumWorkers = Math.Min(source.MaximumDecoders, maximumWorkers ?? DefaultMaximumWorkers);
         _uiContext = uiContext
             ?? SynchronizationContext.Current
             ?? throw new InvalidOperationException("Tile decoding requires a UI SynchronizationContext.");

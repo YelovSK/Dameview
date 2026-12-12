@@ -21,7 +21,7 @@ public sealed class SvgImageFormatTests
     [DataRow("", 300, 150)]
     public void ResolvesCanvasSize(string attributes, int width, int height)
     {
-        using SvgImageRepresentation image = SvgImageFormat.Parse(Encoding.UTF8.GetBytes($"<svg {attributes}/>"), CancellationToken.None);
+        SvgImage image = SvgImageFormat.Parse(Encoding.UTF8.GetBytes($"<svg {attributes}/>"), CancellationToken.None);
         Assert.AreEqual(width, image.Width);
         Assert.AreEqual(height, image.Height);
     }
@@ -37,9 +37,32 @@ public sealed class SvgImageFormatTests
     }
 
     [TestMethod]
+    public void AdjacentTilesResolveSubpixelFeaturesInDocumentCoordinates()
+    {
+        SvgImage image = SvgImageFormat.Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">
+              <rect x="49.9755859375%" width="0.048828125%" height="100%" fill="red"/>
+            </svg>
+            """u8.ToArray(), CancellationToken.None);
+        using var rasterizer = new SvgRasterizer();
+        using var source = new SvgImageTileSource(image, rasterizer.RenderFitted(image, 16, CancellationToken.None));
+        Assert.IsTrue(source.MinimumLevel <= -12);
+        using IImageTileDecoder decoder = source.CreateTileDecoder();
+        var left = new ImageTile(1024, 0, 1024, 1024, -12);
+        ImageTile right = left with { X = 2048 };
+        using DecodedImageUpload first = decoder.DecodeTile(left, CancellationToken.None);
+        using DecodedImageUpload second = decoder.DecodeTile(right, CancellationToken.None);
+        Assert.AreEqual(0, first.Span[first.Stride - 5]);
+        Assert.AreEqual(255, first.Span[first.Stride - 1]);
+        Assert.AreEqual(255, second.Span[3]);
+        Assert.AreEqual(0, second.Span[7]);
+        Assert.ThrowsExactly<OperationCanceledException>(() => decoder.DecodeTile(right, new CancellationToken(true)));
+    }
+
+    [TestMethod]
     public void PhysicalCanvasScalesTheViewBoxForExport()
     {
-        using SvgImageRepresentation image = SvgImageFormat.Parse("""
+        SvgImage image = SvgImageFormat.Parse("""
             <svg xmlns="http://www.w3.org/2000/svg" width="25.4mm" height="25.4mm" viewBox="0 0 10 10">
                 <rect x="5" y="5" width="5" height="5" fill="red"/>
             </svg>
@@ -104,7 +127,7 @@ public sealed class SvgImageFormatTests
                 </svg>
                 """);
             using LoadedImage? loaded = decoder.Load(path, new FakeLoadContext());
-            Assert.IsTrue(loaded is SvgImageRepresentation);
+            Assert.IsTrue(loaded is TiledImageRepresentation { Source: SvgImageTileSource });
             using DecodedImageUpload thumbnail = decoder.DecodeThumbnail(path, 64, CancellationToken.None);
             Assert.AreEqual(64, thumbnail.Width);
             Assert.AreEqual(32, thumbnail.Height);

@@ -9,6 +9,7 @@ internal interface IImageTileSource : IDisposable
     // Level zero is one pixel per source unit. Negative levels add detail when zoomed in.
     public int MinimumLevel => 0;
     public int TileSize { get; }
+    public int MaximumDecoders => int.MaxValue;
     public DecodedImageUpload Overview { get; }
 
     public IImageTileDecoder CreateTileDecoder();
