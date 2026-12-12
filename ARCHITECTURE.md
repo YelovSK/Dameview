@@ -11,12 +11,14 @@ Production code is split into four projects:
 - `Dameview.UI` is the app-independent UI framework: the element tree, layout, animation, and generic controls. It draws with Direct2D and takes input from Win32, but knows nothing of the app's panels, settings, or themes.
 - `Dameview` is the executable. It contains the frontend and application-specific workflows, and references all three libraries.
 
-The project graph is deliberately one-way:
+The project graph is deliberately one-way. Each arrow points from a project to a project it references.
 
-```text
-Dameview -> Dameview.Model
-Dameview -> Dameview.UI -> Dameview.Win32
-Dameview -> Dameview.Win32
+```mermaid
+flowchart LR
+    App[Dameview] --> Model[Dameview.Model]
+    App --> UI[Dameview.UI]
+    App --> Win32[Dameview.Win32]
+    UI --> Win32
 ```
 
 `Dameview.Win32` is not intended to contain every Windows-specific implementation. WIC decoding and Direct2D rendering remain in the executable because they implement Dameview's imaging and presentation workflows.
@@ -45,7 +47,9 @@ The names below are responsibility areas, generally reflected by folders and nam
 
 `Imaging` turns files into image representations suitable for presentation. Model contains the representations and policies used by viewing. The executable contains loading coordination, WIC decoding, animated-image handling, thumbnails, caching, and tiled-image support.
 
-Each kind of file is an `IImageFormat`, which lists its extensions and loads its files into representations. `ImageFormats` sends each file to the first format that can open it. `RasterImageFormat` covers pixel-based formats: it reads the header to choose between a static image, an animation, and tiles, and leaves the decoding to an `IRasterCodec`. WIC is the only codec, and it comes last because it accepts any file. To hand an image to another app, such as through the clipboard, a format opens an `IImageExport`: the image as it is shown, in straight-alpha pixels. The clipboard command packs that into clipboard memory, so formats know nothing about the clipboard.
+An `IImageFormat` lists the extensions it handles and creates a decoder per worker. `ImageFormats` routes both loading and export to the first matching format. `RasterImageFormat` reads the header to choose between a still bitmap, an animation, and tiles, and leaves decoding to an `IRasterCodec`. WIC is the only codec. Its format comes last because WIC tries to recognize files by content regardless of extension.
+
+For export, the decoder opens an `IImageExport` that supplies straight-alpha pixels with orientation applied. The clipboard command packs those rows into clipboard memory, so formats know nothing about the clipboard.
 
 `UI` owns layout, interaction, animation, and drawing. `Rendering` owns the Direct2D and Direct3D infrastructure and frame lifecycle. Logical viewing state and decodable image data live outside both so they survive graphics-resource recreation.
 
@@ -77,7 +81,23 @@ For example, a workspace with three panes may appear as follows. Square brackets
 +-------------------------------------------------------+
 ```
 
-The upper area is split into panes A and B, and that combined area is split from pane C. More complex layouts are formed by nesting the same two-way split.
+The same layout forms the tree below. Pane A has two sessions but only one image panel. Switching tabs rebinds that panel to the selected session. The inactive tab keeps its image and viewport.
+
+```mermaid
+flowchart TD
+    Workspace[ViewerWorkspace] --> Root[WorkspaceSplit · stacked]
+    Root --> Top[WorkspaceSplit · side by side]
+    Root --> C[Pane C]
+    Top --> A[Pane A]
+    Top --> B[Pane B]
+    A --> Cat[ViewerTab · cat.jpg]
+    A -->|active| Dog[ViewerTab · dog.jpg]
+    Cat --> CatSession[ViewerSession · cat.jpg]
+    Dog --> DogSession[ViewerSession · dog.jpg]
+    A -.->|shown by| View[ViewerPaneView]
+    View --> Panel[ImagePanel]
+    Panel -.->|borrows image and viewport| DogSession
+```
 
 Workspace operations mutate this model directly. `WorkspaceView` mirrors the tree for presentation, retaining views for panes that survive a layout change, but it is not a second source of workspace state.
 
@@ -91,13 +111,96 @@ Layout uses a measure-and-arrange pass in device-independent pixels. `UiRoot` re
 
 `AppWindow` reports pointer positions in physical pixels. `UiRoot` converts them to device-independent pixels, hit-tests the tree from front to back, and bubbles pointer events from the target through its ancestors. The root also owns hover, keyboard focus, pointer capture, cursor selection, focus navigation, and routing of key and text input.
 
-`ViewerUi.Update` advances animations and reports whether another frame is needed. During rendering, `UiDrawContext` walks the tree recursively and applies each element's position, clip, and inherited opacity before drawing it with Direct2D. `D2DRenderer` owns the graphics device, swap chain, and frame lifecycle. UI objects may retain element-specific Direct2D resources that are expensive to recreate. Text is described by `UiFont` values, and the root's `UiTextLayoutCache` owns the DirectWrite formats and layouts behind them. `UiDrawContext` is frame-local and carries borrowed drawing state through the tree.
+### One viewer frame
+
+The order matters for split panes. The workspace synchronizes viewports after animations advance. Image panels then use the final pane sizes from layout to position images and mark changed pixels before the renderer draws.
+
+```mermaid
+sequenceDiagram
+    participant Window as AppWindow
+    participant App as DameviewApp
+    participant UI as ViewerUi
+    participant GPU as D2DRenderer
+    Window->>App: RenderFrame
+    App->>UI: BeginFrame
+    UI->>UI: Advance animations
+    App->>App: Synchronize workspace viewports
+    App->>GPU: Render
+    GPU->>UI: PrepareFrame
+    UI->>UI: Refresh panes, arrange, prepare images
+    UI-->>GPU: Dirty region
+    GPU->>UI: DrawFrame with region to redraw
+    GPU->>GPU: Present
+    GPU-->>App: Return from Render
+    App->>UI: EndFrame
+    opt More updates due
+        UI->>Window: Request an immediate or delayed frame
+    end
+```
+
+`D2DRenderer` accounts for the previous frame's changes when reusing a swap chain buffer. A stale buffer needs a full redraw. During drawing, `UiDrawContext` walks the tree recursively and applies each element's position, clip, and inherited opacity before drawing it with Direct2D.
+
+UI objects may retain element-specific Direct2D resources that are expensive to recreate. Text is described by `UiFont` values, and the root's `UiTextLayoutCache` owns the DirectWrite formats and layouts behind them. `UiDrawContext` is frame-local and carries borrowed drawing state through the tree.
 
 ## Image representations and caching
 
-A source loads either the pixels of a still image or a representation. The pipeline uploads the pixels and caches the bitmap, whose lease is the representation consumers get. Animated images use an animation session, and images that exceed normal bitmap limits use a tiled source. Every representation can be shown as it is. A viewing session owns its accepted representation and disposes it when it is replaced or the session closes; presentation code borrows it.
+### From a file to a presenter
 
-All images, full or thumbnail, come from `ImagePipeline`. A consumer requests an image by path and variant at a priority, such as a preload, a gallery thumbnail, or the image on display, and holds the returned handle while it wants the image. The pipeline loads each image once however many requests share it, in the order of the most urgent request, and stops loading what nobody wants anymore. A source per variant does the loading on its own workers: `FileImageSource` decodes full images and `ShellThumbnailSource` asks the Windows shell for thumbnails. Static images are uploaded to the GPU on the same worker and kept in a `RenderBitmapCache` per variant; requesters receive leases that keep their entries from being evicted. A preload never evicts anything, and is dropped after its header is read if it would not fit. Tiled and animated images are not cached and go to a single requester. `ViewerImageLoader` is how a tab uses the pipeline: it shows the thumbnail until the full image arrives, and the image panel blurs it and fades it out once it does.
+`ImagePipeline` looks up each request by path and variant. On a miss, the variant chooses the source and its worker queue. The source returns a `LoadedImage`, either temporary pixels for upload or a representation ready to display. The dashed arrows show which presenter `ImagePanel` creates when a tab displays that representation.
+
+```mermaid
+flowchart TD
+    Request[ImagePipeline.Request] --> Cache{Cached bitmap?}
+    Cache -->|hit| Lease[CachedBitmapLease]
+    Cache -->|full image miss| File[FileImageSource]
+    Cache -->|thumbnail miss| Shell[ShellThumbnailSource]
+    File --> Formats[ImageFormats]
+    Formats --> Raster[RasterImageFormat]
+    Raster -->|still| Pixels[DecodedImageUpload]
+    Shell --> Pixels
+    Pixels --> Upload[BitmapUploader]
+    Upload --> Store[RenderBitmapCache]
+    Store --> Lease
+    Raster -->|animated| Animation[AnimatedImageRepresentation]
+    Raster -->|tiled| Tiles[TiledImageRepresentation]
+    Lease -.-> BitmapPresenter
+    Animation -.-> AnimatedImagePresenter
+    Tiles -.-> TiledImagePresenter
+```
+
+The worker uploads pixels to a Direct3D texture. The window thread wraps it in a Direct2D bitmap and puts it in the cache for that variant. Each requester gets its own lease on the same bitmap.
+
+Animated and tiled representations have a single owner. If two tabs request the same animation, the highest-priority requester gets the first result. The pipeline starts a separate load for the other tab.
+
+Consumers keep a request alive while they want the result. The pipeline prioritizes shared work by the most urgent request and cancels work when the last requester leaves. A preload never evicts anything. When a full image's header shows it would not be cached, the worker skips the preload before decoding pixels. Thumbnails can't tell their size up front, so a thumbnail preload is only checked once decoded.
+
+### Opening an image in a tab
+
+The tab asks for the full image first. A cache hit calls back before `Request` returns, so the tab can skip the thumbnail entirely. On a miss, a thumbnail can arrive while the full image is still loading.
+
+```mermaid
+sequenceDiagram
+    participant Session as ViewerSession
+    participant Loader as ViewerImageLoader
+    participant Pipeline as ImagePipeline
+    Session->>Loader: Load path
+    Loader->>Pipeline: Request full image
+    alt Full image cached
+        Pipeline-->>Loader: Complete immediately with a lease
+        Loader-->>Session: Show full image
+    else Full image pending
+        Loader->>Pipeline: Request thumbnail
+        opt Thumbnail succeeds first
+            Pipeline-->>Loader: Thumbnail lease
+            Loader-->>Session: Show preview
+        end
+        Pipeline-->>Loader: Full image result
+        Loader->>Loader: Release thumbnail request
+        Loader-->>Session: Show full image or report failure
+    end
+```
+
+The session owns the image it accepts. When it replaces an image, it notifies the UI before disposing the previous one, so the panel can release its presenter while the borrowed representation is still valid. The panel keeps a blurred copy of the preview for the fade into the full image.
 
 `ImagePanel` handles input, the viewport and the preview fade, and draws its image through an `IImagePresenter` made for the kind of representation it shows. The presenter owns the GPU resources drawn from the representation. `BitmapPresenter` keeps a pre-scaled copy of a cached bitmap for the current still viewport, avoiding repeated high-quality scaling while the viewport stays unchanged. `AnimatedImagePresenter` copies each frame into a bitmap of its own. `TiledImagePresenter` owns a bounded set of GPU tiles rather than constructing one full-size bitmap.
 
