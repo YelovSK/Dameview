@@ -10,11 +10,11 @@ internal sealed class ShellThumbnailSource : IImageSource
 
     public object? CreateWorkerState() => new IWICImagingFactory2();
 
-    public ImageRepresentation? Load(object? workerState, string path, ImageLoadContext context)
+    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         DecodedImageUpload thumbnail = WindowsThumbnail.Load((IWICImagingFactory2)workerState!, path)
             ?? throw new InvalidDataException("Windows has no thumbnail for this file.");
-        return new UploadImageRepresentation(thumbnail);
+        return thumbnail;
     }
 }

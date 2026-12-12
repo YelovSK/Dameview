@@ -45,6 +45,13 @@ internal sealed unsafe class DecodedImageUpload : IDisposable
         return new DecodedImageUpload(width, height, stride, length, orientation, (nint)pixels);
     }
 
+    internal static DecodedImageUpload CopyOf(DecodedImage image)
+    {
+        DecodedImageUpload copy = Allocate(image.Width, image.Height, image.Stride);
+        image.Pixels.AsSpan(0, copy.Length).CopyTo(copy.Span);
+        return copy;
+    }
+
     public void Dispose()
     {
         if (_pixels == 0)

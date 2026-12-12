@@ -5,6 +5,8 @@ using Dameview.Navigation;
 using Dameview.Viewing;
 using Dameview.Win32;
 
+using Dameview.Tests.Imaging;
+
 namespace Dameview.Tests.Viewing;
 
 [TestClass]
@@ -678,7 +680,7 @@ public sealed class FolderScanSessionTests
         {
             _completed!(new ImageLoaded(
                 Path,
-                new DecodedImageRepresentation(new DecodedImage(1, 1, 4, new byte[4]))));
+                new FakeRepresentation(new DecodedImage(1, 1, 4, new byte[4]))));
         }
 
         internal void Fail()

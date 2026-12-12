@@ -59,23 +59,23 @@ internal sealed class PipelineHarness : IDisposable
         _posted.Dispose();
     }
 
-    internal static UploadImageRepresentation CreateImage(int width = 1, int height = 1) =>
-        new(DecodedImageUpload.Allocate(width, height, width * 4));
+    internal static DecodedImageUpload CreateImage(int width = 1, int height = 1) =>
+        DecodedImageUpload.Allocate(width, height, width * 4);
 }
 
 internal sealed class FakeSource(
-    Func<string, ImageRepresentation?> load,
+    Func<string, LoadedImage?> load,
     int workerCount = 1) : IImageSource
 {
     private readonly ConcurrentQueue<string> _loaded = new();
 
-    internal FakeSource(Func<string, ImageLoadContext, ImageRepresentation?> load, int workerCount = 1)
+    internal FakeSource(Func<string, ImageLoadContext, LoadedImage?> load, int workerCount = 1)
         : this(path => throw new InvalidOperationException(), workerCount)
     {
         LoadWithContext = load;
     }
 
-    internal Func<string, ImageLoadContext, ImageRepresentation?>? LoadWithContext { get; }
+    internal Func<string, ImageLoadContext, LoadedImage?>? LoadWithContext { get; }
     internal string[] Loaded => [.. _loaded];
     internal int PreloadWorkers { get; init; } = 2;
 
@@ -85,7 +85,7 @@ internal sealed class FakeSource(
 
     public object? CreateWorkerState() => null;
 
-    public ImageRepresentation? Load(object? workerState, string path, ImageLoadContext context)
+    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context)
     {
         _loaded.Enqueue(path);
         return LoadWithContext is { } loadWithContext ? loadWithContext(path, context) : load(path);
@@ -101,8 +101,6 @@ internal sealed class FakeUploader : IBitmapUploader
 
     /// <summary>Makes the next uploads come back as if the device had changed right after.</summary>
     internal void SwitchDeviceAfterNextUploads(int count) => _staleUploads = count;
-
-    public IUploadedBitmap Upload(ImageRepresentation image) => Upload();
 
     public IUploadedBitmap Upload(DecodedImageUpload image) => Upload();
 
@@ -245,4 +243,10 @@ internal sealed class FakeTileSource : IImageTileSource
     public IImageTileDecoder CreateTileDecoder() => throw new NotSupportedException();
 
     public void Dispose() => IsDisposed = true;
+}
+
+/// <summary>A displayable image for tests that only need one to pass around.</summary>
+internal sealed class FakeRepresentation(DecodedImage image) : ImageRepresentation(image.Width, image.Height)
+{
+    internal DecodedImage Image { get; } = image;
 }

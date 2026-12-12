@@ -18,7 +18,7 @@ internal sealed class RasterImageFormat(
 
     public IImageFormatDecoder CreateDecoder() => new Decoder(this, codec.CreateDecoder());
 
-    private ImageRepresentation? Load(IRasterDecoder decoder, string path, ImageLoadContext context)
+    private LoadedImage? Load(IRasterDecoder decoder, string path, ImageLoadContext context)
     {
         CancellationToken cancellationToken = context.CancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
@@ -52,11 +52,11 @@ internal sealed class RasterImageFormat(
                 }
 
                 Log.Debug("Image", $"Selected static representation for '{path}'.");
-                return new UploadImageRepresentation(opened.DecodeUpload(cancellationToken));
+                return opened.DecodeUpload(cancellationToken);
         }
     }
 
-    private ImageRepresentation OpenAnimation(string path)
+    private LoadedImage OpenAnimation(string path)
     {
         IAnimationSession? animation = codec.OpenAnimation(path);
         try
@@ -64,7 +64,7 @@ internal sealed class RasterImageFormat(
             if (!animation.IsAnimated)
             {
                 Log.Debug("Image", $"Selected static representation for '{path}'.");
-                return new DecodedImageRepresentation(animation.FirstFrame.Image);
+                return DecodedImageUpload.CopyOf(animation.FirstFrame.Image);
             }
 
             var representation = new AnimatedImageRepresentation(animation);
@@ -80,7 +80,7 @@ internal sealed class RasterImageFormat(
 
     private sealed class Decoder(RasterImageFormat format, IRasterDecoder decoder) : IImageFormatDecoder
     {
-        public ImageRepresentation? Load(string path, ImageLoadContext context) =>
+        public LoadedImage? Load(string path, ImageLoadContext context) =>
             format.Load(decoder, path, context);
 
         public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken) =>

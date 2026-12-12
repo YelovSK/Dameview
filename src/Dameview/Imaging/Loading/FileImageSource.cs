@@ -14,6 +14,6 @@ internal sealed class FileImageSource(IImageFormat format) : IImageSource
 
     public object? CreateWorkerState() => format.CreateDecoder();
 
-    public ImageRepresentation? Load(object? workerState, string path, ImageLoadContext context) =>
+    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context) =>
         ((IImageFormatDecoder)workerState!).Load(path, context);
 }

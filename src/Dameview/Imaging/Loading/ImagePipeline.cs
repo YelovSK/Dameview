@@ -83,7 +83,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         else if (job.Priority > job.Attempt.QueuedPriority && job.Attempt.TryWithdraw())
         {
             // Still queued, so it can be queued again further ahead.
-            ImageRepresentation? loaded = job.Attempt.TakeLoaded();
+            DecodedImageUpload? loaded = job.Attempt.TakeLoaded();
             job.Attempt.Dispose();
             Start(job, loaded);
         }
@@ -115,8 +115,8 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
     }
 
-    /// <param name="loaded">An image that only still needs uploading, which saves loading it again.</param>
-    private void Start(Job job, ImageRepresentation? loaded = null)
+    /// <param name="loaded">Pixels that only still need uploading, which saves loading them again.</param>
+    private void Start(Job job, DecodedImageUpload? loaded = null)
     {
         var attempt = new Attempt(job, loaded);
         job.Attempt = attempt;
@@ -138,14 +138,16 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             return;
         }
 
-        ImageRepresentation? image = null;
+        LoadedImage? image = null;
         try
         {
-            image = attempt.TakeLoaded() ?? job.Store.Source.Load(workerState, job.Key.Path, attempt);
+            image = attempt.TakeLoaded() is { } loaded
+                ? loaded
+                : job.Store.Source.Load(workerState, job.Key.Path, attempt);
             attempt.EndFileRead();
-            if (image is { IsStatic: true } && attempt.ShouldUpload(image))
+            if (image is DecodedImageUpload pixels && attempt.ShouldUpload(pixels))
             {
-                attempt.Uploaded = _uploader.Upload(image);
+                attempt.Uploaded = _uploader.Upload(pixels);
             }
         }
         catch (Exception exception)
@@ -156,7 +158,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             return;
         }
 
-        Post(job, attempt, image is null ? default(LoadOutcome?) : image);
+        Post(job, attempt, image is { } result ? result : default(LoadOutcome?));
     }
 
     // A null outcome means the source stopped without loading anything.
@@ -167,7 +169,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     {
         if (_disposed)
         {
-            if (outcome is ImageRepresentation image)
+            if (outcome is LoadedImage image)
             {
                 image.Dispose();
             }
@@ -182,21 +184,31 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
                 Fail(job, attempt, failure);
                 break;
 
-            case ImageRepresentation { IsStatic: false } animated:
-                attempt.Dispose();
-                Hand(job, animated);
-                break;
-
-            case ImageRepresentation image when attempt.Uploaded is not null:
-                Cache(job, attempt, image);
-                break;
-
-            case ImageRepresentation skipped:
-                skipped.Dispose();
-                Stop(job, attempt);
+            case LoadedImage image:
+                Deliver(job, attempt, image);
                 break;
 
             default:
+                Stop(job, attempt);
+                break;
+        }
+    }
+
+    private void Deliver(Job job, Attempt attempt, LoadedImage image)
+    {
+        switch (image)
+        {
+            case ImageRepresentation representation:
+                attempt.Dispose();
+                Hand(job, representation);
+                break;
+
+            case DecodedImageUpload pixels when attempt.Uploaded is not null:
+                Cache(job, attempt, pixels);
+                break;
+
+            default:
+                image.Dispose();
                 Stop(job, attempt);
                 break;
         }
@@ -217,18 +229,18 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
     }
 
-    private void Cache(Job job, Attempt attempt, ImageRepresentation image)
+    private void Cache(Job job, Attempt attempt, DecodedImageUpload pixels)
     {
         if (!attempt.Uploaded!.TryCreateBitmap(out ID2D1Bitmap1? bitmap))
         {
             // The device was switched right after the upload, so only the upload is done again.
             attempt.Dispose();
-            Start(job, image);
+            Start(job, pixels);
             return;
         }
 
-        // The pixels are on the GPU by now, so the image only tells the size.
-        image.Dispose();
+        // The pixels are on the GPU by now. Only their size is still needed.
+        pixels.Dispose();
         Remove(job);
         // A delivery can dispose other subscriptions, which takes them out of the job.
         Subscription[] subscriptions = [.. job.Subscriptions];
@@ -244,7 +256,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // Leased up front, since a lease released by an earlier delivery can let the cache
         // evict the image before a later one.
         var leases = new CachedBitmapLease[subscriptions.Length];
-        leases[0] = cache.Add(path, image.Width, image.Height, image.Orientation, bitmap);
+        leases[0] = cache.Add(path, pixels.Width, pixels.Height, pixels.Orientation, bitmap);
         for (int index = 1; index < leases.Length; index++)
         {
             cache.TryAcquire(path, out CachedBitmapLease? lease);
@@ -343,7 +355,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         return highest;
     }
 
-    private readonly union LoadOutcome(ImageRepresentation, Exception);
+    private readonly union LoadOutcome(LoadedImage, Exception);
 
     private sealed class Store(IImageSource source, RenderBitmapCache cache) : IDisposable
     {
@@ -465,9 +477,9 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         private DisplayReadState _displayReadState;
         private bool _holdsPreloadRead;
         private long _reservedBytes;
-        private ImageRepresentation? _loaded;
+        private DecodedImageUpload? _loaded;
 
-        internal Attempt(Job job, ImageRepresentation? loaded)
+        internal Attempt(Job job, DecodedImageUpload? loaded)
         {
             _job = job;
             _loaded = loaded;
@@ -487,7 +499,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal override long CacheCapacityBytes => _job.Store.Cache.CapacityBytes;
         internal bool IsCancelled => _cancellation.IsCancellationRequested;
 
-        /// <summary>Set by the worker, once it has uploaded a static image.</summary>
+        /// <summary>Set by the worker, once it has uploaded a still image.</summary>
         internal IUploadedBitmap? Uploaded { get; set; }
 
         internal void HoldPreloadsUntilFileRead()
@@ -551,17 +563,17 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             return false;
         }
 
-        internal ImageRepresentation? TakeLoaded() => Interlocked.Exchange(ref _loaded, null);
+        internal DecodedImageUpload? TakeLoaded() => Interlocked.Exchange(ref _loaded, null);
 
         internal override bool ShouldLoad(long? cachedBytes) =>
             _job.Priority > ImagePriority.Preload || (cachedBytes is { } bytes && TryReserve(bytes));
 
         // On a worker. A preload is only uploaded if there is room to keep it, which sources
         // that can't tell the size up front haven't checked yet.
-        internal bool ShouldUpload(ImageRepresentation image) =>
+        internal bool ShouldUpload(DecodedImageUpload pixels) =>
             !IsCancelled
             && (_job.Priority > ImagePriority.Preload
-                || TryReserve(DecodedImage.GetByteCount(image.Width, image.Height)));
+                || TryReserve(DecodedImage.GetByteCount(pixels.Width, pixels.Height)));
 
         private bool TryReserve(long bytes)
         {

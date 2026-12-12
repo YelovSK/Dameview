@@ -1,3 +1,4 @@
+using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 
 namespace Dameview.Tests.Imaging;
@@ -23,11 +24,11 @@ public sealed class RasterImageFormatTests
                 _ => tiles),
             PipelineHarness.TestPolicy);
 
-        using ImageRepresentation? image = Load(format, "large.png", new FakeLoadContext());
+        LoadedImage? image = Load(format, "large.png", new FakeLoadContext());
 
-        Assert.IsInstanceOfType<TiledImageRepresentation>(image);
+        Assert.IsTrue(image is TiledImageRepresentation);
         Assert.AreEqual(0, decodeCount);
-        image.Dispose();
+        image?.Dispose();
         Assert.IsTrue(tiles.IsDisposed);
     }
 
@@ -41,10 +42,10 @@ public sealed class RasterImageFormatTests
                 _ => new ImageInfo(10, 10, 1))),
             PipelineHarness.TestPolicy);
 
-        using ImageRepresentation? image = Load(format, "image", context);
+        using LoadedImage? image = Load(format, "image", context);
 
         CollectionAssert.AreEqual(new long?[] { 400 }, context.Asked);
-        Assert.IsInstanceOfType<UploadImageRepresentation>(image);
+        Assert.IsTrue(image is DecodedImageUpload);
     }
 
     [TestMethod]
@@ -78,16 +79,10 @@ public sealed class RasterImageFormatTests
                 supported ? new FakeAnimatedImageDecoder(_ => new FakeAnimationSession()) : null),
             PipelineHarness.TestPolicy);
 
-        using ImageRepresentation? image = Load(format, "image", new FakeLoadContext());
+        using LoadedImage? image = Load(format, "image", new FakeLoadContext());
 
-        if (animated)
-        {
-            Assert.IsInstanceOfType<AnimatedImageRepresentation>(image);
-        }
-        else
-        {
-            Assert.IsInstanceOfType<UploadImageRepresentation>(image);
-        }
+        Assert.AreEqual(animated, image is AnimatedImageRepresentation);
+        Assert.AreEqual(!animated, image is DecodedImageUpload);
     }
 
     [TestMethod]
@@ -105,14 +100,14 @@ public sealed class RasterImageFormatTests
                 _ => new ImageInfo(4, 4, 1))),
             PipelineHarness.TestPolicy);
 
-        using ImageRepresentation? image = Load(format, "static.png", context);
+        using LoadedImage? image = Load(format, "static.png", context);
 
         Assert.IsTrue(context.FileReadEnded);
         Assert.IsTrue(endedBeforeDecode);
-        Assert.IsInstanceOfType<UploadImageRepresentation>(image);
+        Assert.IsTrue(image is DecodedImageUpload);
     }
 
-    private static ImageRepresentation? Load(RasterImageFormat format, string path, ImageLoadContext context)
+    private static LoadedImage? Load(RasterImageFormat format, string path, ImageLoadContext context)
     {
         using IImageFormatDecoder decoder = format.CreateDecoder();
         return decoder.Load(path, context);

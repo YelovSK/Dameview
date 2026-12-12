@@ -23,7 +23,7 @@ internal sealed class ImageFormats(params IImageFormat[] formats) : IImageFormat
     {
         private readonly IImageFormatDecoder?[] _decoders = new IImageFormatDecoder?[formats.Length];
 
-        public ImageRepresentation? Load(string path, ImageLoadContext context) =>
+        public LoadedImage? Load(string path, ImageLoadContext context) =>
             GetDecoder(path).Load(path, context);
 
         public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken) =>

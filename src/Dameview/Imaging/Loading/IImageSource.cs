@@ -20,10 +20,9 @@ internal interface IImageSource
     /// <summary>Runs on one of the source's workers.</summary>
     /// <returns>
     /// The image, or <see langword="null"/> when <see cref="ImageLoadContext.ShouldLoad"/>
-    /// said to skip it. Static images are uploaded and cached; any other kind is handed
-    /// straight to whoever asked for it.
+    /// said to skip it.
     /// </returns>
-    public ImageRepresentation? Load(object? workerState, string path, ImageLoadContext context);
+    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context);
 }
 
 internal abstract class ImageLoadContext

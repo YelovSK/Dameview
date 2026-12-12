@@ -97,13 +97,6 @@ internal sealed class BenchmarkViewer : IDisposable
 
         internal ID2D1DeviceContext Context { get; }
 
-        public IUploadedBitmap Upload(ImageRepresentation image) => image switch
-        {
-            UploadImageRepresentation upload => Upload(upload.Upload),
-            DecodedImageRepresentation decoded => new Uploaded(Context, D2DBitmapFactory.CreateTexture(_d3dDevice, decoded.Image)),
-            _ => throw new ArgumentException("Only static images can be uploaded.", nameof(image)),
-        };
-
         public IUploadedBitmap Upload(DecodedImageUpload image) =>
             new Uploaded(Context, D2DBitmapFactory.CreateTexture(_d3dDevice, image));
 

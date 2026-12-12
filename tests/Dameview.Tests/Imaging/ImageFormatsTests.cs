@@ -80,7 +80,7 @@ public sealed class ImageFormatsTests
 
         private sealed class Decoder(FakeFormat format) : IImageFormatDecoder
         {
-            public ImageRepresentation? Load(string path, ImageLoadContext context)
+            public LoadedImage? Load(string path, ImageLoadContext context)
             {
                 format._loaded.Add(path);
                 return null;

@@ -20,7 +20,7 @@ internal interface IImageFormatDecoder : IDisposable
     /// The full image, or <see langword="null"/> when <see cref="ImageLoadContext.ShouldLoad"/>
     /// said to skip it.
     /// </returns>
-    public ImageRepresentation? Load(string path, ImageLoadContext context);
+    public LoadedImage? Load(string path, ImageLoadContext context);
 
     /// <summary>Decodes the image as it is shown, ready for the clipboard.</summary>
     public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken);

@@ -124,7 +124,7 @@ public sealed class ViewerSessionTests
 
         Assert.IsFalse(session.State.IsLoading);
         Assert.IsTrue(session.State.IsError);
-        var representation = (DecodedImageRepresentation)session.State.DisplayedImage!.Representation;
+        var representation = (FakeRepresentation)session.State.DisplayedImage!.Representation;
         Assert.AreSame(image, representation.Image);
         Assert.AreEqual(files.First, session.State.DisplayedImage.Path);
         Assert.AreEqual(center, session.Viewport.Center);
@@ -386,13 +386,13 @@ public sealed class ViewerSessionTests
         {
             _completed!(new ImageLoaded(
                 _path,
-                new DecodedImageRepresentation(image),
+                new FakeRepresentation(image),
                 IsPreview: true));
         }
 
         internal void Complete(DecodedImage image)
         {
-            _completed!(new ImageLoaded(_path, new DecodedImageRepresentation(image)));
+            _completed!(new ImageLoaded(_path, new FakeRepresentation(image)));
         }
 
         internal void Complete(IAnimationSession animation)
