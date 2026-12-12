@@ -64,15 +64,17 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         // Decoded into memory once, because the pixels are read back in small pieces and some
         // codecs would decode the image again for each one.
         IWICBitmap stored = _factory.CreateBitmapFromSource(converter, BitmapCreateCacheOption.CacheOnLoad);
+        IWICBitmapFlipRotator? rotator = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IWICBitmapFlipRotator rotator = _factory.CreateBitmapFlipRotator();
+            rotator = _factory.CreateBitmapFlipRotator();
             rotator.Initialize(stored, GetTransformOptions(orientation));
             return new ImageExport(stored, rotator);
         }
         catch
         {
+            rotator?.Dispose();
             stored.Dispose();
             throw;
         }

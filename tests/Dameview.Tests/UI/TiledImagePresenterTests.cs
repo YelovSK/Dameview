@@ -5,7 +5,6 @@ using Dameview.Imaging.Loading;
 using Dameview.Tests.Imaging;
 using Dameview.Tests.Rendering;
 using Dameview.UI.Presentation;
-using Dameview.Viewing;
 using Dameview.Win32;
 
 namespace Dameview.Tests.UI;
@@ -30,7 +29,7 @@ public sealed class TiledImagePresenterTests
         try
         {
             using var renderer = new TiledImagePresenter(
-                device.Context, source, new FakeUploader(), new ImageViewport(size), () => { });
+                device.Context, source, new FakeUploader(), () => { });
             renderer.RequestVisibleTiles(Matrix3x2.Identity, size);
             for (int i = 0; i < size.Width * size.Height; i++)
             {

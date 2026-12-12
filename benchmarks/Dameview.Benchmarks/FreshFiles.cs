@@ -1,4 +1,4 @@
-using Dameview.Imaging.Decoding;
+using Dameview.Imaging.Loading;
 
 namespace Dameview.Benchmarks;
 
@@ -15,16 +15,12 @@ internal sealed class FreshFiles
     private readonly bool _reuse;
     private readonly Random _random = new();
 
-    /// <param name="extensions">Only these, or every format WIC can decode when null.</param>
+    /// <param name="extensions">Only these, or every format the app opens when null.</param>
     /// <param name="reuse">Allow files earlier runs read, for folders too small to stay cold.</param>
     internal FreshFiles(string root, IReadOnlySet<string>? extensions, bool reuse)
     {
         _reuse = reuse;
-        if (extensions is null)
-        {
-            using var decoder = new WicDecoder();
-            extensions = decoder.GetProbablySupportedExtensions();
-        }
+        extensions ??= ImageFormats.CreateDefault().GetExtensions().ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var options = new EnumerationOptions { IgnoreInaccessible = true };
         var recursive = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };

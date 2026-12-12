@@ -4,7 +4,6 @@ using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 using Dameview.UI.Foundation;
-using Dameview.Viewing;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
 
@@ -17,7 +16,6 @@ internal sealed class TiledImagePresenter : IImagePresenter
     private const long MaximumTileBytes = 128L * 1024L * 1024L;
 
     private readonly IImageTileSource _source;
-    private readonly ImageViewport _viewport;
     private readonly Action _invalidate;
     private readonly ID2D1Bitmap1 _overview;
     private readonly TileDecodeScheduler _scheduler;
@@ -36,11 +34,9 @@ internal sealed class TiledImagePresenter : IImagePresenter
         ID2D1DeviceContext deviceContext,
         IImageTileSource source,
         IBitmapUploader uploader,
-        ImageViewport viewport,
         Action invalidate)
     {
         _source = source;
-        _viewport = viewport;
         _invalidate = invalidate;
         if (source.TileSize <= 0)
         {
@@ -88,7 +84,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
     private void CollectVisibleTiles(Matrix3x2 toViewport, float viewportWidthPixels, float viewportHeightPixels)
     {
         _candidates.Clear();
-        float scale = _viewport.Scale;
+        float scale = new Vector2(toViewport.M11, toViewport.M12).Length();
         float overviewScale = MathF.Min(
             (float)_overview.PixelSize.Width / _source.Width,
             (float)_overview.PixelSize.Height / _source.Height);
