@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using Dameview.Imaging;
 using Dameview.Imaging.Animation;
@@ -28,6 +30,56 @@ public sealed class ImagePresenterLifecycleTests
     private static readonly byte[] Green = [0, 255, 0, 255];
     private static readonly byte[] Blue = [255, 0, 0, 255];
     private static readonly UiTextLayoutCache TextLayouts = new(DWriteCreateFactory<IDWriteFactory>());
+
+    [TestMethod]
+    public void TranslucentTilesReplaceTheOverviewAndPreviousLevel()
+    {
+        using var device = new TestDevice();
+        using var source = new TestTileSource((_, _) => TestTileSource.CreateImage());
+        source.Overview.Span.Fill(128);
+        ImageViewport viewport = CreateViewport();
+        viewport.SetImageSize(new Size(source.Width, source.Height));
+        using var posted = new BlockingCollection<Action>();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new Win32.WindowSynchronizationContext(posted.Add));
+        try
+        {
+            using var presenter = new TiledImagePresenter(device.Context, source,
+                new TranslucentUploader(device.Context), () => { });
+            foreach (float scale in new[] { 0.5f, 1.0f })
+            {
+                viewport.SetScaleAt(scale, PointF.Empty, PointF.Empty);
+                Assert.AreEqual(128, Render(device.Context, presenter, viewport)[3]);
+                for (int i = 0; i < Side * Side; i++)
+                {
+                    Assert.IsTrue(posted.TryTake(out Action? publish, TimeSpan.FromSeconds(5)));
+                    publish();
+                    Assert.AreEqual(128, Render(device.Context, presenter, viewport)[3]);
+                }
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class TranslucentUploader(ID2D1DeviceContext context) : IBitmapUploader, IUploadedBitmap
+    {
+        public IUploadedBitmap Upload(DecodedImageUpload image) => this;
+
+        public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+        {
+            using DecodedImageUpload image = TestTileSource.CreateImage();
+            image.Span.Fill(128);
+            bitmap = D2DBitmapFactory.Create(context, image);
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     [TestMethod]
     public void SvgRetainsSubpixelDetailAcrossDevices()

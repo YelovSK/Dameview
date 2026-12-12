@@ -27,6 +27,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
     private readonly List<TileCandidate> _candidates = [];
     private readonly List<ImageTile> _requests = [];
     private readonly List<ImageTile> _otherLevelTiles = [];
+    private readonly List<RectangleF> _gaps = [];
     private long _tileBytes;
     private bool _disposed;
 
@@ -55,21 +56,31 @@ internal sealed class TiledImagePresenter : IImagePresenter
         // Everything below is drawn in stored image pixels.
         using TransformScope scope = context.PushTransform(
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
-        context.DrawBitmap(_overview, new Rect(0.0f, 0.0f, _source.Width, _source.Height));
-
         RequestVisibleTiles(toViewport, viewportPixelSize);
-        if (HasMissingTiles())
+        if (_candidates.Count == 0)
         {
-            DrawOtherLevels(context, _candidates[0].Tile.Level, tileInterpolation);
+            context.DrawBitmap(_overview, new Rect(0, 0, _source.Width, _source.Height));
+            return;
         }
 
+        _gaps.Clear();
         foreach (TileCandidate candidate in _candidates)
         {
+            RectangleF bounds = Bounds(candidate.Tile);
             if (_tiles.TryGetValue(candidate.Tile, out TileEntry? entry))
             {
                 entry.LastUsed = Environment.TickCount64;
-                DrawTile(context, candidate.Tile, entry, tileInterpolation);
+                context.DrawBitmap(entry.Bitmap, new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), interpolationMode: tileInterpolation);
             }
+            else
+            {
+                _gaps.Add(bounds);
+            }
+        }
+
+        if (_gaps.Count > 0)
+        {
+            FillGaps(context, _candidates[0].Tile.Level, tileInterpolation);
         }
     }
 
@@ -148,24 +159,14 @@ internal sealed class TiledImagePresenter : IImagePresenter
         }
     }
 
-    private bool HasMissingTiles()
+    private RectangleF Bounds(ImageTile tile)
     {
-        foreach (TileCandidate candidate in _candidates)
-        {
-            if (!_tiles.ContainsKey(candidate.Tile))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        (int x, int y, int width, int height) = tile.GetSourceBounds(_source.Width, _source.Height);
+        return new RectangleF(x, y, width, height);
     }
 
-    // Tiles left over from before a zoom are still much sharper than the overview, so they
-    // cover the gaps until this level's tiles arrive. Off-screen ones are drawn too, which
-    // is cheap and only lasts until the gaps fill. Drawing them doesn't count as use, so
-    // they are the first to be evicted.
-    private void DrawOtherLevels(in UiDrawContext context, int level, BitmapInterpolationMode interpolation)
+    // Each pixel must come from just one level, even when the artwork is translucent.
+    private void FillGaps(in UiDrawContext context, int level, BitmapInterpolationMode interpolation)
     {
         _otherLevelTiles.Clear();
         foreach (ImageTile tile in _tiles.Keys)
@@ -176,22 +177,62 @@ internal sealed class TiledImagePresenter : IImagePresenter
             }
         }
 
-        // Coarser levels first, so the sharper tiles end up on top.
-        _otherLevelTiles.Sort(static (left, right) => right.Level.CompareTo(left.Level));
+        _otherLevelTiles.Sort(static (left, right) => left.Level.CompareTo(right.Level));
         foreach (ImageTile tile in _otherLevelTiles)
         {
-            DrawTile(context, tile, _tiles[tile], interpolation);
+            RectangleF bounds = Bounds(tile);
+            for (int i = _gaps.Count - 1; i >= 0; i--)
+            {
+                RectangleF gap = _gaps[i];
+                if (!gap.IntersectsWith(bounds))
+                {
+                    continue;
+                }
+
+                var part = RectangleF.Intersect(gap, bounds);
+                DrawPart(context, _tiles[tile].Bitmap, bounds, part, interpolation);
+                _gaps.RemoveAt(i);
+                if (part.Top > gap.Top)
+                {
+                    _gaps.Add(RectangleF.FromLTRB(gap.Left, gap.Top, gap.Right, part.Top));
+                }
+
+                if (part.Bottom < gap.Bottom)
+                {
+                    _gaps.Add(RectangleF.FromLTRB(gap.Left, part.Bottom, gap.Right, gap.Bottom));
+                }
+
+                if (part.Left > gap.Left)
+                {
+                    _gaps.Add(RectangleF.FromLTRB(gap.Left, part.Top, part.Left, part.Bottom));
+                }
+
+                if (part.Right < gap.Right)
+                {
+                    _gaps.Add(RectangleF.FromLTRB(part.Right, part.Top, gap.Right, part.Bottom));
+                }
+            }
+
+            if (_gaps.Count == 0)
+            {
+                return;
+            }
+        }
+
+        var image = new RectangleF(0, 0, _source.Width, _source.Height);
+        foreach (RectangleF gap in _gaps)
+        {
+            DrawPart(context, _overview, image, gap, BitmapInterpolationMode.Linear);
         }
     }
 
-    private void DrawTile(
-        in UiDrawContext context,
-        ImageTile tile,
-        TileEntry entry,
-        BitmapInterpolationMode interpolation)
+    private static void DrawPart(in UiDrawContext context, ID2D1Bitmap1 bitmap,
+        RectangleF bounds, RectangleF part, BitmapInterpolationMode interpolation)
     {
-        (int x, int y, int width, int height) = tile.GetSourceBounds(_source.Width, _source.Height);
-        context.DrawBitmap(entry.Bitmap, new Rect(x, y, width, height), interpolationMode: interpolation);
+        float x = bitmap.PixelSize.Width / bounds.Width;
+        float y = bitmap.PixelSize.Height / bounds.Height;
+        var source = new Rect((part.Left - bounds.Left) * x, (part.Top - bounds.Top) * y, part.Width * x, part.Height * y);
+        context.DrawBitmap(bitmap, new Rect(part.X, part.Y, part.Width, part.Height), source, interpolation);
     }
 
     internal void RequestVisibleTiles(Matrix3x2 toViewport, System.Drawing.Size viewportPixelSize)
@@ -202,7 +243,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
         _nextDesiredTiles.Clear();
         _requests.Clear();
         long selectedBytes = 0;
-        // The overview remains beneath tiles outside this cache-sized detail set.
+        // Tiles outside the budget use the same fallback as pending tiles.
         foreach (TileCandidate candidate in _candidates)
         {
             ImageTile tile = candidate.Tile;
