@@ -25,6 +25,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private const float SearchHeight = 40.0f;
     private const int MaxResamplesPerFrame = 4;
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
+    private static readonly UiFont PhotoFont = new(24.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
     private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
 
     private ID2D1DeviceContext? _offscreenContext;
@@ -493,6 +494,11 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             context.FillRoundedRectangle(
                 new RoundedRectangle(imageBounds, UiDesign.ControlCornerRadius, UiDesign.ControlCornerRadius),
                 context.Palette.OverlaySurface);
+
+            if (slot?.FallbackExtension is { } extension)
+            {
+                DrawFallback(context, imageBounds, extension);
+            }
         }
 
         RectangleF label = GalleryLayout.GetLabelBounds(itemBounds);
@@ -503,6 +509,24 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             new Rect(label.X + ((label.Width - width) / 2.0f), label.Y, width, label.Height),
             context.Palette.PrimaryText,
             DrawTextOptions.Clip);
+    }
+
+    private static void DrawFallback(in UiDrawContext context, RectangleF bounds, string extension)
+    {
+        const float iconHeight = 32.0f;
+        const float labelHeight = 20.0f;
+
+        bool showLabel = extension.Length > 0 && bounds.Height >= iconHeight + labelHeight;
+        float top = bounds.Y + ((bounds.Height - iconHeight - (showLabel ? labelHeight : 0.0f)) / 2.0f);
+        Color4 color = context.Palette.SecondaryText;
+        context.DrawText(UiTypography.PhotoIcon, PhotoFont, new Rect(bounds.X, top, bounds.Width, iconHeight),
+            color, DrawTextOptions.Clip, opacity: 0.7f);
+
+        if (showLabel)
+        {
+            context.DrawText(extension, LabelFont, new Rect(bounds.X, top + iconHeight, bounds.Width, labelHeight),
+                color, DrawTextOptions.Clip);
+        }
     }
 
     private void DrawThumbnail(in UiDrawContext context, GalleryItemSlot slot, RectangleF bounds)

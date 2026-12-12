@@ -9,6 +9,41 @@ namespace Dameview.Tests.Viewing;
 public sealed class ImageViewportTests
 {
     [TestMethod]
+    public void TinyImagesCanZoomBeyondFitAndReturnToActualSize()
+    {
+        var viewport = new ImageViewport(new Size(1920, 1080));
+        viewport.SetImageSize(new Size(16, 16));
+        var animator = new ViewportAnimator(viewport);
+        float fit = viewport.Scale;
+        Assert.AreEqual(67.5f, fit);
+        animator.ZoomAt(viewport.ViewportCenter, 1);
+        animator.Update(0.016);
+        Assert.IsGreaterThan(fit, viewport.Scale);
+        animator.Update(1);
+        Assert.AreEqual(81.0f, viewport.Scale, 0.001f);
+
+        var follower = new ImageViewport(new Size(1920, 1080));
+        follower.SetImageSize(new Size(8, 8));
+        follower.ShowRelativeView(viewport.GetRelativeView());
+        Assert.AreEqual(viewport.GetRelativeView(), follower.GetRelativeView());
+        viewport.SetActualSizeAt(viewport.ViewportCenter, viewport.ImageCenter);
+        Assert.AreEqual(1.0f, viewport.Scale);
+    }
+
+    [TestMethod]
+    public void ZoomLimitTracksTheLargerOfFitAndActualSize()
+    {
+        var viewport = new ImageViewport(new Size(800, 600));
+        viewport.SetImageSize(new Size(1600, 1200));
+        Assert.AreEqual(64.0f, viewport.GetZoomScale(1, 100));
+        viewport.SetImageSize(new Size(8, 6));
+        viewport.SetScaleAt(10000, viewport.ViewportCenter, viewport.ImageCenter);
+        Assert.AreEqual(6400.0f, viewport.Scale);
+        viewport.SetViewportSize(new Size(400, 300));
+        Assert.AreEqual(3200.0f, viewport.Scale);
+    }
+
+    [TestMethod]
     public void FitCentersTheImageWithoutUpscaling()
     {
         var viewport = new ImageViewport(new Size(800, 600));

@@ -1,0 +1,83 @@
+using System.Text;
+using Dameview.Imaging.Loading;
+using Dameview.Rendering;
+
+namespace Dameview.Tests.Imaging;
+
+[TestClass]
+public sealed class SvgImageFormatTests
+{
+    [TestMethod]
+    [DataRow("viewBox='0 0 24 12'", 24, 12)]
+    [DataRow("width='32px' viewBox='-2 -2 24 12'", 32, 16)]
+    [DataRow("height='24' viewBox='0 0 16 8'", 48, 24)]
+    [DataRow("width='100%' height='100%' viewBox='0,0,3,7'", 3, 7)]
+    [DataRow("width='50' height='20'", 50, 20)]
+    [DataRow("width='210mm' height='297mm' viewBox='0 0 210 297'", 794, 1123)]
+    [DataRow("width='1in' height='2.54cm'", 96, 96)]
+    [DataRow("width='72pt' height='6pc'", 96, 96)]
+    [DataRow("width='25.4mm' viewBox='0 0 2 1'", 96, 48)]
+    [DataRow("", 300, 150)]
+    public void ResolvesCanvasSize(string attributes, int width, int height)
+    {
+        using SvgImageRepresentation image = SvgImageFormat.Parse(Encoding.UTF8.GetBytes($"<svg {attributes}/>"), CancellationToken.None);
+        Assert.AreEqual(width, image.Width);
+        Assert.AreEqual(height, image.Height);
+    }
+
+    [TestMethod]
+    public void RejectsMalformedDocuments()
+    {
+        Assert.ThrowsExactly<InvalidDataException>(() => SvgImageFormat.Parse("<svg><path>"u8.ToArray(), CancellationToken.None));
+        Assert.ThrowsExactly<InvalidDataException>(() => SvgImageFormat.Parse("<html/>"u8.ToArray(), CancellationToken.None));
+        Assert.ThrowsExactly<InvalidDataException>(() => SvgImageFormat.Parse("<svg width='0'/>"u8.ToArray(), CancellationToken.None));
+        Assert.ThrowsExactly<InvalidDataException>(() => SvgImageFormat.Parse("<svg viewBox='0 0 0 2'/>"u8.ToArray(), CancellationToken.None));
+        Assert.ThrowsExactly<InvalidDataException>(() => SvgImageFormat.Parse("<svg xmlns='urn:other'/>"u8.ToArray(), CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void PhysicalCanvasScalesTheViewBoxForExport()
+    {
+        using SvgImageRepresentation image = SvgImageFormat.Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="25.4mm" height="25.4mm" viewBox="0 0 10 10">
+                <rect x="5" y="5" width="5" height="5" fill="red"/>
+            </svg>
+            """u8.ToArray(), CancellationToken.None);
+        using var export = SvgExport.Render(image, CancellationToken.None);
+        Assert.AreEqual(96, export.Width);
+        byte[] row = new byte[96 * 4];
+        export.CopyRow(80, row);
+        Assert.AreEqual(0, row[3]);
+        Assert.AreEqual(255, row[(80 * 4) + 2]);
+    }
+
+    [TestMethod]
+    public void LoadsAndExportsUsingTheDefaultRegistry()
+    {
+        using IImageFormatDecoder decoder = ImageFormats.CreateDefault().CreateDecoder();
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.SVG");
+        Assert.IsNull(decoder.Load(path, new FakeLoadContext(_ => false)));
+        try
+        {
+            File.WriteAllText(path, """
+                <svg xmlns="http://www.w3.org/2000/svg" width="2px" height="1px">
+                  <rect width="1" height="1" fill="#ff0000" fill-opacity="0.5"/>
+                </svg>
+                """);
+            using LoadedImage? loaded = decoder.Load(path, new FakeLoadContext());
+            Assert.IsTrue(loaded is SvgImageRepresentation);
+            using IImageExport export = decoder.OpenExport(path, CancellationToken.None);
+            Assert.AreEqual(2, export.Width);
+            Assert.AreEqual(1, export.Height);
+            byte[] row = new byte[8];
+            export.CopyRow(0, row);
+            Assert.AreEqual(255, row[2]);
+            Assert.IsTrue(row[3] is 127 or 128);
+            Assert.AreEqual(0, row[7]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}

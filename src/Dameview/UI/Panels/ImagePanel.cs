@@ -80,6 +80,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     internal float ZoomPercentage => _viewport.Scale * 100.0f;
     internal SizeF ImageSize => _viewport.ImageSize;
+    internal string? PresentationError => _presenter?.ErrorMessage;
 
     /// <summary>
     /// Catches up with the viewport once per frame, after layout and before drawing. Panning,
@@ -170,6 +171,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         _image = image;
         _isPreview = isPreview;
         _presenter = CreatePresenter(image);
+
         // Previews are thumbnails, which are always cached bitmaps.
         if (isPreview && image is CachedBitmapLease cached)
         {
@@ -181,6 +183,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     private IImagePresenter CreatePresenter(ImageRepresentation image) => image switch
     {
+        SvgImageRepresentation svg => new SvgImagePresenter(_deviceContext, svg),
         CachedBitmapLease cached => new BitmapPresenter(cached.Bitmap, _offscreenContext),
         TiledImageRepresentation tiled => new TiledImagePresenter(_deviceContext, tiled.Source, _uploader, InvalidateVisual),
         AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player),

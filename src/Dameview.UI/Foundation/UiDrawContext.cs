@@ -86,6 +86,35 @@ internal readonly record struct UiDrawContext
 
     internal void PopClip() => RenderTarget.PopAxisAlignedClip();
 
+    internal void DrawSvgDocument(ID2D1SvgDocument document)
+    {
+        _tally.Operations++;
+        using ID2D1DeviceContext5 context = RenderTarget.QueryInterface<ID2D1DeviceContext5>();
+        if (Opacity == 1.0f)
+        {
+            context.DrawSvgDocument(document);
+            return;
+        }
+
+        // Fade the document as a whole so overlapping paths keep their relative opacity.
+        Vortice.Mathematics.Size size = document.ViewportSize;
+        var layer = new LayerParameters1
+        {
+            ContentBounds = new RectangleF(0, 0, size.Width, size.Height),
+            Opacity = Opacity,
+            MaskTransform = Matrix3x2.Identity,
+        };
+        context.PushLayer(layer, null!);
+        try
+        {
+            context.DrawSvgDocument(document);
+        }
+        finally
+        {
+            context.PopLayer();
+        }
+    }
+
     internal void DrawBitmap(
         ID2D1Bitmap bitmap,
         Rect destination,

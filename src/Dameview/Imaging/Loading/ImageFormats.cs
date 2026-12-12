@@ -6,6 +6,7 @@ namespace Dameview.Imaging.Loading;
 internal sealed class ImageFormats(params IImageFormat[] formats) : IImageFormat
 {
     internal static ImageFormats CreateDefault() => new(
+        new SvgImageFormat(),
         new RasterImageFormat(
             new WicRasterCodec(),
             new ImageRepresentationPolicy(D2DBitmapFactory.MaximumTextureDimension)));

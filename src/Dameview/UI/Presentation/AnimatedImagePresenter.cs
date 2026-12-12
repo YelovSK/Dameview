@@ -21,6 +21,8 @@ internal sealed class AnimatedImagePresenter : IImagePresenter
         _frame = D2DBitmapFactory.Create(deviceContext, player.CurrentImage);
     }
 
+    public string? ErrorMessage => _player.Error is { } error ? $"Animation stopped: {error.Message}" : null;
+
     public TimeSpan? NextUpdate => _player.NextFrameDelay;
 
     public bool Update()

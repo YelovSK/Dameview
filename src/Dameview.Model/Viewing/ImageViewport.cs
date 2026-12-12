@@ -10,7 +10,7 @@ internal sealed class ImageViewport
 {
     internal const double DefaultZoomStep = 1.2;
 
-    private const float MaximumScale = 64.0f;
+    private const float MaximumZoomFactor = 64.0f;
 
     private SizeF _viewportSize;
     private SizeF _storedImageSize;
@@ -51,8 +51,9 @@ internal sealed class ImageViewport
         {
             Fit();
         }
-        else
+        else if (size.Width > 0 && size.Height > 0)
         {
+            Scale = Math.Min(Scale, MaximumScale(GetFitScale()));
             ClampCenter();
         }
     }
@@ -88,7 +89,7 @@ internal sealed class ImageViewport
             return;
         }
 
-        Scale = Math.Clamp(Scale, GetMinimumScale(), MaximumScale);
+        Scale = ClampScale(Scale);
         _center = ClampCenter(new PointF(center.X, center.Y), Scale);
     }
 
@@ -107,7 +108,7 @@ internal sealed class ImageViewport
         }
 
         float zoomFactor = (float)Math.Pow(ZoomStep, wheelNotches);
-        return Math.Clamp(scale * zoomFactor, GetMinimumScale(), MaximumScale);
+        return ClampScale(scale * zoomFactor);
     }
 
     /// <summary>Changes the scale while keeping <paramref name="imagePoint"/> under <paramref name="viewportPoint"/>.</summary>
@@ -119,7 +120,7 @@ internal sealed class ImageViewport
         }
 
         float fitScale = GetFitScale();
-        float newScale = Math.Clamp(scale, GetMinimumScale(), MaximumScale);
+        float newScale = ClampScale(scale);
 
         if (newScale == fitScale)
         {
@@ -139,7 +140,7 @@ internal sealed class ImageViewport
             return _center;
         }
 
-        float clampedScale = Math.Clamp(scale, GetMinimumScale(), MaximumScale);
+        float clampedScale = ClampScale(scale);
         PointF center = imagePoint - ((viewportPoint - ViewportCenter) / clampedScale);
         return ClampCenter(center, clampedScale);
     }
@@ -151,7 +152,7 @@ internal sealed class ImageViewport
             return;
         }
 
-        Scale = Math.Clamp(scale, GetMinimumScale(), MaximumScale);
+        Scale = ClampScale(scale);
         _center = center;
         Mode = ViewportMode.Custom;
     }
@@ -229,7 +230,7 @@ internal sealed class ImageViewport
             return;
         }
 
-        Scale = Math.Clamp(view.Zoom / _imageSize.Width, GetMinimumScale(), MaximumScale);
+        Scale = ClampScale(view.Zoom / _imageSize.Width);
         _center = ClampCenter(
             new PointF(view.Middle.X * _imageSize.Width, view.Middle.Y * _imageSize.Height),
             Scale);
@@ -250,7 +251,13 @@ internal sealed class ImageViewport
         return Math.Min(_viewportSize.Width / _imageSize.Width, _viewportSize.Height / _imageSize.Height);
     }
 
-    private float GetMinimumScale() => Math.Min(1.0f, GetFitScale());
+    private float ClampScale(float scale)
+    {
+        float fit = GetFitScale();
+        return Math.Clamp(scale, Math.Min(1.0f, fit), MaximumScale(fit));
+    }
+
+    private static float MaximumScale(float fit) => Math.Max(1.0f, fit) * MaximumZoomFactor;
 
     private void ClampCenter() => _center = ClampCenter(_center, Scale);
 

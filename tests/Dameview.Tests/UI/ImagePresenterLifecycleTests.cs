@@ -30,6 +30,59 @@ public sealed class ImagePresenterLifecycleTests
     private static readonly UiTextLayoutCache TextLayouts = new(DWriteCreateFactory<IDWriteFactory>());
 
     [TestMethod]
+    public void SvgRetainsSubpixelDetailAcrossDevices()
+    {
+        using SvgImageRepresentation image = SvgImageFormat.Parse(
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width=".5" height="1" fill="red"/></svg>"""u8.ToArray(),
+            CancellationToken.None);
+        var viewport = new ImageViewport(new Size(Side, Side));
+        viewport.SetImageSize(new Size(image.Width, image.Height));
+        using var first = new TestDevice();
+        using var second = new TestDevice();
+        using var panel = new ImagePanel(first.Context, null, new FakeUploader(), viewport,
+            new ViewportAnimator(viewport), _ => { }, _ => { });
+        panel.Arrange(new RectangleF(0, 0, Side, Side));
+        panel.SetImage(image, isPreview: false);
+        Assert.IsNull(panel.PresentationError);
+        CollectionAssert.AreEqual(Red, Render(first.Context, panel.Draw));
+        panel.RecreateDeviceResources(second.Context, null);
+        CollectionAssert.AreEqual(Red, Render(second.Context, panel.Draw));
+        byte[] faded = Render(second.Context, (in UiDrawContext context) => panel.Draw(context.WithOpacity(0.5f)));
+        Assert.IsTrue(faded[3] is 127 or 128);
+    }
+
+    [TestMethod]
+    public void SvgUsesTheCurrentDrawTargetAndCountsTheDraw()
+    {
+        using SvgImageRepresentation image = SvgImageFormat.Parse(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="red"/></svg>"""u8.ToArray(),
+            CancellationToken.None);
+        using var device = new TestDevice();
+        using var presenter = new SvgImagePresenter(device.Context, image);
+        using ID2D1DeviceContext other = D2DBitmapFactory.CreateOffscreenContext(device.Context);
+        var tally = new UiDrawTally();
+        var state = new ImageDrawState(CreateViewport(), new Size(Side, Side), BitmapInterpolationMode.Linear, false, false);
+        byte[] pixel = Render(other, (in UiDrawContext context) => presenter.Draw(context, state), tally);
+        CollectionAssert.AreEqual(Red, pixel);
+        Assert.AreEqual(1, tally.Operations);
+    }
+
+    [TestMethod]
+    public void RejectedSvgReportsAnErrorUntilThePanelRebinds()
+    {
+        using var device = new TestDevice();
+        using var rejected = new SvgImageRepresentation("<svg><"u8.ToArray(), Side, Side);
+        using var valid = new AnimatedImageRepresentation(CreateSession());
+        ImageViewport viewport = CreateViewport();
+        using var panel = new ImagePanel(device.Context, null, new FakeUploader(), viewport,
+            new ViewportAnimator(viewport), _ => { }, _ => { });
+        panel.SetImage(rejected, isPreview: false);
+        Assert.IsNotNull(panel.PresentationError);
+        panel.SetImage(valid, isPreview: false);
+        Assert.IsNull(panel.PresentationError);
+    }
+
+    [TestMethod]
     public void RebuiltPresenterShowsTheFrameThePlayerReached()
     {
         using var device = new TestDevice();
@@ -135,7 +188,7 @@ public sealed class ImagePresenterLifecycleTests
                 new ImageDrawState(viewport, new Size(Side, Side), BitmapInterpolationMode.Linear, IsMoving: false, IsResizing: false)));
 
     // Returns the top left pixel, which is enough since every frame is one color.
-    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw)
+    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw, UiDrawTally? tally = null)
     {
         var properties = new BitmapProperties1(
             new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -148,7 +201,7 @@ public sealed class ImagePresenterLifecycleTests
         deviceContext.SetDpi(96, 96);
         deviceContext.BeginDraw();
         deviceContext.Clear(default(Color4));
-        draw(new UiDrawContext(deviceContext, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, 96));
+        draw(new UiDrawContext(deviceContext, brush, TextLayouts, tally ?? new UiDrawTally(), Themes.Dark.Palette, 96));
         deviceContext.EndDraw().CheckError();
         deviceContext.Target = null;
 

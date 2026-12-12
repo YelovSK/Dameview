@@ -282,10 +282,8 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             return;
         }
 
-        string? animationError = _state.DisplayedImage?.Representation is AnimatedImageRepresentation { Player.Error: { } exception }
-            ? $"Animation stopped: {exception.Message}"
-            : null;
-        string? message = animationError ?? _state.Message;
+        string? presentationError = _imagePanel.PresentationError;
+        string? message = presentationError ?? _state.Message;
         if (message is null && _state.FolderError is { } folderError)
         {
             message = $"Image opened, but its folder could not be read: {folderError}";
@@ -299,7 +297,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             _state.CurrentEntry?.Length,
             (int)MathF.Round(_imagePanel.ZoomPercentage, MidpointRounding.AwayFromZero),
             message,
-            animationError is not null || _state.IsError || _state.FolderError is not null));
+            presentationError is not null || _state.IsError || _state.FolderError is not null));
     }
 
     protected override SizeF MeasureCore(SizeF availableSize)

@@ -207,3 +207,10 @@ MONITOR_FROM_FLAGS
 FOLDERID_Programs
 SHCNE_ID
 SHCNF_FLAGS
+
+// XmlLite
+CreateXmlReader
+IXmlReader
+XmlReaderProperty
+DtdProcessing
+SHCreateMemStream

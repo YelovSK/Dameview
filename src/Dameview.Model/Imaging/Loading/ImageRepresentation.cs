@@ -32,6 +32,12 @@ internal abstract class ImageRepresentation(
     }
 }
 
+internal sealed class SvgImageRepresentation(byte[] data, int width, int height)
+    : ImageRepresentation(width, height)
+{
+    internal byte[] Data { get; } = data;
+}
+
 internal sealed class TiledImageRepresentation(IImageTileSource source)
     : ImageRepresentation(source.Width, source.Height, source.Orientation)
 {

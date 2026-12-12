@@ -12,6 +12,8 @@ namespace Dameview.UI.Presentation;
 /// </summary>
 internal interface IImagePresenter : IDisposable
 {
+    public string? ErrorMessage => null;
+
     /// <summary>When <see cref="Update"/> is next due, for images that change by themselves.</summary>
     public TimeSpan? NextUpdate => null;
 

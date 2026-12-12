@@ -8,6 +8,7 @@ internal static class UiTypography
     internal const string MenuIcon = "\uE700";
     internal const string SettingsIcon = "\uE713";
     internal const string OpenFolderIcon = "\uE838";
+    internal const string PhotoIcon = "\uE91B";
     internal const string LocateIcon = "\uE81D";
     internal const string SortIcon = "\uE8CB";
     internal const string LinkIcon = "\uE71B";

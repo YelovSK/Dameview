@@ -1,6 +1,6 @@
 # Architecture
 
-Dameview is a Windows image viewer distributed as a single Native AOT executable. It uses Win32 for the window and message loop, WIC for image decoding, and Direct2D for rendering its custom UI.
+Dameview is a Windows image viewer distributed as a single Native AOT executable. It uses Win32 for the window and message loop, WIC for raster decoding, and Direct2D for rendering its custom UI.
 
 ## Project boundaries
 
@@ -47,7 +47,7 @@ The names below are responsibility areas, generally reflected by folders and nam
 
 `Imaging` turns files into image representations suitable for presentation. Model contains the representations and policies used by viewing. The executable contains loading coordination, WIC decoding, animated-image handling, thumbnails, caching, and tiled-image support.
 
-An `IImageFormat` lists the extensions it handles and creates a decoder per worker. `ImageFormats` routes both loading and export to the first matching format. `RasterImageFormat` reads the header to choose between a still bitmap, an animation, and tiles, and leaves decoding to an `IRasterCodec`. WIC is the only codec. Its format comes last because WIC tries to recognize files by content regardless of extension.
+An `IImageFormat` lists the extensions it handles and creates a decoder per worker. `ImageFormats` routes both loading and export to the first matching format. `RasterImageFormat` reads the header to choose between a still bitmap, an animation, and tiles, and leaves decoding to an `IRasterCodec`. The WIC raster format comes last because WIC tries to recognize files by content regardless of extension.
 
 For export, the decoder opens an `IImageExport` that supplies straight-alpha pixels with orientation applied. The clipboard command packs those rows into clipboard memory, so formats know nothing about the clipboard.
 
@@ -61,7 +61,7 @@ For export, the decoder opens an `IImageExport` that supplies straight-alpha pix
 
 ## Threading
 
-Most mutable application state and all Direct2D resources belong to the window thread. File scanning, image decoding, thumbnail loading, tile production, and update work run in the background. Results return to the window thread before changing application or presentation state. Work that uses COM runs on COM-initialized workers.
+The window thread owns most mutable application state and the Direct2D resources used for display. Background workers own any Direct2D resources they use. File scanning, image decoding, thumbnail loading, tile production, and update work run in the background. Results return to the window thread before changing application or presentation state. Work that uses COM runs on COM-initialized workers.
 
 ## Workspace model
 
@@ -155,6 +155,9 @@ flowchart TD
     Cache -->|thumbnail miss| Shell[ShellThumbnailSource]
     File --> Formats[ImageFormats]
     Formats --> Raster[RasterImageFormat]
+    Formats --> Svg[SvgImageFormat]
+    Svg --> Document[SvgImageRepresentation]
+    Document -.-> SvgImagePresenter
     Raster -->|still| Pixels[DecodedImageUpload]
     Shell --> Pixels
     Pixels --> Upload[BitmapUploader]
@@ -169,7 +172,7 @@ flowchart TD
 
 The worker uploads pixels to a Direct3D texture. The window thread wraps it in a Direct2D bitmap and puts it in the cache for that variant. Each requester gets its own lease on the same bitmap.
 
-Animated and tiled representations have a single owner. If two tabs request the same animation, the highest-priority requester gets the first result. The pipeline starts a separate load for the other tab.
+Representations returned directly by a decoder have a single owner. If two tabs request the same animation, the highest-priority requester gets the first result. The pipeline starts a separate load for the other tab.
 
 Consumers keep a request alive while they want the result. The pipeline prioritizes shared work by the most urgent request and cancels work when the last requester leaves. A preload never evicts anything. When a full image's header shows it would not be cached, the worker skips the preload before decoding pixels. Thumbnails can't tell their size up front, so a thumbnail preload is only checked once decoded.
 

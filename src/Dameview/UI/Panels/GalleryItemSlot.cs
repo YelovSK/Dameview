@@ -16,6 +16,10 @@ internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
 
     internal ID2D1Bitmap1? SourceBitmap => thumbnail.Bitmap;
 
+    internal string? FallbackExtension => thumbnail.Result is ImageLoadFailed failure
+            ? field ??= Path.GetExtension(failure.Path).TrimStart('.').ToUpperInvariant()
+            : null;
+
     /// <summary>Returns the last resampled thumbnail if it still fits the requested size.</summary>
     internal ID2D1Bitmap1? TryGetDisplayBitmap(SizeI pixelSize, float dpi) =>
         _displayPixelSize == pixelSize && _displayDpi == dpi ? _displayBitmap : null;
