@@ -35,6 +35,9 @@ internal sealed class ViewportAnimator
     /// <summary>Raised when an animation begins, so whoever draws the viewport can start updating it.</summary>
     internal event Action? Started;
 
+    /// <summary>Raised when the user starts zooming, panning or turning the image.</summary>
+    internal event Action? Steered;
+
     internal bool IsAnimating => _move is not null || _turn is not null || (_pan is null && HasMomentum);
     internal bool IsPanning => _pan is not null;
 
@@ -65,6 +68,7 @@ internal sealed class ViewportAnimator
             return false;
         }
 
+        Steered?.Invoke();
         Matrix3x2 shown = _viewport.ImageTransform;
         // Turning again mid-turn adds to what is left, so the image keeps spinning.
         float angle = (_turn?.AngleLeft ?? 0.0f) + (quarterTurns * QuarterTurn);
@@ -82,6 +86,7 @@ internal sealed class ViewportAnimator
             return false;
         }
 
+        Steered?.Invoke();
         // Wheel steps add up: a zoom that is still running continues from where it was headed.
         float baseScale = _move is { TargetMode: ViewportMode.Custom } zoom ? zoom.TargetScale : _viewport.Scale;
         float targetScale = _viewport.GetZoomScale(baseScale, wheelNotches);
@@ -97,6 +102,7 @@ internal sealed class ViewportAnimator
 
     internal void BeginPan(PointF pointer)
     {
+        Steered?.Invoke();
         Reset();
         _pan = new Pan(pointer, _timeProvider.GetTimestamp());
     }
@@ -147,6 +153,7 @@ internal sealed class ViewportAnimator
     // Unlike a wheel zoom, fitting and actual size also end a drag.
     internal bool Fit()
     {
+        Steered?.Invoke();
         Reset();
         return StartMove(
             ViewportMode.Fit,
@@ -157,6 +164,7 @@ internal sealed class ViewportAnimator
 
     internal bool ShowActualSizeAt(PointF viewportPoint)
     {
+        Steered?.Invoke();
         Reset();
         if (!_viewport.HasImage)
         {

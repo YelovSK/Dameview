@@ -60,7 +60,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    /// <summary>Lines up the panes' views when they are synced. Called once per frame.</summary>
+    /// <summary>Lines up the panes' views when they are synced. Called once per frame, after layout.</summary>
     internal void SyncViewports()
     {
         if (_viewportSync is null)
@@ -358,10 +358,12 @@ internal sealed class ViewerWorkspace : IDisposable
     private ViewerTab CreateTab(string? path = null)
     {
         ViewerTab tab = _createTab();
-        tab.Session.ApplyOptions(_sessionOptions);
+        ViewerSession session = tab.Session;
+        session.Animator.Steered += () => _viewportSync?.Lead(session.Viewport);
+        session.ApplyOptions(_sessionOptions);
         if (path is not null)
         {
-            tab.Session.OpenImage(path);
+            session.OpenImage(path);
         }
 
         return tab;

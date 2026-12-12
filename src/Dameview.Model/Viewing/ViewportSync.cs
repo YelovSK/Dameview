@@ -1,48 +1,39 @@
-using System.Drawing;
-
 namespace Dameview.Viewing;
 
 /// <summary>
-/// Shows the same part of every image. Whichever viewport moved since the last sync leads, and
-/// the others follow it, whatever the size of their images.
+/// Shows the same part of every image. The viewport the user last steered leads, and the others
+/// follow it, whatever the size of their images.
 /// </summary>
+/// <remarks>
+/// The leader is told rather than worked out from which viewport changed, since a viewport also
+/// changes when its pane is resized or it shows another image.
+/// </remarks>
 internal sealed class ViewportSync
 {
-    private readonly Dictionary<ImageViewport, (float Scale, PointF Center)> _synced = [];
+    private ImageViewport? _leader;
 
-    /// <param name="preferred">Leads when it moved too, or when a viewport has joined since the last sync.</param>
+    internal void Lead(ImageViewport viewport) => _leader = viewport;
+
+    /// <param name="preferred">Leads when the leader is not among <paramref name="viewports"/>.</param>
     internal void Sync(List<ImageViewport> viewports, ImageViewport preferred)
     {
-        bool joined = false;
-        ImageViewport? moved = null;
-        foreach (ImageViewport viewport in viewports)
+        if (_leader is null || !viewports.Contains(_leader))
         {
-            if (!_synced.TryGetValue(viewport, out (float Scale, PointF Center) last))
-            {
-                joined = true;
-            }
-            else if (last != (viewport.Scale, viewport.Center) && (moved is null || viewport == preferred))
-            {
-                moved = viewport;
-            }
+            _leader = preferred;
         }
 
-        if ((joined ? preferred : moved) is { HasImage: true } leader)
+        if (!_leader.HasImage)
         {
-            RelativeView view = leader.GetRelativeView();
-            foreach (ImageViewport viewport in viewports)
-            {
-                if (viewport != leader)
-                {
-                    viewport.ShowRelativeView(view);
-                }
-            }
+            return;
         }
 
-        _synced.Clear();
+        RelativeView view = _leader.GetRelativeView();
         foreach (ImageViewport viewport in viewports)
         {
-            _synced[viewport] = (viewport.Scale, viewport.Center);
+            if (viewport != _leader)
+            {
+                viewport.ShowRelativeView(view);
+            }
         }
     }
 }

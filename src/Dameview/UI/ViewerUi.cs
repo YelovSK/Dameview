@@ -461,6 +461,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _host.Root.Arrange(pixelSize);
         LastLayoutTime = Stopwatch.GetElapsedTime(layoutStarted);
 
+        // Layout can resize the panes, which changes what each viewport shows.
+        _workspace.SyncViewports();
+
         // Images need their final pane sizes and must renew settle delays before EndFrame schedules the next update.
         _workspaceView.PrepareImages();
 

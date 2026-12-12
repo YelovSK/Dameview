@@ -578,7 +578,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         int layoutPassesBefore = _ui.LayoutPasses;
         _ui.BeginFrame();
-        _workspace.SyncViewports();
         TimeSpan updateTime = Stopwatch.GetElapsedTime(frameStarted);
         RenderTiming timing = _renderer.Render(_ui, _performanceMonitor.Enabled);
         StartupTrace.Mark("frame");

@@ -113,7 +113,7 @@ Layout uses a measure-and-arrange pass in device-independent pixels. `UiRoot` re
 
 ### One viewer frame
 
-The order matters for split panes. The workspace synchronizes viewports after animations advance. Image panels then use the final pane sizes from layout to position images and mark changed pixels before the renderer draws.
+The order matters for split panes. Animations advance first, then layout settles the pane sizes, which can refit viewports. Only then does the workspace sync the viewports, so followers take the leader's final view, and image panels position images and mark changed pixels before the renderer draws. The leader is the viewport the user last zoomed, panned or turned, never one that merely changed because its pane was resized or showed another image.
 
 ```mermaid
 sequenceDiagram
@@ -124,10 +124,9 @@ sequenceDiagram
     Window->>App: RenderFrame
     App->>UI: BeginFrame
     UI->>UI: Advance animations
-    App->>App: Synchronize workspace viewports
     App->>GPU: Render
     GPU->>UI: PrepareFrame
-    UI->>UI: Refresh panes, arrange, prepare images
+    UI->>UI: Refresh panes, arrange, sync viewports, prepare images
     UI-->>GPU: Dirty region
     GPU->>UI: DrawFrame with region to redraw
     GPU->>GPU: Present
