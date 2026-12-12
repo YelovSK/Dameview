@@ -128,6 +128,17 @@ internal readonly record struct UiDrawContext
         return new TransformScope(RenderTarget, previous);
     }
 
+    /// <summary>
+    /// Stops smoothing edges until the returned scope is disposed. Smoothed shapes that share an
+    /// edge each cover part of the pixels along it, and the background shows through the seam.
+    /// </summary>
+    internal AntialiasScope PushAliased()
+    {
+        AntialiasMode previous = RenderTarget.AntialiasMode;
+        RenderTarget.AntialiasMode = AntialiasMode.Aliased;
+        return new AntialiasScope(RenderTarget, previous);
+    }
+
     internal void DrawTextLayout(IDWriteTextLayout layout, Vector2 origin, Color4 color,
         DrawTextOptions options = DrawTextOptions.None, float opacity = 1.0f)
     {
@@ -216,4 +227,9 @@ internal readonly record struct UiDrawContext
 internal readonly struct TransformScope(ID2D1RenderTarget renderTarget, Matrix3x2 previous) : IDisposable
 {
     public void Dispose() => renderTarget.Transform = previous;
+}
+
+internal readonly struct AntialiasScope(ID2D1RenderTarget renderTarget, AntialiasMode previous) : IDisposable
+{
+    public void Dispose() => renderTarget.AntialiasMode = previous;
 }

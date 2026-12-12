@@ -66,6 +66,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
         // Everything below is drawn in stored image pixels.
         using TransformScope scope = context.PushTransform(
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
+        using AntialiasScope aliased = context.PushAliased();
         _gaps.Clear();
         foreach (TileCandidate candidate in _candidates)
         {

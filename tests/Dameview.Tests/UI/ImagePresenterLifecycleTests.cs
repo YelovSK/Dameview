@@ -62,6 +62,35 @@ public sealed class ImagePresenterLifecycleTests
         });
     }
 
+    [TestMethod]
+    public void NeighbouringTilesLeaveNoSeam()
+    {
+        using var device = new TestDevice();
+        using var source = new TestTileSource((_, _) =>
+        {
+            DecodedImageUpload tile = TestTileSource.CreateImage();
+            tile.Span.Fill(255);
+            return tile;
+        });
+        ImageViewport viewport = CreateViewport();
+        viewport.SetImageSize(new Size(source.Width, source.Height));
+        viewport.SetScaleAt(1.5f, PointF.Empty, PointF.Empty);
+        WithWindowContext(posted =>
+        {
+            using var presenter = new TiledImagePresenter(device.Context, null, source,
+                new TestUploader(device.Context), () => { });
+            Render(device.Context, presenter, viewport);
+            for (int i = 0; i < Side * Side; i++)
+            {
+                Assert.IsTrue(posted.TryTake(out Action? publish, TimeSpan.FromSeconds(5)));
+                publish();
+            }
+
+            // The first two tiles meet halfway across the second pixel.
+            Assert.AreEqual(255, Render(device.Context, presenter, viewport, x: 1)[3]);
+        });
+    }
+
     private static void WithWindowContext(Action<BlockingCollection<Action>> test)
     {
         using var posted = new BlockingCollection<Action>();
@@ -263,15 +292,16 @@ public sealed class ImagePresenterLifecycleTests
         return viewport;
     }
 
-    private static byte[] Render(ID2D1DeviceContext deviceContext, IImagePresenter presenter, ImageViewport viewport) =>
+    private static byte[] Render(ID2D1DeviceContext deviceContext, IImagePresenter presenter, ImageViewport viewport, int x = 0) =>
         Render(
             deviceContext,
             (in UiDrawContext context) => presenter.Draw(
                 context,
-                new ImageDrawState(viewport, new Size(Side, Side), BitmapInterpolationMode.Linear, IsMoving: false, IsResizing: false)));
+                new ImageDrawState(viewport, new Size(Side, Side), BitmapInterpolationMode.Linear, IsMoving: false, IsResizing: false)),
+            x);
 
-    // Returns the top left pixel, which is enough since every frame is one color.
-    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw)
+    // Returns one pixel of the top row, the first by default.
+    private static byte[] Render(ID2D1DeviceContext deviceContext, DrawAction draw, int x = 0)
     {
         var properties = new BitmapProperties1(
             new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
@@ -289,7 +319,7 @@ public sealed class ImagePresenterLifecycleTests
         deviceContext.Target = null;
 
         using DecodedImageUpload pixels = D2DBitmapFactory.ReadBack(deviceContext, target);
-        return pixels.Span[..4].ToArray();
+        return pixels.Span.Slice(x * 4, 4).ToArray();
     }
 
     private delegate void DrawAction(in UiDrawContext context);
