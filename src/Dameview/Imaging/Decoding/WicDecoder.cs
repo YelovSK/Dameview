@@ -51,6 +51,13 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         }
     }
 
+    DecodedImageUpload IRasterDecoder.DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return WindowsThumbnail.Load(_factory, path, maximumDimension)
+            ?? throw new InvalidDataException("Windows has no thumbnail for this file.");
+    }
+
     internal IImageExport OpenExport(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using Vortice.WIC;
 
-namespace Dameview.Imaging;
+namespace Dameview.Imaging.Decoding;
 
 internal static unsafe partial class WindowsThumbnail
 {
-    internal static DecodedImageUpload? Load(IWICImagingFactory2 wic, string path)
+    internal static DecodedImageUpload? Load(IWICImagingFactory2 wic, string path, int maximumDimension)
     {
         Guid iid = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
         int result = SHCreateItemFromParsingName(path, 0, in iid, out nint factory);
@@ -19,11 +19,10 @@ internal static unsafe partial class WindowsThumbnail
         {
             // IShellItemImageFactory::GetImage follows the three IUnknown slots.
             var getImage = (delegate* unmanaged[Stdcall]<nint, ThumbnailSize, uint, nint*, int>)(*(nint**)factory)[3];
-            const uint biggerSizeOk = 0x1;
             const uint thumbnailOnly = 0x8;
             const uint inCacheOnly = 0x10;
-            ThumbnailSize size = new(512, 512);
-            uint cacheOnlyFlags = biggerSizeOk | thumbnailOnly | inCacheOnly;
+            ThumbnailSize size = new(maximumDimension, maximumDimension);
+            uint cacheOnlyFlags = thumbnailOnly | inCacheOnly;
             result = getImage(factory, size, cacheOnlyFlags, &bitmap);
             if (result < 0 || bitmap == 0)
             {
@@ -35,7 +34,7 @@ internal static unsafe partial class WindowsThumbnail
 
                 // A cache miss is allowed to fall through to Shell's thumbnail
                 // provider. The common cached case never takes this path.
-                result = getImage(factory, size, biggerSizeOk | thumbnailOnly, &bitmap);
+                result = getImage(factory, size, thumbnailOnly, &bitmap);
             }
 
             if (result < 0 || bitmap == 0)

@@ -105,7 +105,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             _uiContext,
             uploader,
             (new FileImageSource(imageFormats), _imageCache),
-            (new ShellThumbnailSource(), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
+            (new ThumbnailSource(imageFormats), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
         // What is cached when the hardware device arrives gets copied across on the window thread,
         // and nobody is looking at a preload yet.
         _images.HoldPreloads();

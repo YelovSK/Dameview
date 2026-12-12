@@ -11,6 +11,8 @@ internal interface IRasterDecoder : IDisposable
     /// </summary>
     public IOpenedImage Open(string path);
 
+    public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken);
+
     public IImageExport OpenExport(string path, CancellationToken cancellationToken = default);
 }
 

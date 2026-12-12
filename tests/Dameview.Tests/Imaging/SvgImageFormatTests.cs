@@ -1,4 +1,5 @@
 using System.Text;
+using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 
@@ -43,12 +44,50 @@ public sealed class SvgImageFormatTests
                 <rect x="5" y="5" width="5" height="5" fill="red"/>
             </svg>
             """u8.ToArray(), CancellationToken.None);
-        using var export = SvgExport.Render(image, CancellationToken.None);
+        using var rasterizer = new SvgRasterizer();
+        using var export = new SvgExport(rasterizer.Render(image, image.Width, image.Height, CancellationToken.None));
         Assert.AreEqual(96, export.Width);
         byte[] row = new byte[96 * 4];
         export.CopyRow(80, row);
         Assert.AreEqual(0, row[3]);
         Assert.AreEqual(255, row[(80 * 4) + 2]);
+    }
+
+    [TestMethod]
+    [DataRow(100000, 50000, 512, 256)]
+    [DataRow(8, 16, 256, 512)]
+    [DataRow(1, 100000, 1, 512)]
+    public void ThumbnailFitsTheRequestedBoxEvenWhenTheCanvasExceedsTextureLimits(
+        int width, int height, int expectedWidth, int expectedHeight)
+    {
+        using IImageFormatDecoder decoder = ImageFormats.CreateDefault().CreateDecoder();
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.svg");
+        try
+        {
+            File.WriteAllText(path, $"""
+                <svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">
+                  <rect width="100%" height="50%" fill="red"/>
+                </svg>
+                """);
+            using DecodedImageUpload pixels = decoder.DecodeThumbnail(path, 512, CancellationToken.None);
+            Assert.AreEqual(expectedWidth, pixels.Width);
+            Assert.AreEqual(expectedHeight, pixels.Height);
+            Assert.AreEqual(255, pixels.Span[2]);
+            Assert.AreEqual(0, pixels.Span[((pixels.Height - 1) * pixels.Stride) + 3]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void CancelledThumbnailDoesNotOpenTheFile()
+    {
+        using IImageFormatDecoder decoder = ImageFormats.CreateDefault().CreateDecoder();
+        var cancelled = new CancellationToken(canceled: true);
+        Assert.ThrowsExactly<OperationCanceledException>(() => decoder.DecodeThumbnail("missing.svg", 512, cancelled));
+        Assert.ThrowsExactly<OperationCanceledException>(() => decoder.DecodeThumbnail("missing.png", 512, cancelled));
     }
 
     [TestMethod]
@@ -66,6 +105,13 @@ public sealed class SvgImageFormatTests
                 """);
             using LoadedImage? loaded = decoder.Load(path, new FakeLoadContext());
             Assert.IsTrue(loaded is SvgImageRepresentation);
+            using DecodedImageUpload thumbnail = decoder.DecodeThumbnail(path, 64, CancellationToken.None);
+            Assert.AreEqual(64, thumbnail.Width);
+            Assert.AreEqual(32, thumbnail.Height);
+            Assert.IsTrue(thumbnail.Span[3] is 127 or 128);
+            Assert.AreEqual(thumbnail.Span[3], thumbnail.Span[2]);
+            Assert.AreEqual(0, thumbnail.Span[(63 * 4) + 3]);
+
             using IImageExport export = decoder.OpenExport(path, CancellationToken.None);
             Assert.AreEqual(2, export.Width);
             Assert.AreEqual(1, export.Height);

@@ -21,5 +21,8 @@ internal interface IImageFormatDecoder : IDisposable
     /// </returns>
     public LoadedImage? Load(string path, ImageLoadContext context);
 
+    /// <summary>Returns upright, premultiplied BGRA pixels fitting within a square of the requested size.</summary>
+    public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken);
+
     public IImageExport OpenExport(string path, CancellationToken cancellationToken);
 }

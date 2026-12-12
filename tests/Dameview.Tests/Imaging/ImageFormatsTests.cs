@@ -1,3 +1,4 @@
+using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 
 namespace Dameview.Tests.Imaging;
@@ -23,6 +24,29 @@ public sealed class ImageFormatsTests
         CollectionAssert.AreEqual(new[] { "c.png" }, anything.Loaded);
         Assert.AreEqual(1, vector.CreatedDecoders);
         Assert.AreEqual(1, anything.DisposedDecoders);
+    }
+
+    [TestMethod]
+    public void ThumbnailWorkersReuseTheMatchingDecoder()
+    {
+        var vector = new FakeFormat(".svg");
+        var raster = new FakeFormat();
+        var source = new ThumbnailSource(new ImageFormats(vector, raster));
+        using (var worker = (IImageFormatDecoder)source.CreateWorkerState()!)
+        {
+            using LoadedImage? first = source.Load(worker, "a.SVG", new FakeLoadContext());
+            using LoadedImage? second = source.Load(worker, "b.svg", new FakeLoadContext());
+            using LoadedImage? third = source.Load(worker, "c.png", new FakeLoadContext());
+            Assert.IsTrue(first is DecodedImageUpload { Width: 512 });
+            Assert.IsTrue(second is DecodedImageUpload);
+            Assert.IsTrue(third is DecodedImageUpload);
+        }
+
+        CollectionAssert.AreEqual(new[] { "a.SVG", "b.svg" }, vector.Loaded);
+        CollectionAssert.AreEqual(new[] { "c.png" }, raster.Loaded);
+        Assert.AreEqual(1, vector.CreatedDecoders);
+        Assert.AreEqual(1, vector.DisposedDecoders);
+        Assert.AreEqual(1, raster.DisposedDecoders);
     }
 
     [TestMethod]
@@ -83,6 +107,12 @@ public sealed class ImageFormatsTests
             {
                 format._loaded.Add(path);
                 return null;
+            }
+
+            public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
+            {
+                format._loaded.Add(path);
+                return DecodedImageUpload.Allocate(maximumDimension, 1, DecodedImage.GetStride(maximumDimension));
             }
 
             public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>

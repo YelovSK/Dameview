@@ -82,6 +82,9 @@ internal sealed class RasterImageFormat(
         public LoadedImage? Load(string path, ImageLoadContext context) =>
             format.Load(decoder, path, context);
 
+        public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken) =>
+            decoder.DecodeThumbnail(path, maximumDimension, cancellationToken);
+
         public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>
             decoder.OpenExport(path, cancellationToken);
 

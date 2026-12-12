@@ -22,12 +22,12 @@ internal sealed class BenchmarkViewer : IDisposable
 
     internal BenchmarkViewer(long cacheBytes)
     {
+        var imageFormats = ImageFormats.CreateDefault();
         Pipeline = new ImagePipeline(
             _pump,
             _gpu,
-            (new FileImageSource(ImageFormats.CreateDefault()),
-                new RenderBitmapCache(cacheBytes)),
-            (new ShellThumbnailSource(), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
+            (new FileImageSource(imageFormats), new RenderBitmapCache(cacheBytes)),
+            (new ThumbnailSource(imageFormats), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
     }
 
     internal ImagePipeline Pipeline { get; }

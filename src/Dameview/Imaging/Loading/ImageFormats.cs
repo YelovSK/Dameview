@@ -26,6 +26,9 @@ internal sealed class ImageFormats(params IImageFormat[] formats) : IImageFormat
         public LoadedImage? Load(string path, ImageLoadContext context) =>
             GetDecoder(path).Load(path, context);
 
+        public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken) =>
+            GetDecoder(path).DecodeThumbnail(path, maximumDimension, cancellationToken);
+
         public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>
             GetDecoder(path).OpenExport(path, cancellationToken);
 

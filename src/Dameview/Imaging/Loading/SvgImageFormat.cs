@@ -14,6 +14,10 @@ internal sealed class SvgImageFormat : IImageFormat
 
     private sealed class Decoder : IImageFormatDecoder
     {
+        private SvgRasterizer? _rasterizer;
+
+        private SvgRasterizer Rasterizer => _rasterizer ??= new SvgRasterizer();
+
         public LoadedImage? Load(string path, ImageLoadContext context)
         {
             if (!context.ShouldLoad(null))
@@ -27,16 +31,29 @@ internal sealed class SvgImageFormat : IImageFormat
             return Parse(data, context.CancellationToken);
         }
 
-        public IImageExport OpenExport(string path, CancellationToken cancellationToken)
+        public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using SvgImageRepresentation image = Parse(File.ReadAllBytes(path), cancellationToken);
-            return SvgExport.Render(image, cancellationToken);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumDimension);
+            using SvgImageRepresentation image = Read(path, cancellationToken);
+            double scale = (double)maximumDimension / Math.Max(image.Width, image.Height);
+            int width = Math.Max(1, (int)Math.Round(image.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(image.Height * scale));
+            return Rasterizer.Render(image, width, height, cancellationToken);
         }
 
-        public void Dispose()
+        public IImageExport OpenExport(string path, CancellationToken cancellationToken)
         {
+            using SvgImageRepresentation image = Read(path, cancellationToken);
+            return new SvgExport(Rasterizer.Render(image, image.Width, image.Height, cancellationToken));
         }
+
+        private static SvgImageRepresentation Read(string path, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Parse(File.ReadAllBytes(path), token);
+        }
+
+        public void Dispose() => _rasterizer?.Dispose();
     }
 
     internal static SvgImageRepresentation Parse(byte[] data, CancellationToken token)
