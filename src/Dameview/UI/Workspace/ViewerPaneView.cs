@@ -282,7 +282,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             return;
         }
 
-        string? animationError = _imagePanel.AnimationError is { } exception
+        string? animationError = _state.DisplayedImage?.Representation is AnimatedImageRepresentation { Player.Error: { } exception }
             ? $"Animation stopped: {exception.Message}"
             : null;
         string? message = animationError ?? _state.Message;

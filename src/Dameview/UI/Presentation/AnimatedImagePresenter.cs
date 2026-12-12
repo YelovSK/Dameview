@@ -1,0 +1,66 @@
+using System.Drawing;
+using Dameview.Imaging;
+using Dameview.Imaging.Animation;
+using Dameview.Rendering;
+using Dameview.UI.Foundation;
+using Vortice.Direct2D1;
+
+namespace Dameview.UI.Presentation;
+
+// Frames change too often to be worth the high-quality rescale, so they are drawn as they are.
+internal sealed class AnimatedImagePresenter : IImagePresenter
+{
+    private readonly ID2D1DeviceContext _deviceContext;
+    private readonly AnimatedImagePlayer _player;
+    private ID2D1Bitmap1 _frame;
+
+    internal AnimatedImagePresenter(ID2D1DeviceContext deviceContext, AnimatedImagePlayer player)
+    {
+        _deviceContext = deviceContext;
+        _player = player;
+        _frame = D2DBitmapFactory.Create(deviceContext, player.CurrentImage);
+    }
+
+    public TimeSpan? NextUpdate => _player.NextFrameDelay;
+
+    public bool Update()
+    {
+        if (!_player.Update())
+        {
+            return false;
+        }
+
+        CopyFrame(_player.CurrentImage);
+        return true;
+    }
+
+    public void Draw(in UiDrawContext context, in ImageDrawState state) =>
+        ImageDrawState.DrawBitmap(
+            context,
+            _frame,
+            state.GetPlacement(new SizeF(_frame.PixelSize.Width, _frame.PixelSize.Height)),
+            state.Interpolation);
+
+    private unsafe void CopyFrame(DecodedImage image)
+    {
+        if (_frame.PixelSize.Width != image.Width || _frame.PixelSize.Height != image.Height)
+        {
+            ID2D1Bitmap1 frame = D2DBitmapFactory.Create(_deviceContext, image);
+            _frame.Dispose();
+            _frame = frame;
+            return;
+        }
+
+        fixed (byte* pixels = image.Pixels)
+        {
+            _frame.CopyFromMemory((nint)pixels, (uint)image.Stride);
+        }
+    }
+
+    public void Dispose()
+    {
+        // The player belongs to the representation, which may be shown again later.
+        _player.Pause();
+        _frame.Dispose();
+    }
+}

@@ -11,7 +11,7 @@ using Dameview.Win32;
 namespace Dameview.Tests.UI;
 
 [TestClass]
-public sealed class TiledImageRendererTests
+public sealed class TiledImagePresenterTests
 {
     [TestMethod]
     public void StationaryViewportLoadsMoreThanOneBatchWithoutDuplicateDecodes()
@@ -29,7 +29,7 @@ public sealed class TiledImageRendererTests
         SynchronizationContext.SetSynchronizationContext(new WindowSynchronizationContext(posted.Add));
         try
         {
-            using var renderer = new TiledImageRenderer(
+            using var renderer = new TiledImagePresenter(
                 device.Context, source, new FakeUploader(), new ImageViewport(size), () => { });
             renderer.RequestVisibleTiles(Matrix3x2.Identity, size);
             for (int i = 0; i < size.Width * size.Height; i++)
@@ -51,11 +51,11 @@ public sealed class TiledImageRendererTests
     [TestMethod]
     public void MipLevelTracksViewportResolution()
     {
-        Assert.AreEqual(0, TiledImageRenderer.SelectMipLevel(1.0f));
-        Assert.AreEqual(0, TiledImageRenderer.SelectMipLevel(0.51f));
-        Assert.AreEqual(1, TiledImageRenderer.SelectMipLevel(0.5f));
-        Assert.AreEqual(2, TiledImageRenderer.SelectMipLevel(0.25f));
-        Assert.AreEqual(4, TiledImageRenderer.SelectMipLevel(0.05f));
+        Assert.AreEqual(0, TiledImagePresenter.SelectMipLevel(1.0f));
+        Assert.AreEqual(0, TiledImagePresenter.SelectMipLevel(0.51f));
+        Assert.AreEqual(1, TiledImagePresenter.SelectMipLevel(0.5f));
+        Assert.AreEqual(2, TiledImagePresenter.SelectMipLevel(0.25f));
+        Assert.AreEqual(4, TiledImagePresenter.SelectMipLevel(0.05f));
         Assert.AreEqual(3_125, ImageTile.GetLevelDimension(50_000, 4));
         Assert.AreEqual(3_126, ImageTile.GetLevelDimension(50_001, 4));
         Assert.AreEqual(

@@ -12,7 +12,7 @@ namespace Dameview.UI.Presentation;
 
 // UI-thread owned. The source is borrowed from ImageLoaded; this class owns the
 // overview and tile GPU resources but never disposes the source itself.
-internal sealed class TiledImageRenderer : IDisposable
+internal sealed class TiledImagePresenter : IImagePresenter
 {
     private const long MaximumTileBytes = 128L * 1024L * 1024L;
 
@@ -32,7 +32,7 @@ internal sealed class TiledImageRenderer : IDisposable
     private long _tileBytes;
     private bool _disposed;
 
-    internal TiledImageRenderer(
+    internal TiledImagePresenter(
         ID2D1DeviceContext deviceContext,
         IImageTileSource source,
         IBitmapUploader uploader,
@@ -51,15 +51,11 @@ internal sealed class TiledImageRenderer : IDisposable
         _scheduler = new TileDecodeScheduler(source, uploader, CompleteTile);
     }
 
-    internal SizeF SourceSize => new(_source.Width, _source.Height);
-
-    /// <param name="toViewport">Maps stored image pixels onto viewport pixels.</param>
-    internal void Draw(
-        in UiDrawContext context,
-        Matrix3x2 toViewport,
-        System.Drawing.Size viewportPixelSize,
-        BitmapInterpolationMode tileInterpolation)
+    public void Draw(in UiDrawContext context, in ImageDrawState state)
     {
+        Matrix3x2 toViewport = state.GetPlacement(new SizeF(_source.Width, _source.Height));
+        System.Drawing.Size viewportPixelSize = state.ViewportPixelSize;
+        BitmapInterpolationMode tileInterpolation = state.Interpolation;
         // Everything below is drawn in stored image pixels.
         using TransformScope scope = context.PushTransform(
             toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));

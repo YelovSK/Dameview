@@ -1,7 +1,5 @@
 using System.Drawing;
 using System.Numerics;
-using Dameview.Imaging;
-using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 using Dameview.UI.Animation;
@@ -19,7 +17,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private ID2D1DeviceContext _deviceContext;
     private ID2D1DeviceContext? _offscreenContext;
     private readonly IBitmapUploader _uploader;
-    private readonly ImagePresentationCache _presentationCache = new();
     private readonly Action<PointF> _contextMenuRequested;
     private readonly Action<int> _navigate;
     private ImageViewport _viewport;
@@ -29,9 +26,8 @@ internal sealed class ImagePanel : UiElement, IDisposable
     private static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(20);
     // Borrowed from the session, which disposes it after replacing it or clearing the panel.
     private ImageRepresentation? _image;
-    private ID2D1Bitmap1? _ownedImage;
+    private IImagePresenter? _presenter;
     private ID2D1Bitmap1? _previewImage;
-    private TiledImageRenderer? _tiledImage;
     private ImageRepresentation? _placedImage;
     private Matrix3x2 _followedTransform;
     private long? _lastMove;
@@ -84,9 +80,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     internal float ZoomPercentage => _viewport.Scale * 100.0f;
     internal SizeF ImageSize => _viewport.ImageSize;
-    internal Exception? AnimationError => Animation?.Error;
-
-    private AnimatedImagePlayer? Animation => (_image as AnimatedImageRepresentation)?.Player;
 
     /// <summary>
     /// Catches up with the viewport once per frame, after layout and before drawing. Panning,
@@ -144,13 +137,9 @@ internal sealed class ImagePanel : UiElement, IDisposable
     // Drops whatever the current image is drawn from. The preview fade is handled separately.
     private void ReleaseContent()
     {
-        Animation?.Pause();
         _image = null;
-        _presentationCache.Clear();
-        _tiledImage?.Dispose();
-        _tiledImage = null;
-        _ownedImage?.Dispose();
-        _ownedImage = null;
+        _presenter?.Dispose();
+        _presenter = null;
     }
 
     internal void Bind(
@@ -180,38 +169,23 @@ internal sealed class ImagePanel : UiElement, IDisposable
         ReleaseContent();
         _image = image;
         _isPreview = isPreview;
-        switch (image)
+        _presenter = CreatePresenter(image);
+        // Previews are thumbnails, which are always cached bitmaps.
+        if (isPreview && image is CachedBitmapLease cached)
         {
-            case CachedBitmapLease cached:
-                if (isPreview)
-                {
-                    CreatePreviewImage(cached.Bitmap);
-                }
-
-                break;
-
-            case TiledImageRepresentation tiled:
-                _tiledImage = new TiledImageRenderer(_deviceContext, tiled.Source, _uploader, _viewport, InvalidateVisual);
-                break;
-
-            case AnimatedImageRepresentation animated:
-                SetBitmap(animated.Player.CurrentImage);
-                break;
-
-            default:
-                throw new NotSupportedException($"Unsupported image representation: {image.GetType().Name}");
+            CreatePreviewImage(cached.Bitmap);
         }
 
         InvalidateVisual();
     }
 
-    private void SetBitmap(DecodedImage image)
+    private IImagePresenter CreatePresenter(ImageRepresentation image) => image switch
     {
-        ID2D1Bitmap1 newImage = D2DBitmapFactory.Create(_deviceContext, image);
-
-        _ownedImage?.Dispose();
-        _ownedImage = newImage;
-    }
+        CachedBitmapLease cached => new BitmapPresenter(cached.Bitmap, _offscreenContext),
+        TiledImageRepresentation tiled => new TiledImagePresenter(_deviceContext, tiled.Source, _uploader, _viewport, InvalidateVisual),
+        AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player),
+        _ => throw new NotSupportedException($"Unsupported image representation: {image.GetType().Name}"),
+    };
 
     protected override void ArrangeCore(SizeF finalSize)
     {
@@ -236,15 +210,14 @@ internal sealed class ImagePanel : UiElement, IDisposable
             ClearPreviewTransition();
         }
 
-        if (Animation is { } animation)
+        if (_presenter is { } presenter)
         {
-            if (animation.Update())
+            if (presenter.Update())
             {
-                UpdateImagePixels(animation.CurrentImage);
                 Root?.MarkDirty(this);
             }
 
-            if (animation.NextFrameDelay is { } delay)
+            if (presenter.NextUpdate is { } delay)
             {
                 RequestUpdateAfter(delay);
             }
@@ -253,121 +226,36 @@ internal sealed class ImagePanel : UiElement, IDisposable
         return continues;
     }
 
-    private unsafe void UpdateImagePixels(DecodedImage image)
-    {
-        if (_ownedImage is null
-            || _ownedImage.PixelSize.Width != image.Width
-            || _ownedImage.PixelSize.Height != image.Height)
-        {
-            SetBitmap(image);
-            return;
-        }
-
-        fixed (byte* pixels = image.Pixels)
-        {
-            _ownedImage.CopyFromMemory((nint)pixels, (uint)image.Stride);
-        }
-    }
-
     protected override void DrawCore(in UiDrawContext context)
     {
-        DrawContent(context);
-        DrawPreviewTransition(context);
-    }
-
-    private void DrawContent(in UiDrawContext context)
-    {
-        if (_tiledImage is { } tiledImage)
-        {
-            tiledImage.Draw(context, GetPlacement(tiledImage.SourceSize), _viewportPixelSize, Interpolation);
-            return;
-        }
-
-        ID2D1Bitmap1? image = (_image as CachedBitmapLease)?.Bitmap ?? _ownedImage;
-        if (image is null)
-        {
-            return;
-        }
+        var state = new ImageDrawState(
+            _viewport,
+            _viewportPixelSize,
+            SharpPixels && _viewport.Scale > 1.0f ? BitmapInterpolationMode.NearestNeighbor : BitmapInterpolationMode.Linear,
+            IsMoving: _lastMove.HasValue,
+            IsResizing: Root?.IsResizing == true);
 
         if (_isPreview && _previewImage is { } preview)
         {
-            DrawPreview(context, preview, GetPreviewDestination(preview));
-            return;
+            DrawPreview(context, preview, GetPreviewDestination(preview, state));
         }
-
-        Matrix3x2 placement = GetPlacement(new SizeF(image.PixelSize.Width, image.PixelSize.Height));
-
-        // Building the rescale is expensive, drawing one we already built is not. So while things
-        // move, reuse a matching one if we have it and fall back to a plain draw if we don't.
-        if (Interpolation == BitmapInterpolationMode.NearestNeighbor)
+        else
         {
-            // The resampled copy would smooth away exactly the pixels this is meant to show.
-            _presentationCache.Clear();
-            DrawImage(context, image, placement, Interpolation);
-            return;
+            _presenter?.Draw(context, state);
         }
 
-        ImagePresentation? presentation = _offscreenContext is null
-            || _lastMove.HasValue
-            || Animation is not null
-            || Root?.IsResizing == true
-            || _viewport.Scale == 1.0f
-                ? _presentationCache.TryGet(image, placement, _viewportPixelSize, context.Dpi)
-                : _presentationCache.GetOrCreate(_offscreenContext, image, placement, _viewportPixelSize, context.Dpi);
-
-        if (presentation is not { } cached)
+        if (_previewImage is { } fading && _previewFade.Current > 0.0f)
         {
-            _presentationCache.Clear();
-            DrawImage(context, image, placement);
-            return;
+            DrawPreview(context, fading, GetPreviewDestination(fading, state), _previewFade.Current);
         }
-
-        context.DrawBitmap(
-            cached.Bitmap,
-            new Rect(
-                context.PixelsToDips(cached.OffsetPixels.X),
-                context.PixelsToDips(cached.OffsetPixels.Y),
-                cached.Bitmap.Size.Width,
-                cached.Bitmap.Size.Height));
-    }
-
-    private BitmapInterpolationMode Interpolation => SharpPixels && _viewport.Scale > 1.0f
-        ? BitmapInterpolationMode.NearestNeighbor
-        : BitmapInterpolationMode.Linear;
-
-    private void DrawPreviewTransition(in UiDrawContext context)
-    {
-        if (_previewImage is { } preview && _previewFade.Current > 0.0f)
-        {
-            DrawPreview(context, preview, GetPreviewDestination(preview), _previewFade.Current);
-        }
-    }
-
-    /// <param name="placement">Maps the image's pixels onto viewport pixels.</param>
-    private static void DrawImage(
-        in UiDrawContext context,
-        ID2D1Bitmap1 image,
-        Matrix3x2 placement,
-        BitmapInterpolationMode interpolation = BitmapInterpolationMode.Linear)
-    {
-        using TransformScope scope = context.PushTransform(
-            placement * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
-        var bounds = new Rect(0.0f, 0.0f, image.PixelSize.Width, image.PixelSize.Height);
-        context.DrawBitmap(image, bounds, bounds, interpolation);
-    }
-
-    private Matrix3x2 GetPlacement(SizeF sourceSize)
-    {
-        Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
-        return _lastMove.HasValue ? placement : ImagePlacement.Snap(placement, sourceSize, _viewportPixelSize);
     }
 
     // Moved by the same snap as the full image, so the preview fades into it without a nudge.
-    private RectangleF GetPreviewDestination(ID2D1Bitmap1 preview)
+    private RectangleF GetPreviewDestination(ID2D1Bitmap1 preview, in ImageDrawState state)
     {
         var sourceSize = new SizeF(preview.PixelSize.Width, preview.PixelSize.Height);
         Matrix3x2 placement = _viewport.GetImageTransform(sourceSize);
-        Matrix3x2 snapped = GetPlacement(sourceSize);
+        Matrix3x2 snapped = state.GetPlacement(sourceSize);
         RectangleF destination = _viewport.GetDestinationRectangle();
         destination.Offset(snapped.M31 - placement.M31, snapped.M32 - placement.M32);
         return destination;
@@ -478,7 +366,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         _animator.Started -= RequestUpdate;
         ClearImage();
-        _presentationCache.Dispose();
     }
 
     private void CreatePreviewImage(ID2D1Bitmap1 source)
