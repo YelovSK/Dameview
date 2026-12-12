@@ -48,6 +48,17 @@ public sealed class TiledImagePresenterTests
     }
 
     [TestMethod]
+    public void FinerLevelsPreserveFractionalSourceBounds()
+    {
+        Assert.AreEqual(0, TiledImagePresenter.SelectMipLevel(8));
+        Assert.AreEqual(-4, TiledImagePresenter.SelectMipLevel(9, -10));
+        Assert.AreEqual(-6, TiledImagePresenter.SelectMipLevel(200, -6));
+        Assert.AreEqual(4096, ImageTile.GetLevelDimension(16, -8));
+        var tile = new ImageTile(512, 0, 512, 512, -10);
+        Assert.AreEqual((0.5, 0.0, 0.5, 0.5), tile.GetSourceBounds(1, 1));
+    }
+
+    [TestMethod]
     public void MipLevelTracksViewportResolution()
     {
         Assert.AreEqual(0, TiledImagePresenter.SelectMipLevel(1.0f));
@@ -58,7 +69,7 @@ public sealed class TiledImagePresenterTests
         Assert.AreEqual(3_125, ImageTile.GetLevelDimension(50_000, 4));
         Assert.AreEqual(3_126, ImageTile.GetLevelDimension(50_001, 4));
         Assert.AreEqual(
-            (X: 50_000, Y: 0, Width: 1, Height: 16),
+            (X: 50_000d, Y: 0d, Width: 1d, Height: 16d),
             new ImageTile(3_125, 0, 1, 1, Level: 4).GetSourceBounds(50_001, 50_000));
     }
 }

@@ -64,9 +64,11 @@ internal sealed class WicImageTileSource : IImageTileSource
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        (int x, int y, int width, int height) = tile.GetSourceBounds(imageWidth, imageHeight);
+        (double X, double Y, double Width, double Height) bounds = tile.GetSourceBounds(imageWidth, imageHeight);
+        int width = (int)bounds.Width;
+        int height = (int)bounds.Height;
         using IWICBitmapClipper clipper = factory.CreateBitmapClipper();
-        clipper.Initialize(frame, new RectI(x, y, width, height));
+        clipper.Initialize(frame, new RectI((int)bounds.X, (int)bounds.Y, width, height));
         using IWICFormatConverter converter = factory.CreateFormatConverter();
         using IWICBitmapScaler? scaler = width == tile.Width && height == tile.Height
             ? null
@@ -120,6 +122,7 @@ internal sealed class WicImageTileSource : IImageTileSource
         public DecodedImageUpload DecodeTile(ImageTile tile, CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            ArgumentOutOfRangeException.ThrowIfNegative(tile.Level);
             int levelWidth = ImageTile.GetLevelDimension(_width, tile.Level);
             int levelHeight = ImageTile.GetLevelDimension(_height, tile.Level);
             if (tile.X < 0 || tile.Y < 0 || tile.Width <= 0 || tile.Height <= 0

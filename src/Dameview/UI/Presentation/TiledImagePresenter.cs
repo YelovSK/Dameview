@@ -84,11 +84,11 @@ internal sealed class TiledImagePresenter : IImagePresenter
         }
     }
 
-    internal static int SelectMipLevel(float viewportScale)
+    internal static int SelectMipLevel(float viewportScale, int minimumLevel = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(viewportScale);
         int level = (int)Math.Floor(Math.Log2(1.0 / viewportScale));
-        return Math.Clamp(level, 0, 30);
+        return Math.Clamp(level, minimumLevel, 30);
     }
 
     // Leaves no candidates when the overview is already sharp enough or nothing is in view.
@@ -112,35 +112,27 @@ internal sealed class TiledImagePresenter : IImagePresenter
         var bottomRight = Vector2.Transform(new Vector2(viewportWidthPixels, viewportHeightPixels), toImage);
         var visibleMin = Vector2.Min(Vector2.Min(topLeft, topRight), Vector2.Min(bottomLeft, bottomRight));
         var visibleMax = Vector2.Max(Vector2.Max(topLeft, topRight), Vector2.Max(bottomLeft, bottomRight));
-        int left = Math.Clamp((int)MathF.Floor(visibleMin.X), 0, _source.Width - 1);
-        int top = Math.Clamp((int)MathF.Floor(visibleMin.Y), 0, _source.Height - 1);
-        int right = Math.Clamp((int)MathF.Ceiling(visibleMax.X), 0, _source.Width);
-        int bottom = Math.Clamp((int)MathF.Ceiling(visibleMax.Y), 0, _source.Height);
-        if (right <= left || bottom <= top)
+        int level = SelectMipLevel(scale, _source.MinimumLevel);
+        double sourceScale = ImageTile.GetSourceScale(level);
+        int levelWidth = ImageTile.GetLevelDimension(_source.Width, level);
+        int levelHeight = ImageTile.GetLevelDimension(_source.Height, level);
+        int levelLeft = (int)Math.Clamp(Math.Floor(visibleMin.X / sourceScale), 0, levelWidth);
+        int levelTop = (int)Math.Clamp(Math.Floor(visibleMin.Y / sourceScale), 0, levelHeight);
+        int levelRight = (int)Math.Clamp(Math.Ceiling(visibleMax.X / sourceScale), 0, levelWidth);
+        int levelBottom = (int)Math.Clamp(Math.Ceiling(visibleMax.Y / sourceScale), 0, levelHeight);
+        if (levelRight <= levelLeft || levelBottom <= levelTop)
         {
             return;
         }
 
-        int level = SelectMipLevel(scale);
-        int sourceScale = ImageTile.GetSourceScale(level);
-        int levelWidth = ImageTile.GetLevelDimension(_source.Width, level);
-        int levelHeight = ImageTile.GetLevelDimension(_source.Height, level);
-        int levelLeft = left / sourceScale;
-        int levelTop = top / sourceScale;
-        int levelRight = Math.Min(
-            levelWidth,
-            (int)(((long)right + sourceScale - 1) / sourceScale));
-        int levelBottom = Math.Min(
-            levelHeight,
-            (int)(((long)bottom + sourceScale - 1) / sourceScale));
         int tileSize = _source.TileSize;
 
         int firstTileX = levelLeft / tileSize;
         int firstTileY = levelTop / tileSize;
         int lastTileX = Math.Max(firstTileX, (levelRight - 1) / tileSize);
         int lastTileY = Math.Max(firstTileY, (levelBottom - 1) / tileSize);
-        double centerX = (levelLeft + levelRight) / 2.0;
-        double centerY = (levelTop + levelBottom) / 2.0;
+        double centerX = (levelLeft + (double)levelRight) / 2;
+        double centerY = (levelTop + (double)levelBottom) / 2;
 
         for (int tileY = firstTileY; tileY <= lastTileY; tileY++)
         {
@@ -161,8 +153,8 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
     private RectangleF Bounds(ImageTile tile)
     {
-        (int x, int y, int width, int height) = tile.GetSourceBounds(_source.Width, _source.Height);
-        return new RectangleF(x, y, width, height);
+        (double X, double Y, double Width, double Height) bounds = tile.GetSourceBounds(_source.Width, _source.Height);
+        return new RectangleF((float)bounds.X, (float)bounds.Y, (float)bounds.Width, (float)bounds.Height);
     }
 
     // Each pixel must come from just one level, even when the artwork is translucent.

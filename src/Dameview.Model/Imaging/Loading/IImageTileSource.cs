@@ -6,6 +6,8 @@ internal interface IImageTileSource : IDisposable
     public int Height { get; }
     /// <summary>Tiles and the overview are in stored order; this says how to show them.</summary>
     public ImageOrientation Orientation { get; }
+    // Level zero is one pixel per source unit. Negative levels add detail when zoomed in.
+    public int MinimumLevel => 0;
     public int TileSize { get; }
     public DecodedImageUpload Overview { get; }
 
@@ -24,33 +26,26 @@ internal readonly record struct ImageTile(
     int Height,
     int Level = 0)
 {
-    internal int SourceScale => GetSourceScale(Level);
+    internal double SourceScale => GetSourceScale(Level);
 
-    internal (int X, int Y, int Width, int Height) GetSourceBounds(
-        int sourceWidth,
-        int sourceHeight)
+    internal (double X, double Y, double Width, double Height) GetSourceBounds(int sourceWidth, int sourceHeight)
     {
-        int scale = SourceScale;
-        int sourceX = checked(X * scale);
-        int sourceY = checked(Y * scale);
-        int sourceRight = (int)Math.Min(sourceWidth, checked(((long)X + Width) * scale));
-        int sourceBottom = (int)Math.Min(sourceHeight, checked(((long)Y + Height) * scale));
-        return (sourceX, sourceY, sourceRight - sourceX, sourceBottom - sourceY);
+        double scale = SourceScale;
+        double left = X * scale;
+        double top = Y * scale;
+        return (left, top, Math.Min(sourceWidth - left, Width * scale), Math.Min(sourceHeight - top, Height * scale));
     }
 
-    internal static int GetLevelDimension(int sourceDimension, int level)
-    {
-        int scale = GetSourceScale(level);
-        return (int)(((long)sourceDimension + scale - 1) / scale);
-    }
+    internal static int GetLevelDimension(int sourceDimension, int level) =>
+        checked((int)Math.Ceiling(sourceDimension / GetSourceScale(level)));
 
-    internal static int GetSourceScale(int level)
+    internal static double GetSourceScale(int level)
     {
-        if (level is < 0 or > 30)
+        if (level is < -30 or > 30)
         {
             throw new ArgumentOutOfRangeException(nameof(level));
         }
 
-        return 1 << level;
+        return Math.ScaleB(1, level);
     }
 }
