@@ -31,16 +31,13 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     {
         cancellationToken.ThrowIfCancellationRequested();
         ImageOrientation orientation = GetOrientation(frame);
-        using IWICFormatConverter converter = _factory.CreateFormatConverter();
-        converter.Initialize(frame, PixelFormat.Format32bppPBGRA).CheckError();
-
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         int stride = DecodedImage.GetStride(width);
         var upload = DecodedImageUpload.Allocate(width, height, stride, orientation);
         try
         {
-            converter.CopyPixels((uint)stride, upload.Span);
+            WicColorConversion.ForFrame(_factory, frame).CopyPixels(_factory, frame, stride, upload.Span);
             cancellationToken.ThrowIfCancellationRequested();
             return upload;
         }
@@ -113,16 +110,11 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     private DecodedImage Decode(IWICBitmapDecoder decoder)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
-        using IWICFormatConverter converter = _factory.CreateFormatConverter();
-
-        converter.Initialize(frame, PixelFormat.Format32bppPBGRA).CheckError();
-
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         int stride = DecodedImage.GetStride(width);
         byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
-        converter.CopyPixels((uint)stride, pixels);
-
+        WicColorConversion.ForFrame(_factory, frame).CopyPixels(_factory, frame, stride, pixels);
         return new DecodedImage(width, height, stride, pixels);
     }
 

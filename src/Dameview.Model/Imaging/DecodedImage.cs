@@ -1,6 +1,6 @@
 namespace Dameview.Imaging;
 
-/// <summary>Pixels in 32-bit premultiplied BGRA, the one format the app decodes to.</summary>
+/// <summary>Pixels in 32-bit premultiplied sRGB BGRA, the one format the app decodes to.</summary>
 internal sealed class DecodedImage
 {
     internal const int BytesPerPixel = 4;

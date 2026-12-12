@@ -11,6 +11,7 @@ internal sealed class WicImageTileSource : IImageTileSource
     private const int OverviewMaximumDimension = 2048;
 
     private readonly string _path;
+    private readonly WicColorConversion _color;
     private bool _disposed;
 
     private WicImageTileSource(
@@ -18,9 +19,11 @@ internal sealed class WicImageTileSource : IImageTileSource
         int width,
         int height,
         ImageOrientation orientation,
+        WicColorConversion color,
         DecodedImageUpload overview)
     {
         _path = path;
+        _color = color;
         Width = width;
         Height = height;
         Orientation = orientation;
@@ -46,19 +49,21 @@ internal sealed class WicImageTileSource : IImageTileSource
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         (int overviewWidth, int overviewHeight) = CalculateOverviewSize(width, height);
-        DecodedImageUpload overview = DecodeSource(factory, frame, overviewWidth, overviewHeight);
-        return new WicImageTileSource(fullPath, width, height, WicDecoder.GetOrientation(frame), overview);
+        var color = WicColorConversion.ForFrame(factory, frame);
+        DecodedImageUpload overview = DecodeSource(factory, frame, color, overviewWidth, overviewHeight);
+        return new WicImageTileSource(fullPath, width, height, WicDecoder.GetOrientation(frame), color, overview);
     }
 
     public IImageTileDecoder CreateTileDecoder()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return new TileDecoder(_path, Width, Height);
+        return new TileDecoder(_path, Width, Height, _color);
     }
 
     private static DecodedImageUpload DecodeTileCore(
         IWICImagingFactory2 factory,
         IWICBitmapFrameDecode frame,
+        WicColorConversion color,
         int imageWidth,
         int imageHeight,
         ImageTile tile,
@@ -70,25 +75,14 @@ internal sealed class WicImageTileSource : IImageTileSource
         int height = (int)bounds.Height;
         using IWICBitmapClipper clipper = factory.CreateBitmapClipper();
         clipper.Initialize(frame, new RectI((int)bounds.X, (int)bounds.Y, width, height));
-        using IWICFormatConverter converter = factory.CreateFormatConverter();
-        using IWICBitmapScaler? scaler = width == tile.Width && height == tile.Height
-            ? null
-            : factory.CreateBitmapScaler();
-        if (scaler is null)
+        if (width == tile.Width && height == tile.Height)
         {
-            converter.Initialize(clipper, PixelFormat.Format32bppPBGRA).CheckError();
-        }
-        else
-        {
-            scaler.Initialize(
-                clipper,
-                (uint)tile.Width,
-                (uint)tile.Height,
-                BitmapInterpolationMode.Fant);
-            converter.Initialize(scaler, PixelFormat.Format32bppPBGRA).CheckError();
+            return CopyPixels(factory, color, clipper, tile.Width, tile.Height, token);
         }
 
-        return CopyPixels(converter, tile.Width, tile.Height, token);
+        using IWICBitmapScaler scaler = factory.CreateBitmapScaler();
+        scaler.Initialize(clipper, (uint)tile.Width, (uint)tile.Height, BitmapInterpolationMode.Fant);
+        return CopyPixels(factory, color, scaler, tile.Width, tile.Height, token);
     }
 
     private sealed class TileDecoder : IImageTileDecoder
@@ -96,16 +90,18 @@ internal sealed class WicImageTileSource : IImageTileSource
         private readonly IWICImagingFactory2 _factory;
         private readonly int _width;
         private readonly int _height;
+        private readonly WicColorConversion _color;
         private SafeFileHandle? _file;
         private IWICBitmapDecoder? _decoder;
         private IWICBitmapFrameDecode? _frame;
         private bool _disposed;
 
-        internal TileDecoder(string path, int width, int height)
+        internal TileDecoder(string path, int width, int height, WicColorConversion color)
         {
             _factory = new IWICImagingFactory2();
             _width = width;
             _height = height;
+            _color = color;
             try
             {
                 _file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -134,7 +130,7 @@ internal sealed class WicImageTileSource : IImageTileSource
                     "The requested tile is outside the image.");
             }
 
-            return DecodeTileCore(_factory, _frame!, _width, _height, tile, cancellationToken);
+            return DecodeTileCore(_factory, _frame!, _color, _width, _height, tile, cancellationToken);
         }
 
         public void Dispose()
@@ -158,17 +154,18 @@ internal sealed class WicImageTileSource : IImageTileSource
     private static DecodedImageUpload DecodeSource(
         IWICImagingFactory factory,
         IWICBitmapFrameDecode frame,
+        WicColorConversion color,
         int width,
         int height)
     {
         using IWICBitmapScaler scaler = factory.CreateBitmapScaler();
         scaler.Initialize(frame, (uint)width, (uint)height, BitmapInterpolationMode.Fant);
-        using IWICFormatConverter converter = factory.CreateFormatConverter();
-        converter.Initialize(scaler, PixelFormat.Format32bppPBGRA).CheckError();
-        return CopyPixels(converter, width, height, CancellationToken.None);
+        return CopyPixels(factory, color, scaler, width, height, CancellationToken.None);
     }
 
     private static DecodedImageUpload CopyPixels(
+        IWICImagingFactory factory,
+        WicColorConversion color,
         IWICBitmapSource source,
         int width,
         int height,
@@ -177,7 +174,7 @@ internal sealed class WicImageTileSource : IImageTileSource
         var pixels = DecodedImageUpload.Allocate(width, height, DecodedImage.GetStride(width));
         try
         {
-            source.CopyPixels((uint)pixels.Stride, pixels.Span);
+            color.CopyPixels(factory, source, pixels.Stride, pixels.Span);
             token.ThrowIfCancellationRequested();
             return pixels;
         }

@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Dameview.Imaging.Decoding;
 using Dameview.Win32;
 using SharpGen.Runtime;
 using Vortice.WIC;
@@ -15,17 +16,16 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
 
     protected abstract IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
-        IWICBitmapDecoder decoder);
+        IWICBitmapDecoder decoder,
+        WicColorConversion color);
 
-    protected static DecodedImage DecodePixels(IWICImagingFactory2 factory, IWICBitmapFrameDecode frame)
+    protected static DecodedImage DecodePixels(IWICImagingFactory2 factory, IWICBitmapFrameDecode frame, WicColorConversion color)
     {
-        using IWICFormatConverter converter = factory.CreateFormatConverter();
-        converter.Initialize(frame, PixelFormat.Format32bppPBGRA).CheckError();
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         int stride = DecodedImage.GetStride(width);
         byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
-        converter.CopyPixels((uint)stride, pixels);
+        color.CopyPixels(factory, frame, stride, pixels);
         return new DecodedImage(width, height, stride, pixels);
     }
 
@@ -135,7 +135,14 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                     throw new InvalidDataException("The image contains no frames.");
                 }
 
-                using IEnumerator<AnimationFrame> firstLoop = format.DecodeFrames(factory, decoder).GetEnumerator();
+                WicColorConversion color;
+                // Animated formats carry one profile for the whole file.
+                using (IWICBitmapFrameDecode first = decoder.GetFrame(0))
+                {
+                    color = WicColorConversion.ForFrame(factory, first);
+                }
+
+                using IEnumerator<AnimationFrame> firstLoop = format.DecodeFrames(factory, decoder, color).GetEnumerator();
                 if (!firstLoop.MoveNext())
                 {
                     throw new InvalidDataException("The image contains no frames.");
@@ -170,7 +177,7 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                 long completedLoops = 1;
                 while (!Volatile.Read(ref _disposed) && (loopCount == 0 || completedLoops < loopCount))
                 {
-                    foreach (AnimationFrame frame in format.DecodeFrames(factory, decoder))
+                    foreach (AnimationFrame frame in format.DecodeFrames(factory, decoder, color))
                     {
                         if (!Enqueue(frame))
                         {

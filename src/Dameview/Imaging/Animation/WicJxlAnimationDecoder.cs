@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dameview.Imaging.Decoding;
 using Vortice.WIC;
 
 namespace Dameview.Imaging.Animation;
@@ -26,7 +27,8 @@ internal sealed class WicJxlAnimationDecoder : WicAnimationDecoder
 
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
-        IWICBitmapDecoder decoder)
+        IWICBitmapDecoder decoder,
+        WicColorConversion color)
     {
         uint numerator = 0;
         uint denominator = 0;
@@ -47,7 +49,7 @@ internal sealed class WicJxlAnimationDecoder : WicAnimationDecoder
         for (uint index = 0; index < decoder.FrameCount; index++)
         {
             using IWICBitmapFrameDecode frame = decoder.GetFrame(index);
-            DecodedImage image = DecodePixels(factory, frame);
+            DecodedImage image = DecodePixels(factory, frame, color);
 
             var duration = TimeSpan.FromMilliseconds(100);
             if (numerator > 0 && denominator > 0)

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Dameview.Imaging.Decoding;
 using SharpGen.Runtime;
 using Vortice.WIC;
 
@@ -11,7 +12,8 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
 
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
-        IWICBitmapDecoder decoder)
+        IWICBitmapDecoder decoder,
+        WicColorConversion color)
     {
         using IWICMetadataQueryReader metadata = decoder.MetadataQueryReader;
         int width = MetadataUInt(metadata, "/logscrdesc/Width");
@@ -24,20 +26,21 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
         byte[] canvas = new byte[DecodedImage.GetByteCount(width, height)];
         for (int index = 0; index < decoder.FrameCount; index++)
         {
-            yield return DecodeFrame(factory, decoder, index, canvas, width, height);
+            yield return DecodeFrame(factory, decoder, color, index, canvas, width, height);
         }
     }
 
     private static AnimationFrame DecodeFrame(
         IWICImagingFactory2 factory,
         IWICBitmapDecoder decoder,
+        WicColorConversion color,
         int index,
         byte[] canvas,
         int width,
         int height)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame((uint)index);
-        DecodedImage image = DecodePixels(factory, frame);
+        DecodedImage image = DecodePixels(factory, frame, color);
         int frameWidth = image.Width;
         int frameHeight = image.Height;
 
