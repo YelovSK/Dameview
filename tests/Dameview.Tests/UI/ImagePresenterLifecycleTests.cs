@@ -46,7 +46,7 @@ public sealed class ImagePresenterLifecycleTests
         viewport.SetImageSize(new Size(source.Width, source.Height));
         WithWindowContext(posted =>
         {
-            using var presenter = new TiledImagePresenter(device.Context, source,
+            using var presenter = new TiledImagePresenter(device.Context, null, source,
                 new TestUploader(device.Context), () => { });
             foreach (float scale in new[] { 0.5f, 1.0f })
             {
@@ -109,11 +109,31 @@ public sealed class ImagePresenterLifecycleTests
         viewport.SetImageSize(new Size(1, 1));
         WithWindowContext(posted =>
         {
-            using var presenter = new TiledImagePresenter(device.Context, source, new TestUploader(device.Context), () => { });
+            using var presenter = new TiledImagePresenter(device.Context, null, source, new TestUploader(device.Context), () => { });
             Assert.IsTrue(Render(device.Context, presenter, viewport)[3] is 127 or 128);
             Assert.IsTrue(posted.TryTake(out Action? publish, TimeSpan.FromSeconds(5)));
             publish();
             CollectionAssert.AreEqual(Red, Render(device.Context, presenter, viewport));
+        });
+    }
+
+    [TestMethod]
+    public void ZoomedOutOverviewIsRescaledInHighQuality()
+    {
+        SvgImage svg = SvgImageFormat.Parse(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="1" height="8" fill="red"/></svg>"""u8.ToArray(),
+            CancellationToken.None);
+        using var rasterizer = new SvgRasterizer();
+        using var source = new SvgImageTileSource(svg, rasterizer.RenderFitted(svg, 8, CancellationToken.None));
+        using var device = new TestDevice();
+        using ID2D1DeviceContext offscreen = device.CreateContext();
+        ImageViewport viewport = CreateViewport();
+        viewport.SetImageSize(new Size(8, 8));
+        WithWindowContext(_ =>
+        {
+            using var presenter = new TiledImagePresenter(device.Context, offscreen, source, new TestUploader(device.Context), () => { });
+            // A plain linear draw samples between the second and third columns and misses the red one.
+            Assert.IsTrue(Render(device.Context, presenter, viewport)[2] > 0);
         });
     }
 

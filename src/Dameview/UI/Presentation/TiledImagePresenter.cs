@@ -18,6 +18,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
     private readonly IImageTileSource _source;
     private readonly Action _invalidate;
     private readonly ID2D1Bitmap1 _overview;
+    private readonly BitmapPresenter _overviewPresenter;
     private readonly TileDecodeScheduler _scheduler;
     private readonly Dictionary<ImageTile, TileEntry> _tiles = [];
     private readonly HashSet<ImageTile> _desiredTiles = [];
@@ -33,6 +34,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
     internal TiledImagePresenter(
         ID2D1DeviceContext deviceContext,
+        ID2D1DeviceContext? offscreenContext,
         IImageTileSource source,
         IBitmapUploader uploader,
         Action invalidate)
@@ -45,24 +47,25 @@ internal sealed class TiledImagePresenter : IImagePresenter
         }
 
         _overview = D2DBitmapFactory.Create(deviceContext, source.Overview);
+        _overviewPresenter = new BitmapPresenter(_overview, offscreenContext);
         _scheduler = new TileDecodeScheduler(source, uploader, CompleteTile);
     }
 
     public void Draw(in UiDrawContext context, in ImageDrawState state)
     {
         Matrix3x2 toViewport = state.GetPlacement(new SizeF(_source.Width, _source.Height));
-        System.Drawing.Size viewportPixelSize = state.ViewportPixelSize;
         BitmapInterpolationMode tileInterpolation = state.Interpolation;
-        // Everything below is drawn in stored image pixels.
-        using TransformScope scope = context.PushTransform(
-            toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
-        RequestVisibleTiles(toViewport, viewportPixelSize);
+        RequestVisibleTiles(toViewport, state.ViewportPixelSize);
         if (_candidates.Count == 0)
         {
-            context.DrawBitmap(_overview, new Rect(0, 0, _source.Width, _source.Height));
+            _overviewPresenter.Draw(context, state);
             return;
         }
 
+        _overviewPresenter.ReleaseRescale();
+        // Everything below is drawn in stored image pixels.
+        using TransformScope scope = context.PushTransform(
+            toViewport * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
         _gaps.Clear();
         foreach (TileCandidate candidate in _candidates)
         {
@@ -345,6 +348,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
         _disposed = true;
         _scheduler.Dispose();
+        _overviewPresenter.Dispose();
         _overview.Dispose();
         foreach (TileEntry entry in _tiles.Values)
         {

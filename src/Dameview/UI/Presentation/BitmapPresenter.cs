@@ -49,5 +49,7 @@ internal sealed class BitmapPresenter(ID2D1Bitmap1 bitmap, ID2D1DeviceContext? o
                 cached.Bitmap.Size.Height));
     }
 
+    internal void ReleaseRescale() => _presentationCache.Clear();
+
     public void Dispose() => _presentationCache.Dispose();
 }

@@ -29,7 +29,7 @@ public sealed class TiledImagePresenterTests
         try
         {
             using var renderer = new TiledImagePresenter(
-                device.Context, source, new FakeUploader(), () => { });
+                device.Context, null, source, new FakeUploader(), () => { });
             renderer.RequestVisibleTiles(Matrix3x2.Identity, size);
             for (int i = 0; i < size.Width * size.Height; i++)
             {

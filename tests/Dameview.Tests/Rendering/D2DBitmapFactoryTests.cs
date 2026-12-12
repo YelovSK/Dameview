@@ -169,6 +169,8 @@ internal sealed class TestDevice : IDisposable
 
     internal ID2D1DeviceContext Context { get; }
 
+    internal ID2D1DeviceContext CreateContext() => _device.CreateDeviceContext();
+
     public void Dispose()
     {
         Context.Dispose();
