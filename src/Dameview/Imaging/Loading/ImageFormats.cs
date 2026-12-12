@@ -1,5 +1,4 @@
 using Dameview.Rendering;
-using Dameview.Win32;
 
 namespace Dameview.Imaging.Loading;
 
@@ -26,8 +25,8 @@ internal sealed class ImageFormats(params IImageFormat[] formats) : IImageFormat
         public LoadedImage? Load(string path, ImageLoadContext context) =>
             GetDecoder(path).Load(path, context);
 
-        public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken) =>
-            GetDecoder(path).DecodeClipboardBitmap(path, cancellationToken);
+        public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>
+            GetDecoder(path).OpenExport(path, cancellationToken);
 
         private IImageFormatDecoder GetDecoder(string path)
         {

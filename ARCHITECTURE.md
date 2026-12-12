@@ -45,7 +45,7 @@ The names below are responsibility areas, generally reflected by folders and nam
 
 `Imaging` turns files into image representations suitable for presentation. Model contains the representations and policies used by viewing. The executable contains loading coordination, WIC decoding, animated-image handling, thumbnails, caching, and tiled-image support.
 
-Each kind of file is an `IImageFormat`, which lists its extensions and loads its files into representations. `ImageFormats` sends each file to the first format that can open it. `RasterImageFormat` covers pixel-based formats: it reads the header to choose between a static image, an animation, and tiles, and leaves the decoding to an `IRasterCodec`. WIC is the only codec, and it comes last because it accepts any file.
+Each kind of file is an `IImageFormat`, which lists its extensions and loads its files into representations. `ImageFormats` sends each file to the first format that can open it. `RasterImageFormat` covers pixel-based formats: it reads the header to choose between a static image, an animation, and tiles, and leaves the decoding to an `IRasterCodec`. WIC is the only codec, and it comes last because it accepts any file. To hand an image to another app, such as through the clipboard, a format opens an `IImageExport`: the image as it is shown, in straight-alpha pixels. The clipboard command packs that into clipboard memory, so formats know nothing about the clipboard.
 
 `UI` owns layout, interaction, animation, and drawing. `Rendering` owns the Direct2D and Direct3D infrastructure and frame lifecycle. Logical viewing state and decodable image data live outside both so they survive graphics-resource recreation.
 

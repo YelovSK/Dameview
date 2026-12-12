@@ -1,5 +1,4 @@
 using Dameview.Imaging.Loading;
-using Dameview.Win32;
 
 namespace Dameview.Tests.Imaging;
 
@@ -86,7 +85,7 @@ public sealed class ImageFormatsTests
                 return null;
             }
 
-            public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken) =>
+            public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>
                 throw new NotSupportedException();
 
             public void Dispose() => format.DisposedDecoders++;

@@ -116,7 +116,7 @@ internal sealed class FileActions : IDisposable
             {
                 _clipboardDecoder ??= new ComWorkerQueue<IImageFormatDecoder>("Dameview clipboard decoder", 1, _createDecoder);
                 bitmap = await _clipboardDecoder.Enqueue(
-                    (decoder, cancellationToken) => decoder.DecodeClipboardBitmap(path, cancellationToken),
+                    (decoder, cancellationToken) => DecodeClipboardBitmap(decoder, path, cancellationToken),
                     cancellationToken: token);
             }
             catch (Exception error) when (!token.IsCancellationRequested)
@@ -155,6 +155,31 @@ internal sealed class FileActions : IDisposable
             }
 
             cancellation.Dispose();
+        }
+    }
+
+    // On the clipboard worker, which also opened the decoder.
+    private static ClipboardBitmap DecodeClipboardBitmap(
+        IImageFormatDecoder decoder,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        using IImageExport image = decoder.OpenExport(path, cancellationToken);
+        var bitmap = ClipboardBitmap.Allocate(image.Width, image.Height);
+        try
+        {
+            for (int y = 0; y < image.Height; y++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                image.CopyRow(y, bitmap.GetRow(y));
+            }
+
+            return bitmap;
+        }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
         }
     }
 

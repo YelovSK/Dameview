@@ -1,5 +1,4 @@
 using Dameview.Imaging.Loading;
-using Dameview.Win32;
 
 namespace Dameview.Imaging.Decoding;
 
@@ -12,10 +11,7 @@ internal interface IRasterDecoder : IDisposable
     /// </summary>
     public IOpenedImage Open(string path);
 
-    /// <summary>Decodes the image at <paramref name="path"/> as it is shown, ready for the clipboard.</summary>
-    public ClipboardBitmap DecodeClipboardBitmap(
-        string path,
-        CancellationToken cancellationToken = default);
+    public IImageExport OpenExport(string path, CancellationToken cancellationToken = default);
 }
 
 internal interface IOpenedImage : IDisposable

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Dameview.Imaging.Loading;
-using Dameview.Win32;
 using Microsoft.Win32.SafeHandles;
 using SharpGen.Runtime;
 using SharpGen.Runtime.Win32;
@@ -52,9 +51,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         }
     }
 
-    internal ClipboardBitmap DecodeClipboardBitmap(
-        string path,
-        CancellationToken cancellationToken = default)
+    internal IImageExport OpenExport(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle file = OpenFile(path);
@@ -66,11 +63,19 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
 
         // Decoded into memory once, because the pixels are read back in small pieces and some
         // codecs would decode the image again for each one.
-        using IWICBitmap stored = _factory.CreateBitmapFromSource(converter, BitmapCreateCacheOption.CacheOnLoad);
-        cancellationToken.ThrowIfCancellationRequested();
-        using IWICBitmapFlipRotator rotator = _factory.CreateBitmapFlipRotator();
-        rotator.Initialize(stored, GetTransformOptions(orientation));
-        return CopyToClipboardBitmap(rotator, cancellationToken);
+        IWICBitmap stored = _factory.CreateBitmapFromSource(converter, BitmapCreateCacheOption.CacheOnLoad);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IWICBitmapFlipRotator rotator = _factory.CreateBitmapFlipRotator();
+            rotator.Initialize(stored, GetTransformOptions(orientation));
+            return new ImageExport(stored, rotator);
+        }
+        catch
+        {
+            stored.Dispose();
+            throw;
+        }
     }
 
     // WIC mirrors first and then turns, the same as an orientation.
@@ -84,30 +89,6 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
             _ => BitmapTransformOptions.Rotate0,
         };
         return orientation.Mirrored ? turn | BitmapTransformOptions.FlipHorizontal : turn;
-    }
-
-    private static ClipboardBitmap CopyToClipboardBitmap(
-        IWICBitmapSource source,
-        CancellationToken cancellationToken)
-    {
-        SizeI size = source.Size;
-        var bitmap = ClipboardBitmap.Allocate(size.Width, size.Height);
-        try
-        {
-            for (int y = 0; y < size.Height; y++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                Span<byte> row = bitmap.GetRow(y);
-                source.CopyPixels(new RectI(0, y, size.Width, 1), (uint)row.Length, row);
-            }
-
-            return bitmap;
-        }
-        catch
-        {
-            bitmap.Dispose();
-            throw;
-        }
     }
 
     internal DecodedImage Decode(Stream stream)
@@ -237,14 +218,25 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         return extensions;
     }
 
-    ClipboardBitmap IRasterDecoder.DecodeClipboardBitmap(
-        string path,
-        CancellationToken cancellationToken)
-    {
-        return DecodeClipboardBitmap(path, cancellationToken);
-    }
+    IImageExport IRasterDecoder.OpenExport(string path, CancellationToken cancellationToken) =>
+        OpenExport(path, cancellationToken);
 
     IOpenedImage IRasterDecoder.Open(string path) => Open(path);
+
+    private sealed class ImageExport(IWICBitmap stored, IWICBitmapFlipRotator rotator) : IImageExport
+    {
+        public int Width { get; } = rotator.Size.Width;
+        public int Height { get; } = rotator.Size.Height;
+
+        public void CopyRow(int y, Span<byte> destination) =>
+            rotator.CopyPixels(new RectI(0, y, Width, 1), (uint)destination.Length, destination);
+
+        public void Dispose()
+        {
+            rotator.Dispose();
+            stored.Dispose();
+        }
+    }
 
     internal sealed class OpenedImage : IOpenedImage
     {

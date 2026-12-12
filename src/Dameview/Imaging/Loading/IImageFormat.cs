@@ -1,4 +1,3 @@
-using Dameview.Win32;
 
 namespace Dameview.Imaging.Loading;
 
@@ -22,6 +21,5 @@ internal interface IImageFormatDecoder : IDisposable
     /// </returns>
     public LoadedImage? Load(string path, ImageLoadContext context);
 
-    /// <summary>Decodes the image as it is shown, ready for the clipboard.</summary>
-    public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken);
+    public IImageExport OpenExport(string path, CancellationToken cancellationToken);
 }

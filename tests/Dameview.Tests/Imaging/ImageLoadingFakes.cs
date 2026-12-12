@@ -150,7 +150,7 @@ internal sealed class FakeRasterDecoder(
     public IOpenedImage Open(string path) =>
         new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), () => decode(path));
 
-    public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken = default) =>
+    public IImageExport OpenExport(string path, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
     public void Dispose()

@@ -1,7 +1,6 @@
 using Dameview.Diagnostics;
 using Dameview.Imaging.Animation;
 using Dameview.Imaging.Decoding;
-using Dameview.Win32;
 
 namespace Dameview.Imaging.Loading;
 
@@ -83,8 +82,8 @@ internal sealed class RasterImageFormat(
         public LoadedImage? Load(string path, ImageLoadContext context) =>
             format.Load(decoder, path, context);
 
-        public ClipboardBitmap DecodeClipboardBitmap(string path, CancellationToken cancellationToken) =>
-            decoder.DecodeClipboardBitmap(path, cancellationToken);
+        public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>
+            decoder.OpenExport(path, cancellationToken);
 
         public void Dispose() => decoder.Dispose();
     }
