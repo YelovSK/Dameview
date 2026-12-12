@@ -40,11 +40,11 @@ internal sealed class TiledImageRepresentation(IImageTileSource source)
     protected override void DisposeCore() => Source.Dispose();
 }
 
-internal sealed class AnimatedImageRepresentation(IAnimationSession animation)
+internal sealed class AnimatedImageRepresentation(IAnimationSession animation, TimeProvider? timeProvider = null)
     : ImageRepresentation(animation.FirstFrame.Image.Width, animation.FirstFrame.Image.Height)
 {
     internal IAnimationSession Animation { get; } = animation;
-    internal AnimatedImagePlayer Player { get; } = new(animation);
+    internal AnimatedImagePlayer Player { get; } = new(animation, timeProvider);
 
     protected override void DisposeCore() => Animation.Dispose();
 }
