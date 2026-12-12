@@ -1,4 +1,5 @@
 using Dameview.Imaging.Decoding;
+using Microsoft.Win32.SafeHandles;
 using Vortice.Mathematics;
 using Vortice.WIC;
 
@@ -95,6 +96,7 @@ internal sealed class WicImageTileSource : IImageTileSource
         private readonly IWICImagingFactory2 _factory;
         private readonly int _width;
         private readonly int _height;
+        private SafeFileHandle? _file;
         private IWICBitmapDecoder? _decoder;
         private IWICBitmapFrameDecode? _frame;
         private bool _disposed;
@@ -106,10 +108,9 @@ internal sealed class WicImageTileSource : IImageTileSource
             _height = height;
             try
             {
-                _decoder = _factory.CreateDecoderFromFileName(
-                    path,
-                    FileAccess.Read,
-                    DecodeOptions.CacheOnDemand);
+                _file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                _decoder = _factory.CreateDecoderFromFileHandle(
+                    (nuint)_file.DangerousGetHandle(), null, DecodeOptions.CacheOnDemand);
                 _frame = _decoder.GetFrame(0);
             }
             catch
@@ -148,6 +149,8 @@ internal sealed class WicImageTileSource : IImageTileSource
             _frame = null;
             _decoder?.Dispose();
             _decoder = null;
+            _file?.Dispose();
+            _file = null;
             _factory.Dispose();
         }
     }

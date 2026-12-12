@@ -11,6 +11,22 @@ namespace Dameview.Tests.UI;
 public sealed class TileDecodeSchedulerTests
 {
     [TestMethod]
+    public void LaterViewportsReuseTheWorkerDecoder()
+    {
+        using var source = new TestTileSource((_, _) => TestTileSource.CreateImage());
+        using var posted = new BlockingCollection<Action>();
+        using var scheduler = new TileDecodeScheduler(source, new FakeUploader(), (_, _) => { },
+            maximumWorkers: 1, uiContext: new WindowSynchronizationContext(posted.Add));
+        for (int x = 0; x < 5; x++)
+        {
+            scheduler.ReplaceRequests([new ImageTile(x, 0, 1, 1)]);
+            TakePostedAction(posted)();
+        }
+
+        Assert.AreEqual(1, source.CreatedDecoders);
+    }
+
+    [TestMethod]
     public void ReplacesPendingViewportWorkAndUsesBoundedWorkers()
     {
         const int workerCount = 2;

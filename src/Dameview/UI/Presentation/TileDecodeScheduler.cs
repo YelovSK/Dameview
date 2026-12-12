@@ -1,6 +1,7 @@
 using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
+using Dameview.Win32;
 
 namespace Dameview.UI.Presentation;
 
@@ -21,6 +22,7 @@ internal sealed class TileDecodeScheduler : IDisposable
     private readonly List<ImageTile> _pending = [];
     private readonly HashSet<ImageTile> _scheduled = [];
     private readonly CancellationTokenSource _cancellation = new();
+    private ComWorkerQueue<Worker>? _workers;
     private int _activeWorkers;
     private bool _disposed;
 
@@ -66,29 +68,29 @@ internal sealed class TileDecodeScheduler : IDisposable
                 }
             }
 
+            StartAvailableWorkers();
         }
-
-        StartAvailableWorkers();
     }
 
-    private void ProcessRequests()
+    private sealed class Worker(IImageTileSource source) : IDisposable
     {
-        CancellationToken token = _cancellation.Token;
-        if (!TryTakeNext(out ImageTile tile))
-        {
-            FinishWorker();
-            return;
-        }
+        private IImageTileDecoder? _decoder;
 
+        internal IImageTileDecoder Decoder => _decoder ??= source.CreateTileDecoder();
+
+        public void Dispose() => _decoder?.Dispose();
+    }
+
+    private void ProcessRequests(Worker worker, CancellationToken token)
+    {
         try
         {
-            using IImageTileDecoder decoder = _source.CreateTileDecoder();
-            while (!token.IsCancellationRequested)
+            while (!token.IsCancellationRequested && TryTakeNext(out ImageTile tile))
             {
                 try
                 {
                     IUploadedBitmap uploaded;
-                    using (DecodedImageUpload image = decoder.DecodeTile(tile, token))
+                    using (DecodedImageUpload image = worker.Decoder.DecodeTile(tile, token))
                     {
                         uploaded = _uploader.Upload(image);
                     }
@@ -103,45 +105,31 @@ internal sealed class TileDecodeScheduler : IDisposable
                 {
                     Publish(tile, null, token);
                 }
-
-                if (!TryTakeNext(out tile))
-                {
-                    return;
-                }
             }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch
-        {
-            Publish(tile, null, token);
         }
         finally
         {
-            FinishWorker();
+            lock (_gate)
+            {
+                _activeWorkers--;
+                StartAvailableWorkers();
+            }
         }
     }
 
     private void StartAvailableWorkers()
     {
-        int workersToStart;
-        lock (_gate)
+        int count = Math.Min(_pending.Count, _maximumWorkers - _activeWorkers);
+        if (count == 0)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            workersToStart = Math.Min(
-                _pending.Count,
-                _maximumWorkers - _activeWorkers);
-            _activeWorkers += workersToStart;
+            return;
         }
 
-        for (int index = 0; index < workersToStart; index++)
+        _workers ??= new ComWorkerQueue<Worker>("Tile decoder", _maximumWorkers, () => new Worker(_source));
+        _activeWorkers += count;
+        for (int i = 0; i < count; i++)
         {
-            _ = Task.Run(ProcessRequests);
+            _ = _workers.Enqueue(ProcessRequests, cancellationToken: _cancellation.Token);
         }
     }
 
@@ -160,16 +148,6 @@ internal sealed class TileDecodeScheduler : IDisposable
             _pending.RemoveAt(index);
             return true;
         }
-    }
-
-    private void FinishWorker()
-    {
-        lock (_gate)
-        {
-            _activeWorkers--;
-        }
-
-        StartAvailableWorkers();
     }
 
     private void Publish(
@@ -229,6 +207,7 @@ internal sealed class TileDecodeScheduler : IDisposable
         }
 
         _cancellation.Cancel();
+        _workers?.Dispose();
         _cancellation.Dispose();
     }
 }

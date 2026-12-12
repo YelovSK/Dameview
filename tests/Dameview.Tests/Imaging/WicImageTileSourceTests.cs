@@ -64,6 +64,9 @@ public sealed class WicImageTileSourceTests
             CollectionAssert.AreEqual(
                 Crop(fullMip.Span.ToArray(), mipWidth, mipX, mipY, mipTileWidth, mipTileHeight),
                 mipTile.Span.ToArray());
+
+            // A retained tile decoder must not prevent deleting the displayed file.
+            File.Delete(path);
         }
         finally
         {
