@@ -4,12 +4,12 @@ using Dameview.Imaging.Decoding;
 namespace Dameview.Tests.Imaging;
 
 [TestClass]
-public sealed class ImageDecoderTests
+public sealed class WicDecoderTests
 {
     [TestMethod]
     public void ParsesWicFileExtensionLists()
     {
-        HashSet<string> extensions = ImageDecoder.ParseFileExtensions("*.jpg, *.JPEG;*.png\0");
+        HashSet<string> extensions = WicDecoder.ParseFileExtensions("*.jpg, *.JPEG;*.png\0");
 
         CollectionAssert.AreEquivalent(
             new[] { ".jpg", ".jpeg", ".png" },
@@ -22,10 +22,10 @@ public sealed class ImageDecoderTests
         string path = await WriteSamplePngAsync(PastReadFirstSize);
         try
         {
-            using var decoder = new ImageDecoder();
-            using var tooSmall = new ImageDecoder(maxInMemoryFileBytes: 0);
-            using ImageDecoder.OpenedImage inMemory = decoder.Open(path);
-            using ImageDecoder.OpenedImage fromFile = tooSmall.Open(path);
+            using var decoder = new WicDecoder();
+            using var tooSmall = new WicDecoder(maxInMemoryFileBytes: 0);
+            using WicDecoder.OpenedImage inMemory = decoder.Open(path);
+            using WicDecoder.OpenedImage fromFile = tooSmall.Open(path);
 
             Assert.IsTrue(inMemory.ReadIntoMemory());
             Assert.IsFalse(fromFile.ReadIntoMemory());
@@ -46,8 +46,8 @@ public sealed class ImageDecoderTests
         string path = await WriteSamplePngAsync(PastReadFirstSize);
         try
         {
-            using var decoder = new ImageDecoder();
-            using ImageDecoder.OpenedImage opened = decoder.Open(path);
+            using var decoder = new WicDecoder();
+            using WicDecoder.OpenedImage opened = decoder.Open(path);
 
             Assert.ThrowsExactly<OperationCanceledException>(
                 () => opened.ReadIntoMemory(new CancellationToken(canceled: true)));
@@ -66,8 +66,8 @@ public sealed class ImageDecoderTests
         string path = await WriteSamplePngAsync();
         try
         {
-            using var decoder = new ImageDecoder();
-            using ImageDecoder.OpenedImage opened = decoder.Open(path);
+            using var decoder = new WicDecoder();
+            using WicDecoder.OpenedImage opened = decoder.Open(path);
 
             Assert.IsTrue(opened.ReadIntoMemory(new CancellationToken(canceled: true)));
         }
@@ -80,7 +80,7 @@ public sealed class ImageDecoderTests
     [TestMethod]
     public void OpeningMissingFileThrowsFileNotFound()
     {
-        using var decoder = new ImageDecoder();
+        using var decoder = new WicDecoder();
         string missing = Path.Combine(Path.GetTempPath(), $"Dameview.Missing.{Guid.NewGuid():N}.png");
 
         Assert.ThrowsExactly<FileNotFoundException>(() => decoder.Open(missing));
@@ -92,7 +92,7 @@ public sealed class ImageDecoderTests
     private static async Task<string> WriteSamplePngAsync(int padding = 0)
     {
         string path = Path.Combine(Path.GetTempPath(), $"Dameview.Decoder.{Guid.NewGuid():N}.png");
-        await using Stream source = typeof(ImageDecoder).Assembly.GetManifestResourceStream(
+        await using Stream source = typeof(WicDecoder).Assembly.GetManifestResourceStream(
             "Dameview.Assets.dameview.png")!;
         await using FileStream destination = File.Create(path);
         await source.CopyToAsync(destination);

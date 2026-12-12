@@ -22,11 +22,10 @@ internal sealed class BenchmarkViewer : IDisposable
 
     internal BenchmarkViewer(long cacheBytes)
     {
-        var backend = new WindowsImageLoadingBackend();
         Pipeline = new ImagePipeline(
             _pump,
             _gpu,
-            (new FileImageSource(backend, new ImageRepresentationPolicy(D2DBitmapFactory.MaximumTextureDimension)),
+            (new FileImageSource(ImageFormats.CreateDefault()),
                 new RenderBitmapCache(cacheBytes)),
             (new ShellThumbnailSource(), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
     }

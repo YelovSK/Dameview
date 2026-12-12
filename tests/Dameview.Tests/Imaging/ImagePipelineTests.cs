@@ -237,15 +237,15 @@ public sealed class ImagePipelineTests
     public void PreloadsThatWouldNotFitAreSkippedBeforeDecoding()
     {
         var decoded = new ConcurrentQueue<string>();
-        var source = new FileImageSource(
-            new FakeImageLoadingBackend(() => new FakeImageDecoder(
+        var source = new FileImageSource(new RasterImageFormat(
+            new FakeRasterCodec(() => new FakeRasterDecoder(
                 path =>
                 {
                     decoded.Enqueue(path);
-                    return path == "small" ? FakeImageDecoder.CreateImage() : FakeImageDecoder.CreateImage(10, 10);
+                    return path == "small" ? FakeRasterDecoder.CreateImage() : FakeRasterDecoder.CreateImage(10, 10);
                 },
                 path => path == "small" ? new ImageInfo(1, 1, 1) : new ImageInfo(10, 10, 1))),
-            PipelineHarness.TestPolicy);
+            PipelineHarness.TestPolicy));
         // 400 bytes for each of the large three and 4 for the small one, so only two large ones fit.
         using var harness = new PipelineHarness(source, fullCacheBytes: 900);
         var delivered = new List<ImageLoadResult>();
@@ -271,17 +271,17 @@ public sealed class ImagePipelineTests
     public void PreloadSkipsImagesThatRequireTiling()
     {
         var decoded = new ConcurrentQueue<string>();
-        var source = new FileImageSource(
-            new FakeImageLoadingBackend(
-                () => new FakeImageDecoder(
+        var source = new FileImageSource(new RasterImageFormat(
+            new FakeRasterCodec(
+                () => new FakeRasterDecoder(
                     path =>
                     {
                         decoded.Enqueue(path);
-                        return FakeImageDecoder.CreateImage();
+                        return FakeRasterDecoder.CreateImage();
                     },
                     path => path == "large" ? new ImageInfo(20_000, 10_000, 1) : new ImageInfo(1, 1, 1)),
                 openTiledImage: _ => throw new AssertFailedException("Opened a tiled image for a preload.")),
-            PipelineHarness.TestPolicy);
+            PipelineHarness.TestPolicy));
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 

@@ -9,7 +9,7 @@ using Vortice.WIC;
 
 namespace Dameview.Imaging.Decoding;
 
-internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.DefaultMaxInMemoryFileBytes) : IImageDecoder
+internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMaxInMemoryFileBytes) : IRasterDecoder
 {
     internal const int DefaultMaxInMemoryFileBytes = 64 * 1024 * 1024;
     private const int FileReadChunkBytes = 4 * 1024 * 1024;
@@ -237,14 +237,14 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
         return extensions;
     }
 
-    ClipboardBitmap IImageDecoder.DecodeClipboardBitmap(
+    ClipboardBitmap IRasterDecoder.DecodeClipboardBitmap(
         string path,
         CancellationToken cancellationToken)
     {
         return DecodeClipboardBitmap(path, cancellationToken);
     }
 
-    IOpenedImage IImageDecoder.Open(string path) => Open(path);
+    IOpenedImage IRasterDecoder.Open(string path) => Open(path);
 
     internal sealed class OpenedImage : IOpenedImage
     {
@@ -253,13 +253,13 @@ internal sealed class ImageDecoder(int maxInMemoryFileBytes = ImageDecoder.Defau
         // even when the image turns out not to need it.
         private const int ReadFirstFileBytes = 4 * 1024 * 1024;
 
-        private readonly ImageDecoder _owner;
+        private readonly WicDecoder _owner;
         private SafeFileHandle? _file;
         private InMemoryFile? _inMemory;
         private IWICBitmapDecoder? _decoder;
         private IWICBitmapFrameDecode? _frame;
 
-        internal OpenedImage(ImageDecoder owner, SafeFileHandle file)
+        internal OpenedImage(WicDecoder owner, SafeFileHandle file)
         {
             _owner = owner;
             _file = file;

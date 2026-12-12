@@ -23,7 +23,7 @@ public sealed class WicWebpAnimationDecoderTests
         try
         {
             File.WriteAllBytes(path, Convert.FromBase64String(StaticImage));
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             try
             {
                 Assert.AreEqual(1, ReadFrameCount(decoder, path));
@@ -49,9 +49,9 @@ public sealed class WicWebpAnimationDecoderTests
         string path = WriteAnimation((ushort)loops);
         try
         {
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             Assert.AreEqual(4, ReadFrameCount(decoder, path));
-            var backend = new WindowsImageLoadingBackend();
+            var backend = new WicRasterCodec();
             Assert.IsTrue(backend.SupportsAnimation(path));
             using IAnimationSession session = backend.OpenAnimation(path);
             Assert.IsTrue(session.IsAnimated);
@@ -128,7 +128,7 @@ public sealed class WicWebpAnimationDecoderTests
         try
         {
             File.WriteAllBytes(path, Convert.FromBase64String(StaticImage));
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             Assert.AreEqual(1, ReadFrameCount(decoder, path));
             using IAnimationSession session = new WicWebpAnimationDecoder().Open(path);
             Assert.IsFalse(session.IsAnimated);
@@ -156,9 +156,9 @@ public sealed class WicWebpAnimationDecoderTests
         return path;
     }
 
-    private static int ReadFrameCount(ImageDecoder decoder, string path)
+    private static int ReadFrameCount(WicDecoder decoder, string path)
     {
-        using ImageDecoder.OpenedImage image = decoder.Open(path);
+        using WicDecoder.OpenedImage image = decoder.Open(path);
         return image.Info.FrameCount;
     }
 }

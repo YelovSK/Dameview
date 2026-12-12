@@ -121,7 +121,7 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
             using Stream stream = typeof(AppIcon).Assembly.GetManifestResourceStream(
                 "Dameview.Assets.dameview.png")
                 ?? throw new InvalidOperationException("The embedded application icon could not be found.");
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             return D2DBitmapFactory.Create(deviceContext, decoder.Decode(stream));
         }
     }

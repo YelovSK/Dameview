@@ -42,7 +42,7 @@ public sealed class SampleImage
             return s_all;
         }
 
-        using var decoder = new ImageDecoder();
+        using var decoder = new WicDecoder();
         HashSet<string> extensions = decoder.GetProbablySupportedExtensions();
         s_all = SourceFolder is null
             ? [.. Directory.EnumerateFiles(GeneratedFolder)
@@ -64,7 +64,7 @@ public sealed class SampleImage
     // Telling animated files apart means opening them, so only a spread of sizes is looked at.
     private static SampleImage[] PickFrom(string folder, HashSet<string> extensions)
     {
-        var backend = new WindowsImageLoadingBackend();
+        var backend = new WicRasterCodec();
         Directory.CreateDirectory(PickedFolder);
         return [.. Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
             .Where(path => extensions.Contains(Path.GetExtension(path)))

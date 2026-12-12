@@ -22,7 +22,7 @@ internal sealed class FreshFiles
         _reuse = reuse;
         if (extensions is null)
         {
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             extensions = decoder.GetProbablySupportedExtensions();
         }
 

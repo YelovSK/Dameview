@@ -145,9 +145,9 @@ internal sealed class FakeLoadContext(
     internal override void EndFileRead() => FileReadEnded = true;
 }
 
-internal sealed class FakeImageDecoder(
+internal sealed class FakeRasterDecoder(
     Func<string, DecodedImage> decode,
-    Func<string, ImageInfo>? getInfo = null) : IImageDecoder
+    Func<string, ImageInfo>? getInfo = null) : IRasterDecoder
 {
     public IOpenedImage Open(string path) =>
         new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), () => decode(path));
@@ -185,12 +185,16 @@ internal sealed class FakeImageDecoder(
     }
 }
 
-internal sealed class FakeImageLoadingBackend(
-    Func<IImageDecoder> createDecoder,
+internal sealed class FakeRasterCodec(
+    Func<IRasterDecoder> createDecoder,
     IAnimatedImageDecoder? animatedDecoder = null,
-    Func<string, IImageTileSource>? openTiledImage = null) : IImageLoadingBackend
+    Func<string, IImageTileSource>? openTiledImage = null) : IRasterCodec
 {
-    public IImageDecoder CreateDecoder() => createDecoder();
+    public bool CanOpen(string path) => true;
+
+    public IEnumerable<string> GetExtensions() => [];
+
+    public IRasterDecoder CreateDecoder() => createDecoder();
 
     public IImageTileSource OpenTiledImage(string path) =>
         openTiledImage?.Invoke(path)
@@ -213,7 +217,7 @@ internal sealed class FakeAnimatedImageDecoder(Func<string, IAnimationSession> o
 internal sealed class FakeAnimationSession : IAnimationSession
 {
     public AnimationFrame FirstFrame { get; } =
-        new(FakeImageDecoder.CreateImage(), TimeSpan.FromMilliseconds(100));
+        new(FakeRasterDecoder.CreateImage(), TimeSpan.FromMilliseconds(100));
 
     public bool IsAnimated => true;
     public bool IsComplete => false;

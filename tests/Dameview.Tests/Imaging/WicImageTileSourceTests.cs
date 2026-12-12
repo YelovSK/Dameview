@@ -13,7 +13,7 @@ public sealed class WicImageTileSourceTests
         string path = Path.Combine(Path.GetTempPath(), $"Dameview.Tile.{Guid.NewGuid():N}.png");
         try
         {
-            await using (Stream source = typeof(ImageDecoder).Assembly.GetManifestResourceStream(
+            await using (Stream source = typeof(WicDecoder).Assembly.GetManifestResourceStream(
                 "Dameview.Assets.dameview.png")!)
             await using (FileStream destination = File.Create(path))
             {
@@ -22,9 +22,9 @@ public sealed class WicImageTileSourceTests
 
             using IImageTileSource tiles = WicImageTileSource.Open(path);
             using IImageTileDecoder tileDecoder = tiles.CreateTileDecoder();
-            using var decoder = new ImageDecoder();
+            using var decoder = new WicDecoder();
             DecodedImage fullImage = decoder.Decode(path);
-            using ImageDecoder.OpenedImage opened = decoder.Open(path);
+            using WicDecoder.OpenedImage opened = decoder.Open(path);
             using DecodedImageUpload upload = opened.DecodeUpload();
             Assert.AreEqual(fullImage.Width, upload.Width);
             Assert.AreEqual(fullImage.Height, upload.Height);

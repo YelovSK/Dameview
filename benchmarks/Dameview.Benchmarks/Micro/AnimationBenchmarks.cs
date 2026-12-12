@@ -13,7 +13,7 @@ namespace Dameview.Benchmarks.Micro;
 [IterationCount(5)]
 public class AnimationBenchmarks
 {
-    private readonly WindowsImageLoadingBackend _backend = new();
+    private readonly WicRasterCodec _backend = new();
 
     [ParamsSource(nameof(Images))]
     public SampleImage Image { get; set; } = null!;

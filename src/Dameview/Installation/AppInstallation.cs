@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Dameview.Diagnostics;
-using Dameview.Imaging.Decoding;
+using Dameview.Imaging.Loading;
 using Dameview.Win32;
 
 namespace Dameview.Installation;
@@ -158,8 +158,7 @@ internal static class AppInstallation
 
     internal static void Install(string sourcePath)
     {
-        using var imageDecoder = new ImageDecoder();
-        IEnumerable<string> supportedExtensions = imageDecoder.GetProbablySupportedExtensions();
+        IEnumerable<string> supportedExtensions = ImageFormats.CreateDefault().GetExtensions();
         Directory.CreateDirectory(InstallDirectory);
         Log.Info("Installation", "Staging executable.");
         File.Copy(sourcePath, StagedExecutablePath, overwrite: true);

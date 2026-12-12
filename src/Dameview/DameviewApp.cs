@@ -4,7 +4,6 @@ using Dameview.App;
 using Dameview.Commands;
 using Dameview.Diagnostics;
 using Dameview.Imaging;
-using Dameview.Imaging.Decoding;
 using Dameview.Imaging.Loading;
 using Dameview.Installation;
 using Dameview.Navigation;
@@ -99,24 +98,20 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         });
 
         _performanceMonitor = new PerformanceMonitor();
-        var imageBackend = new WindowsImageLoadingBackend();
+        var imageFormats = ImageFormats.CreateDefault();
         _imageCache = new RenderBitmapCache(ToBytes(startupSettings.ImageCacheMegabytes));
         var uploader = new BitmapUploader(_renderer);
         _images = new ImagePipeline(
             _uiContext,
             uploader,
-            (new FileImageSource(
-                    imageBackend,
-                    new ImageRepresentationPolicy(D2DBitmapFactory.MaximumTextureDimension)),
-                _imageCache),
+            (new FileImageSource(imageFormats), _imageCache),
             (new ShellThumbnailSource(), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
         // What is cached when the hardware device arrives gets copied across on the window thread,
         // and nobody is looking at a preload yet.
         _images.HoldPreloads();
-        using var imageDecoder = new ImageDecoder();
-        HashSet<string> decodableExtensions = imageDecoder.GetProbablySupportedExtensions();
+        HashSet<string> decodableExtensions = new(imageFormats.GetExtensions(), StringComparer.OrdinalIgnoreCase);
         StartupTrace.Mark("wic");
-        _files = new FileActions(_window.Handle, imageBackend.CreateDecoder, _toasts, decodableExtensions);
+        _files = new FileActions(_window.Handle, imageFormats.CreateDecoder, _toasts, decodableExtensions);
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> decodableExtensionLookup =
             decodableExtensions.GetAlternateLookup<ReadOnlySpan<char>>();
         var folderScanner = new FolderScanner(

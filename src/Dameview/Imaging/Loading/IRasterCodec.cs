@@ -3,11 +3,15 @@ using Dameview.Imaging.Decoding;
 
 namespace Dameview.Imaging.Loading;
 
-/// <summary>Platform-specific image operations that the image sources are built on.</summary>
-internal interface IImageLoadingBackend
+/// <summary>The decoders of a pixel-based format, which <see cref="RasterImageFormat"/> builds on.</summary>
+internal interface IRasterCodec
 {
+    public bool CanOpen(string path);
+
+    public IEnumerable<string> GetExtensions();
+
     /// <summary>Creates a decoder whose lifetime is owned by the caller.</summary>
-    public IImageDecoder CreateDecoder();
+    public IRasterDecoder CreateDecoder();
 
     /// <summary>Opens a self-contained tiled source. The caller owns the returned source.</summary>
     public IImageTileSource OpenTiledImage(string path);

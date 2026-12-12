@@ -46,7 +46,7 @@ internal sealed class WicImageTileSource : IImageTileSource
         int height = frame.Size.Height;
         (int overviewWidth, int overviewHeight) = CalculateOverviewSize(width, height);
         DecodedImageUpload overview = DecodeSource(factory, frame, overviewWidth, overviewHeight);
-        return new WicImageTileSource(fullPath, width, height, ImageDecoder.GetOrientation(frame), overview);
+        return new WicImageTileSource(fullPath, width, height, WicDecoder.GetOrientation(frame), overview);
     }
 
     public IImageTileDecoder CreateTileDecoder()

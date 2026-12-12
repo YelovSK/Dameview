@@ -10,7 +10,7 @@ namespace Dameview.Benchmarks.Micro;
 /// </summary>
 public class DecodeBenchmarks
 {
-    private ImageDecoder _decoder = null!;
+    private WicDecoder _decoder = null!;
 
     [ParamsSource(nameof(Images))]
     public SampleImage Image { get; set; } = null!;
@@ -20,7 +20,7 @@ public class DecodeBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _decoder = new ImageDecoder();
+        _decoder = new WicDecoder();
         _ = File.ReadAllBytes(Image.FilePath);
     }
 
@@ -30,7 +30,7 @@ public class DecodeBenchmarks
     [Benchmark]
     public int OpenAndDecode()
     {
-        using ImageDecoder.OpenedImage opened = _decoder.Open(Image.FilePath);
+        using WicDecoder.OpenedImage opened = _decoder.Open(Image.FilePath);
         opened.ReadIntoMemory();
         using DecodedImageUpload upload = opened.DecodeUpload();
         return upload.Width;

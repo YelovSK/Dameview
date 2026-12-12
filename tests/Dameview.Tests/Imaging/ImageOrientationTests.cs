@@ -69,7 +69,7 @@ public sealed class ImageOrientationTests
         foreach ((int exif, byte[] expectedIds) in ShownIdsByExif)
         {
             using IWICBitmapFlipRotator rotator = factory.CreateBitmapFlipRotator();
-            rotator.Initialize(bitmap, ImageDecoder.GetTransformOptions(ImageOrientation.FromExif(exif)));
+            rotator.Initialize(bitmap, WicDecoder.GetTransformOptions(ImageOrientation.FromExif(exif)));
             byte[] shown = new byte[stored.Length];
             rotator.CopyPixels((uint)(rotator.Size.Width * 4), shown);
 

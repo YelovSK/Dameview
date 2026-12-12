@@ -4,7 +4,7 @@ using Dameview.Win32;
 namespace Dameview.Imaging.Decoding;
 
 /// <summary>Reads metadata and decodes still images into CPU-backed pixel data.</summary>
-internal interface IImageDecoder : IDisposable
+internal interface IRasterDecoder : IDisposable
 {
     /// <summary>
     /// Reads the image's header, keeping the file open so the pixels can be decoded without
