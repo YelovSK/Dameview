@@ -7,7 +7,7 @@ namespace Dameview.Tests.Imaging;
 public sealed class WicGifAnimationDecoderTests
 {
     [TestMethod]
-    public void ComposesOffsetFramesAndPlaysTheConfiguredNumberOfLoops()
+    public void ComposesOffsetFramesAndReadsTheLoopCount()
     {
         string path = Path.GetTempFileName();
         try
@@ -15,24 +15,20 @@ public sealed class WicGifAnimationDecoderTests
             File.WriteAllBytes(path, Convert.FromBase64String(
                 "R0lGODlhBAABAIAAAAAAAP8AACH/C05FVFNDQVBFMi4wAwEBAAAh+QQFAQAAACwAAAAAAQABAAACAkwBACH5BAkBAAAALAEAAAABAAEAAAICTAEAIfkEDQEAAAAsAgAAAAEAAQAAAgJMAQAh+QQFAQAAACwDAAAAAQABAAACAkwBADs="));
 
-            using IAnimationSession animation = new WicGifAnimationDecoder().Open(path);
-            var frames = new List<AnimationFrame> { animation.FirstFrame };
+            using IAnimationSession animation = new WicGifAnimationDecoder().Open(path, long.MaxValue);
             Assert.IsTrue(SpinWait.SpinUntil(() =>
             {
-                while (animation.TryGetReadyFrame(out AnimationFrame frame))
+                while (animation.TryGetNextFrame(out _))
                 {
-                    frames.Add(frame);
                 }
 
-                return animation.IsComplete;
+                return animation.HasAllFrames;
             }, TimeSpan.FromSeconds(5)));
-            while (animation.TryGetReadyFrame(out AnimationFrame frame))
-            {
-                frames.Add(frame);
-            }
 
             Assert.IsNull(animation.Error);
-            Assert.HasCount(8, frames);
+            Assert.AreEqual(4, animation.FrameCount);
+            Assert.AreEqual(2, animation.LoopCount);
+            AnimationFrame[] frames = [.. Enumerable.Range(0, 4).Select(animation.GetFrame)];
             Assert.IsTrue(frames.All(frame => frame.Image.Width == 4 && frame.Image.Height == 1));
             CollectionAssert.AreEqual(new byte[] { 255, 255, 0, 0 }, Alpha(frames[1].Image));
             CollectionAssert.AreEqual(new byte[] { 255, 0, 255, 0 }, Alpha(frames[2].Image));

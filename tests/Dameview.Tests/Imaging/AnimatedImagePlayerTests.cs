@@ -143,10 +143,72 @@ public sealed class AnimatedImagePlayerTests
         Assert.IsNull(player.NextFrameDelay);
     }
 
+    [TestMethod]
+    public void HeldFramesRepeatForever()
+    {
+        var session = new FakeSession(Frame(1), Frame(2), Frame(3)) { LoopCount = 0 };
+        session.HoldAllFrames();
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        byte[] shown = new byte[7];
+        for (int index = 0; index < shown.Length; index++)
+        {
+            shown[index] = player.CurrentImage.Pixels[0];
+            time.Advance(TimeSpan.FromMilliseconds(10));
+            player.Update();
+        }
+
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 1, 2, 3, 1 }, shown);
+    }
+
+    [TestMethod]
+    public void StopsOnTheLastFrameAfterTheFilesLoopCount()
+    {
+        var session = new FakeSession(Frame(1), Frame(2)) { LoopCount = 2 };
+        session.HoldAllFrames();
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        for (int step = 0; step < 3; step++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(10));
+            Assert.IsTrue(player.Update());
+        }
+
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.IsFalse(player.Update());
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
+        Assert.IsNull(player.NextFrameDelay);
+    }
+
+    [TestMethod]
+    public void KeepsItsPlaceWhenTheSessionStartsHoldingAllFrames()
+    {
+        var session = new FakeSession(Frame(1), Frame(2), Frame(3), Frame(4)) { LoopCount = 0 };
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        player.Update();
+        session.HoldAllFrames();
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        player.Update();
+
+        Assert.AreEqual(3, player.CurrentImage.Pixels[0]);
+    }
+
     private static DecodedImage Image(byte value) => new(1, 1, 4, [value, value, value, value]);
 
+    private static AnimationFrame Frame(byte value) => new(Image(value), TimeSpan.FromMilliseconds(10));
+
+    // Streams the given frames once, like a session still decoding its first loop.
     private sealed class FakeSession : IAnimationSession
     {
+        private readonly AnimationFrame[] _all;
         private readonly Queue<AnimationFrame> _frames;
 
         internal FakeSession(AnimationFrame first, params AnimationFrame[] frames)
@@ -158,24 +220,27 @@ public sealed class AnimatedImagePlayerTests
         {
             FirstFrame = first;
             Error = error;
+            _all = [first, .. frames];
             _frames = new Queue<AnimationFrame>(frames);
+            FrameCount = error is null ? _all.Length : _all.Length + 1;
         }
 
         public AnimationFrame FirstFrame { get; }
-        public bool IsAnimated => true;
-        public bool IsComplete => _frames.Count == 0;
+        public int FrameCount { get; }
+        public int LoopCount { get; init; } = 1;
+        public bool HasAllFrames { get; private set; }
+        public bool IsComplete => HasAllFrames || Error is not null;
         public Exception? Error { get; }
 
-        public bool TryGetReadyFrame(out AnimationFrame frame)
+        internal void HoldAllFrames()
         {
-            if (_frames.TryDequeue(out frame!))
-            {
-                return true;
-            }
-
-            frame = null!;
-            return false;
+            HasAllFrames = true;
+            _frames.Clear();
         }
+
+        public bool TryGetNextFrame(out AnimationFrame frame) => _frames.TryDequeue(out frame!);
+
+        public AnimationFrame GetFrame(int index) => _all[index];
 
         public void Dispose()
         {

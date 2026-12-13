@@ -329,11 +329,15 @@ public sealed class ImagePresenterLifecycleTests
         private readonly Queue<AnimationFrame> _frames = new(frames);
 
         public AnimationFrame FirstFrame { get; } = first;
-        public bool IsAnimated => true;
+        public int FrameCount => frames.Length + 1;
+        public int LoopCount => 0;
+        public bool HasAllFrames => false;
         public bool IsComplete => false;
         public Exception? Error => null;
 
-        public bool TryGetReadyFrame(out AnimationFrame frame) => _frames.TryDequeue(out frame!);
+        public bool TryGetNextFrame(out AnimationFrame frame) => _frames.TryDequeue(out frame!);
+
+        public AnimationFrame GetFrame(int index) => throw new InvalidOperationException();
 
         public void Dispose()
         {

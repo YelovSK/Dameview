@@ -40,7 +40,8 @@ internal sealed class RasterImageFormat(
         switch (kind)
         {
             case ImageRepresentationKind.Animated:
-                return OpenAnimation(path);
+                // The same share of the cache that a still image may take before it is tiled.
+                return OpenAnimation(path, context.CacheCapacityBytes / 2);
             case ImageRepresentationKind.Tiled:
                 Log.Debug("Image", $"Selected tiled representation for '{path}'.");
                 return new TiledImageRepresentation(codec.OpenTiledImage(path));
@@ -55,12 +56,12 @@ internal sealed class RasterImageFormat(
         }
     }
 
-    private LoadedImage OpenAnimation(string path)
+    private LoadedImage OpenAnimation(string path, long frameCacheCapacityBytes)
     {
-        IAnimationSession? animation = codec.OpenAnimation(path);
+        IAnimationSession? animation = codec.OpenAnimation(path, frameCacheCapacityBytes);
         try
         {
-            if (!animation.IsAnimated)
+            if (animation.FrameCount == 1)
             {
                 Log.Debug("Image", $"Selected static representation for '{path}'.");
                 return DecodedImageUpload.CopyOf(animation.FirstFrame.Image);

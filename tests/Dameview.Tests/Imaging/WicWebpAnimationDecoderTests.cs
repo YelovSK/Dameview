@@ -44,7 +44,7 @@ public sealed class WicWebpAnimationDecoderTests
     [TestMethod]
     [DataRow(1)]
     [DataRow(2)]
-    public void ComposesFramesAndPlaysTheExactNumberOfLoops(int loops)
+    public void ComposesFramesAndReadsTheLoopCount(int loops)
     {
         string path = WriteAnimation((ushort)loops);
         try
@@ -53,25 +53,21 @@ public sealed class WicWebpAnimationDecoderTests
             Assert.AreEqual(4, ReadFrameCount(decoder, path));
             var backend = new WicRasterCodec();
             Assert.IsTrue(backend.SupportsAnimation(path));
-            using IAnimationSession session = backend.OpenAnimation(path);
-            Assert.IsTrue(session.IsAnimated);
-            var frames = new List<AnimationFrame> { session.FirstFrame };
+            using IAnimationSession session = backend.OpenAnimation(path, long.MaxValue);
+            Assert.AreEqual(4, session.FrameCount);
+            Assert.AreEqual(loops, session.LoopCount);
             Assert.IsTrue(SpinWait.SpinUntil(() =>
             {
-                while (session.TryGetReadyFrame(out AnimationFrame frame))
+                while (session.TryGetNextFrame(out _))
                 {
-                    frames.Add(frame);
                 }
 
-                return session.IsComplete;
+                return session.HasAllFrames;
             }, TimeSpan.FromSeconds(5)));
-            while (session.TryGetReadyFrame(out AnimationFrame frame))
-            {
-                frames.Add(frame);
-            }
 
+            Assert.IsTrue(SpinWait.SpinUntil(() => session.IsComplete, TimeSpan.FromSeconds(5)));
             Assert.IsNull(session.Error);
-            Assert.HasCount(4 * loops, frames);
+            AnimationFrame[] frames = [.. Enumerable.Range(0, 4).Select(session.GetFrame)];
             byte[][] expected =
             [
                 [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255],
@@ -79,7 +75,7 @@ public sealed class WicWebpAnimationDecoderTests
                 [0, 255, 0, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 255],
                 [0, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 128, 0, 255, 255, 255],
             ];
-            for (int index = 0; index < frames.Count; index++)
+            for (int index = 0; index < frames.Length; index++)
             {
                 Assert.AreEqual(4, frames[index].Image.Width);
                 Assert.AreEqual(1, frames[index].Image.Height);
@@ -94,22 +90,25 @@ public sealed class WicWebpAnimationDecoderTests
     }
 
     [TestMethod]
-    public void InfiniteAnimationRepeatsAndCanBeCancelledWithoutDrainingTheQueue()
+    public void AnimationTooLargeToHoldStreamsRepeatedlyAndCanBeCancelledWithoutDrainingTheQueue()
     {
-        string path = WriteAnimation(0);
+        string path = WriteAnimation(1);
         try
         {
-            using IAnimationSession session = new WicWebpAnimationDecoder().Open(path);
-            int count = 1;
+            using IAnimationSession session = new WicWebpAnimationDecoder().Open(path, frameCacheCapacityBytes: 0);
+            var durations = new List<TimeSpan>();
             Assert.IsTrue(SpinWait.SpinUntil(() =>
             {
-                if (session.TryGetReadyFrame(out _))
+                if (session.TryGetNextFrame(out AnimationFrame frame))
                 {
-                    count++;
+                    durations.Add(frame.Duration);
                 }
 
-                return count >= 12;
+                return durations.Count >= 11;
             }, TimeSpan.FromSeconds(5)));
+            // Frame 11 is the last frame of the third loop, though the file asks for one.
+            Assert.AreEqual(TimeSpan.FromMilliseconds(80), durations[^1]);
+            Assert.IsFalse(session.HasAllFrames);
             Assert.IsFalse(session.IsComplete);
             session.Dispose();
             Assert.IsTrue(SpinWait.SpinUntil(() => session.IsComplete, TimeSpan.FromSeconds(5)));
@@ -130,10 +129,10 @@ public sealed class WicWebpAnimationDecoderTests
             File.WriteAllBytes(path, Convert.FromBase64String(StaticImage));
             using var decoder = new WicDecoder();
             Assert.AreEqual(1, ReadFrameCount(decoder, path));
-            using IAnimationSession session = new WicWebpAnimationDecoder().Open(path);
-            Assert.IsFalse(session.IsAnimated);
-            Assert.IsTrue(session.IsComplete);
-            Assert.IsFalse(session.TryGetReadyFrame(out _));
+            using IAnimationSession session = new WicWebpAnimationDecoder().Open(path, long.MaxValue);
+            Assert.AreEqual(1, session.FrameCount);
+            Assert.IsTrue(session.HasAllFrames);
+            Assert.IsFalse(session.TryGetNextFrame(out _));
             Assert.IsNull(session.Error);
             Assert.AreEqual(4, session.FirstFrame.Image.Width);
             CollectionAssert.AreEqual(

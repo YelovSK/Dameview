@@ -1,7 +1,7 @@
 namespace Dameview.Imaging.Animation;
 
 // Borrows the animation session. The playback position lives here rather than in the
-// presenter, because the session's frame queue cannot rewind when a presenter rebinds.
+// presenter, because a streaming session cannot rewind when a presenter rebinds.
 internal sealed class AnimatedImagePlayer
 {
     private const int MaximumCatchUpFrames = 8;
@@ -9,6 +9,8 @@ internal sealed class AnimatedImagePlayer
     private readonly IAnimationSession _session;
     private readonly TimeProvider _timeProvider;
     private AnimationFrame _current;
+    private int _index;
+    private int _loopsPlayed;
     private double _remainingSeconds;
     private long? _timestamp;
     private bool _finished;
@@ -51,12 +53,21 @@ internal sealed class AnimatedImagePlayer
         int transitions = 0;
         while (_remainingSeconds <= 0.0 && transitions < MaximumCatchUpFrames)
         {
-            if (!_session.TryGetReadyFrame(out AnimationFrame next))
+            int next = (_index + 1) % _session.FrameCount;
+            if (next == 0 && _session.LoopCount != 0 && _loopsPlayed + 1 >= _session.LoopCount)
             {
-                _finished = _session.IsComplete;
-                if (_finished)
+                _finished = true;
+                return transitions > 0;
+            }
+
+            // Read before taking a frame: once the error is set, no more frames will arrive.
+            Exception? error = _session.Error;
+            if (!TryGetFrame(next, out AnimationFrame frame))
+            {
+                if (error is not null)
                 {
-                    Error = _session.Error;
+                    Error = error;
+                    _finished = true;
                 }
                 else
                 {
@@ -66,8 +77,14 @@ internal sealed class AnimatedImagePlayer
                 return transitions > 0;
             }
 
-            _current = next;
-            _remainingSeconds += ToSeconds(next.Duration);
+            if (next == 0)
+            {
+                _loopsPlayed++;
+            }
+
+            _index = next;
+            _current = frame;
+            _remainingSeconds += ToSeconds(frame.Duration);
             transitions++;
         }
 
@@ -77,6 +94,17 @@ internal sealed class AnimatedImagePlayer
         }
 
         return transitions > 0;
+    }
+
+    private bool TryGetFrame(int index, out AnimationFrame frame)
+    {
+        if (_session.HasAllFrames)
+        {
+            frame = _session.GetFrame(index);
+            return true;
+        }
+
+        return _session.TryGetNextFrame(out frame);
     }
 
     private static double ToSeconds(TimeSpan duration)

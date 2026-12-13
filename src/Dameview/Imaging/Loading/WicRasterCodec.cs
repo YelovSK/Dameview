@@ -27,11 +27,11 @@ internal sealed class WicRasterCodec : IRasterCodec
 
     public bool SupportsAnimation(string path) => FindAnimationDecoder(path) is not null;
 
-    public IAnimationSession OpenAnimation(string path)
+    public IAnimationSession OpenAnimation(string path, long frameCacheCapacityBytes)
     {
         IAnimatedImageDecoder decoder = FindAnimationDecoder(path)
             ?? throw new NotSupportedException("The image format does not support animation.");
-        return decoder.Open(path);
+        return decoder.Open(path, frameCacheCapacityBytes);
     }
 
     private static IAnimatedImageDecoder? FindAnimationDecoder(string path)

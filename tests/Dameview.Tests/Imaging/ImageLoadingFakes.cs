@@ -203,8 +203,8 @@ internal sealed class FakeRasterCodec(
 
     public bool SupportsAnimation(string path) => animatedDecoder?.CanDecode(path) == true;
 
-    public IAnimationSession OpenAnimation(string path) =>
-        animatedDecoder?.Open(path)
+    public IAnimationSession OpenAnimation(string path, long frameCacheCapacityBytes) =>
+        animatedDecoder?.Open(path, frameCacheCapacityBytes)
             ?? throw new NotSupportedException("Animation is not configured for this test.");
 }
 
@@ -212,7 +212,7 @@ internal sealed class FakeAnimatedImageDecoder(Func<string, IAnimationSession> o
 {
     public bool CanDecode(string path) => true;
 
-    public IAnimationSession Open(string path) => open(path);
+    public IAnimationSession Open(string path, long frameCacheCapacityBytes) => open(path);
 }
 
 internal sealed class FakeAnimationSession : IAnimationSession
@@ -220,16 +220,20 @@ internal sealed class FakeAnimationSession : IAnimationSession
     public AnimationFrame FirstFrame { get; } =
         new(FakeRasterDecoder.CreateImage(), TimeSpan.FromMilliseconds(100));
 
-    public bool IsAnimated => true;
+    public int FrameCount => 2;
+    public int LoopCount => 0;
+    public bool HasAllFrames => false;
     public bool IsComplete => false;
     public Exception? Error => null;
     public bool IsDisposed { get; private set; }
 
-    public bool TryGetReadyFrame(out AnimationFrame frame)
+    public bool TryGetNextFrame(out AnimationFrame frame)
     {
         frame = null!;
         return false;
     }
+
+    public AnimationFrame GetFrame(int index) => throw new InvalidOperationException();
 
     public void Dispose() => IsDisposed = true;
 }

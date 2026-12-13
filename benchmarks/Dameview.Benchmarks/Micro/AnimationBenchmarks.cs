@@ -27,7 +27,7 @@ public class AnimationBenchmarks
     [Benchmark]
     public int FirstFrame()
     {
-        IAnimationSession session = _backend.OpenAnimation(Image.FilePath);
+        IAnimationSession session = _backend.OpenAnimation(Image.FilePath, frameCacheCapacityBytes: 0);
         int width = session.FirstFrame.Image.Width;
         Close(session);
         return width;
@@ -36,25 +36,22 @@ public class AnimationBenchmarks
     [Benchmark]
     public int OneLoop()
     {
-        IAnimationSession session = _backend.OpenAnimation(Image.FilePath);
+        // Streamed rather than held, so the loop is measured frame by frame as the player takes it.
+        IAnimationSession session = _backend.OpenAnimation(Image.FilePath, frameCacheCapacityBytes: 0);
         AnimationFrame last = session.FirstFrame;
         var spinner = default(SpinWait);
         for (int taken = 1; taken < Image.FrameCount;)
         {
-            // Read first, so that a session that just completed has nothing left to take.
-            bool complete = session.IsComplete;
-            if (session.TryGetReadyFrame(out last))
+            // Read first, so that a session that just failed has nothing left to take.
+            Exception? error = session.Error;
+            if (session.TryGetNextFrame(out last))
             {
                 taken++;
                 spinner.Reset();
             }
-            else if (session.Error is { } error)
+            else if (error is not null)
             {
                 throw error;
-            }
-            else if (complete)
-            {
-                throw new InvalidDataException($"The animation ended after {taken} of {Image.FrameCount} frames.");
             }
             else
             {

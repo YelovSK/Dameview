@@ -21,5 +21,5 @@ internal interface IRasterCodec
     public bool SupportsAnimation(string path);
 
     /// <summary>Opens an animation session. The caller owns the returned session.</summary>
-    public IAnimationSession OpenAnimation(string path);
+    public IAnimationSession OpenAnimation(string path, long frameCacheCapacityBytes);
 }
