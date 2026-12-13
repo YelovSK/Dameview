@@ -24,11 +24,16 @@ internal sealed class StatusPanel : UiElement
     private static readonly UiFont RowFont = new(13.0f);
     private static readonly UiFont ChevronFont = new(10.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
 
+    private const float Spacing = 10.0f;
+
     private readonly SummaryLine _summaryLine;
     private readonly InfoRows _rows;
+    private readonly UiElement? _controls;
 
-    internal StatusPanel(Action toggleExpanded, string toggleLabel, Action<string, string> copyDetail)
+    /// <param name="controls">Shown above the summary while it is present, such as playback controls.</param>
+    internal StatusPanel(Action toggleExpanded, string toggleLabel, Action<string, string> copyDetail, UiElement? controls = null)
     {
+        _controls = controls;
         Transition = new UiTransition(Motion.Smooth, Fade: true, HiddenOffset: new PointF(0.0f, 8.0f));
         IsPresent = false;
         MaxWidth = MaximumWidth;
@@ -44,11 +49,18 @@ internal sealed class StatusPanel : UiElement
             ToolTip = new(toggleLabel),
             HorizontalAlignment = UiAlignment.Center,
         };
-        AddChild(new Surface(new StackPanel(UiOrientation.Vertical, _rows, summary)
+        var stack = new StackPanel(UiOrientation.Vertical, _rows)
         {
             Margin = new UiThickness(HighlightInset),
-            Spacing = 10.0f,
-        })
+            Spacing = Spacing,
+        };
+        if (controls is not null)
+        {
+            stack.Add(controls);
+        }
+
+        stack.Add(summary);
+        AddChild(new Surface(stack)
         {
             CornerRadius = 10.0f,
             Fill = UiSurfaceFill.Overlay,
@@ -68,6 +80,9 @@ internal sealed class StatusPanel : UiElement
     }
 
     internal bool HasMessage => _summaryLine.Status.Message is not null;
+
+    /// <summary>How far above the bottom of the pane the pointer calls for the panel.</summary>
+    internal float PointerReachDips => HeightDips + 24.0f + (_controls is { IsPresent: true } controls ? controls.DesiredSize.Height + Spacing : 0.0f);
 
     internal void SetStatus(ViewerStatus status)
     {
@@ -144,9 +159,12 @@ internal sealed class StatusPanel : UiElement
         string size = status.FileSizeBytes is { } sizeBytes
             ? $"   {FormatFileSize(sizeBytes)}"
             : string.Empty;
+        string frames = status.FrameCount is int frameCount
+            ? $"   {frameCount:N0} frames"
+            : string.Empty;
         return (
             status.FileName,
-            $"{position}{status.ImageWidth} × {status.ImageHeight}{size}   {status.ZoomPercentage}%");
+            $"{position}{status.ImageWidth} × {status.ImageHeight}{size}{frames}   {status.ZoomPercentage}%");
     }
 
     private sealed class SummaryLine : UiElement
@@ -310,4 +328,5 @@ internal readonly record struct ViewerStatus(
     string? Message,
     bool IsError,
     int? FolderIndex,
-    int FolderCount);
+    int FolderCount,
+    int? FrameCount = null);

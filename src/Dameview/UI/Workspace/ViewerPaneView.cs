@@ -1,6 +1,7 @@
 using System.Drawing;
 using Dameview.Commands;
 using Dameview.Imaging;
+using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 using Dameview.UI.Foundation;
@@ -26,6 +27,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     private readonly Overlay _contentOverlay;
     private readonly ToolbarPanel _toolbarPanel;
     private readonly StatusPanel _statusPanel;
+    private readonly PlaybackPanel _playbackPanel;
     private readonly ImageDetailsReader _detailsReader;
     // The image whose info is read or being read; none while the panel is collapsed.
     private string? _infoPath;
@@ -82,10 +84,12 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             VerticalAlignment = UiAlignment.Start,
             Margin = new UiThickness(UiDesign.WindowMargin),
         };
+        _playbackPanel = new PlaybackPanel(commands, pane);
         _statusPanel = new StatusPanel(
             () => Run(AppCommands.ToggleImageInfo, Pane.ActiveTab),
             AppCommands.ToggleImageInfo.Label,
-            copyDetail)
+            copyDetail,
+            _playbackPanel)
         {
             HorizontalAlignment = UiAlignment.Center,
             VerticalAlignment = UiAlignment.End,
@@ -293,6 +297,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         }
 
         SizeF imageSize = HasImage ? _imagePanel.ImageSize : SizeF.Empty;
+        AnimatedImagePlayer? animation = Pane.ActiveSession.Animation;
         _statusPanel.SetStatus(new ViewerStatus(
             _fileName,
             (int)imageSize.Width,
@@ -302,7 +307,9 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             message,
             presentationError is not null || _state.IsError || _state.FolderError is not null,
             _state.CurrentPosition,
-            _state.FolderEntries.Length));
+            _state.FolderEntries.Length,
+            animation?.FrameCount));
+        _playbackPanel.Show(animation);
     }
 
     protected override SizeF MeasureCore(SizeF availableSize)
@@ -320,7 +327,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             && input.Position.X < Bounds.Width
             && input.Position.Y >= 0.0f
             && input.Position.Y < Bounds.Height;
-        _pointerNearStatus = insidePane && input.Position.Y >= Bounds.Height - StatusPanel.HeightDips - 24.0f;
+        _pointerNearStatus = insidePane && input.Position.Y >= Bounds.Height - _statusPanel.PointerReachDips;
         _pointerNearToolbar = insidePane
             && input.Position.Y >= ContentBounds.Y
             && input.Position.Y <= ContentBounds.Y + _toolbarPanel.PointerReachDips;

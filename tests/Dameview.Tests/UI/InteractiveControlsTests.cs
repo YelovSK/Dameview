@@ -194,6 +194,22 @@ public sealed class InteractiveControlsTests
     }
 
     [TestMethod]
+    public void SliderRangeChangesKeepTheValueWithoutReportingIt()
+    {
+        var changes = new List<double>();
+        var slider = new Slider(0.0, 10.0, 1.0, 5.0, changes.Add);
+
+        slider.Maximum = 20.0;
+        Assert.AreEqual(5.0, slider.Value);
+        slider.Maximum = 3.0;
+        Assert.AreEqual(3.0, slider.Value);
+        slider.JumpTo(1.0);
+        Assert.AreEqual(1.0, slider.Value);
+
+        Assert.IsEmpty(changes);
+    }
+
+    [TestMethod]
     public void SliderDraggingSnapsToTheNearestStep()
     {
         var changes = new List<double>();

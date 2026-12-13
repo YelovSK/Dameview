@@ -34,6 +34,14 @@ public sealed class StatusPanelTests
     }
 
     [TestMethod]
+    public void StatusTextIncludesTheFrameCountOfAnAnimation()
+    {
+        (_, string animated) = StatusPanel.GetText(new ViewerStatus("cat.gif", 480, 270, 2048L, 100, null, false, null, 0, FrameCount: 48));
+
+        Assert.Contains("48 frames", animated);
+    }
+
+    [TestMethod]
     public void ClickingSummaryTogglesExpandedAndClickingInfoRowCopiesItsValue()
     {
         int toggles = 0;

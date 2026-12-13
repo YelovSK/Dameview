@@ -278,7 +278,7 @@ public sealed class AnimatedImagePlayerTests
         var session = new FakeSession(Frame(1), Frame(2)) { LoopCount = 0 };
         var time = new ManualTimeProvider();
         var player = new AnimatedImagePlayer(session, time);
-        Assert.IsFalse(player.CanStepBackward);
+        Assert.IsFalse(player.CanSeek);
 
         player.Step(-1);
         Assert.IsFalse(player.Update());
@@ -293,6 +293,29 @@ public sealed class AnimatedImagePlayerTests
         Assert.IsTrue(player.Update());
         Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
         Assert.IsNull(player.NextFrameDelay);
+    }
+
+    [TestMethod]
+    public void SeekingPausesOnTheFrameWhenAllFramesAreHeld()
+    {
+        var session = new FakeSession(Frame(1), Frame(2), Frame(3), Frame(4)) { LoopCount = 0 };
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        player.Seek(2);
+        Assert.IsTrue(player.IsPlaying, "A streaming player cannot seek.");
+
+        session.HoldAllFrames();
+        player.Seek(3);
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(3, player.FrameIndex);
+        Assert.AreEqual(4, player.CurrentImage.Pixels[0]);
+        Assert.IsFalse(player.IsPlaying);
+
+        player.Seek(0);
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(1, player.CurrentImage.Pixels[0]);
     }
 
     private static DecodedImage Image(byte value) => new(1, 1, 4, [value, value, value, value]);

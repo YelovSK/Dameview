@@ -121,7 +121,7 @@ internal static class AppCommands
     internal static readonly Command PreviousFrame = Command.ForTab(
         "previousFrame", "Previous frame", CommandScope.Viewer,
         (_, tab) => tab.Session.Animation?.Step(-1),
-        tab => tab.Session.Animation?.CanStepBackward == true,
+        tab => tab.Session.Animation?.CanSeek == true,
         [new(WindowKey.Comma)]);
 
     internal static readonly Command NextFrame = Command.ForTab(

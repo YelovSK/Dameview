@@ -33,6 +33,7 @@ internal sealed class Slider : InteractiveControl
     // from a click, a key or a jerky drag still look smooth.
     private readonly AnimatedFloat _shownFraction;
     private readonly AnimatedFloat _grabAmount;
+    private double _maximum;
     private bool _dragging;
     // Touchpads scroll in small pieces of a notch, so they add up here until there's a whole step.
     private double _wheelNotches;
@@ -49,7 +50,7 @@ internal sealed class Slider : InteractiveControl
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(minimum, maximum);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step);
         Minimum = minimum;
-        Maximum = maximum;
+        _maximum = maximum;
         Step = step;
         _changed = changed;
         _formatValue = formatValue;
@@ -59,8 +60,24 @@ internal sealed class Slider : InteractiveControl
     }
 
     private double Minimum { get; }
-    private double Maximum { get; }
     private double Step { get; }
+
+    /// <summary>Changing it keeps the value where it is, as far as the new range allows.</summary>
+    internal double Maximum
+    {
+        get => _maximum;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, Minimum);
+            if (_maximum == value)
+            {
+                return;
+            }
+
+            _maximum = value;
+            JumpTo(Value);
+        }
+    }
 
     /// <summary>Setting it snaps to a step but doesn't report a change, since the caller made it.</summary>
     internal double Value
@@ -76,6 +93,16 @@ internal sealed class Slider : InteractiveControl
 
             field = snapped;
             _shownFraction.SetTarget(GetFraction(field));
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Sets the value without gliding the handle there, for a value that moves by itself.</summary>
+    internal void JumpTo(double value)
+    {
+        Value = value;
+        if (_shownFraction.SetValue(GetFraction(Value)))
+        {
             InvalidateVisual();
         }
     }
