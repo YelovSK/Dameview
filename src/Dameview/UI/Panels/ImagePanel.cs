@@ -185,7 +185,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
     {
         CachedBitmapLease cached => new BitmapPresenter(cached.Bitmap, _offscreenContext),
         TiledImageRepresentation tiled => new TiledImagePresenter(_deviceContext, _offscreenContext, tiled.Source, _uploader, InvalidateVisual),
-        AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player),
+        AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player, RequestUpdate),
         _ => throw new NotSupportedException($"Unsupported image representation: {image.GetType().Name}"),
     };
 

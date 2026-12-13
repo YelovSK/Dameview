@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Dameview.Imaging;
+using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 using Dameview.Navigation;
 
@@ -48,6 +49,9 @@ internal sealed class ViewerSession : IDisposable
     internal ViewerSessionState State { get; private set; } = new(null, null, false, null, false, []);
     internal ImageViewport Viewport { get; }
     internal ViewportAnimator Animator { get; }
+
+    internal AnimatedImagePlayer? Animation =>
+        (State.DisplayedImage?.Representation as AnimatedImageRepresentation)?.Player;
 
     /// <summary>Whether next and previous lead to another image, which the name filter may rule out.</summary>
     internal bool HasOtherImages => _folderNavigator.HasOtherMatch;

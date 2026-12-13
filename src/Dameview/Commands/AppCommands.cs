@@ -111,6 +111,25 @@ internal static class AppCommands
         ShowsImage,
         [new(WindowKey.R)]);
 
+    internal static readonly Command TogglePlayback = Command.ForTab(
+        "togglePlayback", "Play or pause animation", CommandScope.Viewer,
+        (_, tab) => tab.Session.Animation?.TogglePlayback(),
+        ShowsAnimation,
+        [new(WindowKey.Space)],
+        repeatsWhileHeld: false);
+
+    internal static readonly Command PreviousFrame = Command.ForTab(
+        "previousFrame", "Previous frame", CommandScope.Viewer,
+        (_, tab) => tab.Session.Animation?.Step(-1),
+        tab => tab.Session.Animation?.CanStepBackward == true,
+        [new(WindowKey.Comma)]);
+
+    internal static readonly Command NextFrame = Command.ForTab(
+        "nextFrame", "Next frame", CommandScope.Viewer,
+        (_, tab) => tab.Session.Animation?.Step(1),
+        ShowsAnimation,
+        [new(WindowKey.Period)]);
+
     internal static readonly Command FlipHorizontal = ForFlip(
         "flipHorizontal", "Flip horizontally",
         static orientation => orientation.FlipHorizontal(),
@@ -257,6 +276,9 @@ internal static class AppCommands
         RotateRight,
         FlipHorizontal,
         FlipVertical,
+        TogglePlayback,
+        PreviousFrame,
+        NextFrame,
         CopyImage,
         CopyFilePath,
         CopyFile,
@@ -285,6 +307,8 @@ internal static class AppCommands
     private static bool HasOtherImages(ViewerTab tab) => tab.Session.HasOtherImages;
 
     private static bool ShowsImage(ViewerTab tab) => tab.Session.State.DisplayedImage is not null;
+
+    private static bool ShowsAnimation(ViewerTab tab) => tab.Session.Animation is not null;
 
     private static Command ForFlip(
         string id,

@@ -10,9 +10,11 @@ internal sealed class AnimatedImagePlayer
     private readonly TimeProvider _timeProvider;
     private AnimationFrame _current;
     private int _index;
-    private int _loopsPlayed;
+    private int _loopsStarted = 1;
+    private int _pendingSteps;
     private double _remainingSeconds;
     private long? _timestamp;
+    private bool _playing = true;
     private bool _finished;
 
     internal AnimatedImagePlayer(IAnimationSession session, TimeProvider? timeProvider = null)
@@ -23,25 +25,74 @@ internal sealed class AnimatedImagePlayer
         _remainingSeconds = ToSeconds(_current.Duration);
     }
 
+    /// <summary>Raised when playing, pausing or stepping needs an <see cref="Update"/> to show.</summary>
+    internal event Action? Changed;
+
     internal DecodedImage CurrentImage => _current.Image;
     internal Exception? Error { get; private set; }
+    internal bool IsPlaying => _playing && !_finished;
 
-    internal TimeSpan? NextFrameDelay => _finished
-        ? null
-        : TimeSpan.FromSeconds(_remainingSeconds > 0.0 ? _remainingSeconds : DecoderPollSeconds);
+    /// <summary>Whether earlier frames can be shown, which needs the whole loop in memory.</summary>
+    internal bool CanStepBackward => _session.HasAllFrames;
+
+    internal TimeSpan? NextFrameDelay
+    {
+        get
+        {
+            if (!IsPlaying)
+            {
+                return _pendingSteps > 0 ? TimeSpan.FromSeconds(DecoderPollSeconds) : null;
+            }
+
+            return TimeSpan.FromSeconds(_remainingSeconds > 0.0 ? _remainingSeconds : DecoderPollSeconds);
+        }
+    }
 
     /// <summary>Stops the clock until the next update, so time spent off screen is not played.</summary>
-    internal void Pause()
+    internal void StopClock()
     {
         _timestamp = null;
     }
 
-    /// <remarks>The first update after construction or <see cref="Pause"/> only starts the clock.</remarks>
+    /// <summary>Pauses, or plays again from the start once the file's loops have all played.</summary>
+    internal void TogglePlayback()
+    {
+        if (IsPlaying)
+        {
+            _playing = false;
+        }
+        else if (Error is null)
+        {
+            _playing = true;
+            if (_finished)
+            {
+                // The last frame of the loop is showing, so the next one starts the first loop.
+                _finished = false;
+                _loopsStarted = 0;
+                _remainingSeconds = 0.0;
+            }
+
+            _timestamp = null;
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Pauses and moves by whole frames, wrapping around the loop.</summary>
+    internal void Step(int frames)
+    {
+        _playing = false;
+        _pendingSteps += frames;
+        Changed?.Invoke();
+    }
+
+    /// <remarks>The first update after construction or <see cref="StopClock"/> only starts the clock.</remarks>
     internal bool Update()
     {
-        if (_finished)
+        if (!IsPlaying)
         {
-            return false;
+            _timestamp = null;
+            return ApplySteps();
         }
 
         long timestamp = _timeProvider.GetTimestamp();
@@ -54,22 +105,15 @@ internal sealed class AnimatedImagePlayer
         while (_remainingSeconds <= 0.0 && transitions < MaximumCatchUpFrames)
         {
             int next = (_index + 1) % _session.FrameCount;
-            if (next == 0 && _session.LoopCount != 0 && _loopsPlayed + 1 >= _session.LoopCount)
+            if (next == 0 && _session.LoopCount != 0 && _loopsStarted >= _session.LoopCount)
             {
                 _finished = true;
                 return transitions > 0;
             }
 
-            // Read before taking a frame: once the error is set, no more frames will arrive.
-            Exception? error = _session.Error;
             if (!TryGetFrame(next, out AnimationFrame frame))
             {
-                if (error is not null)
-                {
-                    Error = error;
-                    _finished = true;
-                }
-                else
+                if (Error is null)
                 {
                     _remainingSeconds = 0.0;
                 }
@@ -79,7 +123,7 @@ internal sealed class AnimatedImagePlayer
 
             if (next == 0)
             {
-                _loopsPlayed++;
+                _loopsStarted++;
             }
 
             _index = next;
@@ -96,6 +140,42 @@ internal sealed class AnimatedImagePlayer
         return transitions > 0;
     }
 
+    private bool ApplySteps()
+    {
+        int frameCount = _session.FrameCount;
+        bool changed = false;
+        while (_pendingSteps != 0)
+        {
+            if (_pendingSteps < 0 && !CanStepBackward)
+            {
+                _pendingSteps = 0;
+                break;
+            }
+
+            int next = (_index + Math.Sign(_pendingSteps) + frameCount) % frameCount;
+            if (!TryGetFrame(next, out AnimationFrame frame))
+            {
+                if (Error is not null)
+                {
+                    _pendingSteps = 0;
+                }
+
+                break;
+            }
+
+            _pendingSteps -= Math.Sign(_pendingSteps);
+            _index = next;
+            _current = frame;
+            _remainingSeconds = ToSeconds(frame.Duration);
+            _loopsStarted = 1;
+            _finished = false;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    // Sets Error when the frame will never come.
     private bool TryGetFrame(int index, out AnimationFrame frame)
     {
         if (_session.HasAllFrames)
@@ -104,7 +184,20 @@ internal sealed class AnimatedImagePlayer
             return true;
         }
 
-        return _session.TryGetNextFrame(out frame);
+        // Read before taking a frame: once the error is set, no more frames will arrive.
+        Exception? error = _session.Error;
+        if (_session.TryGetNextFrame(out frame))
+        {
+            return true;
+        }
+
+        if (error is not null)
+        {
+            Error = error;
+            _finished = true;
+        }
+
+        return false;
     }
 
     private static double ToSeconds(TimeSpan duration)

@@ -202,7 +202,7 @@ public sealed class ImagePresenterLifecycleTests
         var player = new AnimatedImagePlayer(CreateSession(), clock);
         ImageViewport viewport = CreateViewport();
 
-        using (var first = new AnimatedImagePresenter(device.Context, player))
+        using (var first = new AnimatedImagePresenter(device.Context, player, () => { }))
         {
             first.Update();
             clock.Advance(FrameDuration * 1.5);
@@ -210,7 +210,7 @@ public sealed class ImagePresenterLifecycleTests
             CollectionAssert.AreEqual(Green, Render(device.Context, first, viewport));
         }
 
-        using var rebuilt = new AnimatedImagePresenter(device.Context, player);
+        using var rebuilt = new AnimatedImagePresenter(device.Context, player, () => { });
         CollectionAssert.AreEqual(Green, Render(device.Context, rebuilt, viewport));
     }
 
@@ -221,7 +221,7 @@ public sealed class ImagePresenterLifecycleTests
         var clock = new ManualTimeProvider();
         var player = new AnimatedImagePlayer(CreateSession(), clock);
 
-        using (var first = new AnimatedImagePresenter(device.Context, player))
+        using (var first = new AnimatedImagePresenter(device.Context, player, () => { }))
         {
             first.Update();
             clock.Advance(FrameDuration / 2);
@@ -229,7 +229,7 @@ public sealed class ImagePresenterLifecycleTests
         }
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        using var rebuilt = new AnimatedImagePresenter(device.Context, player);
+        using var rebuilt = new AnimatedImagePresenter(device.Context, player, () => { });
         Assert.IsFalse(rebuilt.Update(), "The first update after a pause only starts the clock.");
         clock.Advance(FrameDuration * 0.6);
         Assert.IsTrue(rebuilt.Update());

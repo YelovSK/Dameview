@@ -79,7 +79,7 @@ public sealed class AnimatedImagePlayerTests
 
         time.Advance(TimeSpan.FromMilliseconds(60));
         player.Update();
-        player.Pause();
+        player.StopClock();
         time.Advance(TimeSpan.FromSeconds(10));
         Assert.IsFalse(player.Update());
         Assert.AreEqual(1, player.CurrentImage.Pixels[0]);
@@ -201,6 +201,100 @@ public sealed class AnimatedImagePlayerTests
         Assert.AreEqual(3, player.CurrentImage.Pixels[0]);
     }
 
+    [TestMethod]
+    public void PausedPlayerHoldsItsFrameAndResumesWithTheRestOfIt()
+    {
+        var session = new FakeSession(
+            new AnimationFrame(Image(1), TimeSpan.FromMilliseconds(100)),
+            new AnimationFrame(Image(2), TimeSpan.FromMilliseconds(100)));
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        int changes = 0;
+        player.Changed += () => changes++;
+        player.Update();
+
+        time.Advance(TimeSpan.FromMilliseconds(60));
+        player.Update();
+        player.TogglePlayback();
+        time.Advance(TimeSpan.FromSeconds(10));
+        Assert.IsFalse(player.Update());
+        Assert.IsNull(player.NextFrameDelay);
+        Assert.AreEqual(1, player.CurrentImage.Pixels[0]);
+
+        player.TogglePlayback();
+        Assert.IsTrue(player.IsPlaying);
+        Assert.AreEqual(2, changes);
+        player.Update();
+        time.Advance(TimeSpan.FromMilliseconds(41));
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
+    }
+
+    [TestMethod]
+    public void PlayingAfterTheLastLoopStartsOver()
+    {
+        var session = new FakeSession(Frame(1), Frame(2));
+        session.HoldAllFrames();
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        player.Update();
+        Assert.IsFalse(player.IsPlaying);
+
+        player.TogglePlayback();
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(1, player.CurrentImage.Pixels[0]);
+        Assert.IsTrue(player.IsPlaying);
+    }
+
+    [TestMethod]
+    public void SteppingPausesAndWrapsAroundTheLoop()
+    {
+        var session = new FakeSession(Frame(1), Frame(2), Frame(3));
+        session.HoldAllFrames();
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        player.Update();
+
+        player.Step(-1);
+        Assert.IsFalse(player.IsPlaying);
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(3, player.CurrentImage.Pixels[0]);
+
+        player.Step(1);
+        player.Step(1);
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.IsFalse(player.Update());
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
+    }
+
+    [TestMethod]
+    public void StreamingPlayerWaitsForTheNextFrameAndCannotStepBack()
+    {
+        var session = new FakeSession(Frame(1), Frame(2)) { LoopCount = 0 };
+        var time = new ManualTimeProvider();
+        var player = new AnimatedImagePlayer(session, time);
+        Assert.IsFalse(player.CanStepBackward);
+
+        player.Step(-1);
+        Assert.IsFalse(player.Update());
+        Assert.AreEqual(1, player.CurrentImage.Pixels[0]);
+
+        session.Starve();
+        player.Step(1);
+        Assert.IsFalse(player.Update());
+        Assert.IsNotNull(player.NextFrameDelay);
+
+        session.Feed(Frame(2));
+        Assert.IsTrue(player.Update());
+        Assert.AreEqual(2, player.CurrentImage.Pixels[0]);
+        Assert.IsNull(player.NextFrameDelay);
+    }
+
     private static DecodedImage Image(byte value) => new(1, 1, 4, [value, value, value, value]);
 
     private static AnimationFrame Frame(byte value) => new(Image(value), TimeSpan.FromMilliseconds(10));
@@ -237,6 +331,10 @@ public sealed class AnimatedImagePlayerTests
             HasAllFrames = true;
             _frames.Clear();
         }
+
+        internal void Starve() => _frames.Clear();
+
+        internal void Feed(AnimationFrame frame) => _frames.Enqueue(frame);
 
         public bool TryGetNextFrame(out AnimationFrame frame) => _frames.TryDequeue(out frame!);
 
