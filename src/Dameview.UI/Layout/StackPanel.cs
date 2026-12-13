@@ -78,7 +78,7 @@ internal sealed class StackPanel : UiElement
             desiredMain = Distribution == StackPanelDistribution.Equal
                 ? MathF.Max(desiredMain, Main(desired))
                 : desiredMain + (Main(desired) * GetLayoutPresence(child));
-            desiredCross = MathF.Max(desiredCross, Cross(desired));
+            desiredCross = MathF.Max(desiredCross, Cross(desired) * GetLayoutPresence(child));
         }
 
         if (Distribution == StackPanelDistribution.Equal)
@@ -137,7 +137,8 @@ internal sealed class StackPanel : UiElement
             }
 
             float length = child == Fill ? MathF.Max(0.0f, fillLength) : GetChildLength(child, equalLength);
-            child.Arrange(CreateBounds(position, length, finalCross));
+            float start = CeilingToPixel(position);
+            child.Arrange(CreateBounds(start, CeilingToPixel(position + length) - start, finalCross));
             position += length + gaps[visibleIndex++];
         }
     }
@@ -189,6 +190,9 @@ internal sealed class StackPanel : UiElement
     // A collapsing child gives up its slot. Equal slots cannot shrink one child.
     private float GetLayoutPresence(UiElement child) =>
         Distribution == StackPanelDistribution.Natural ? child.LayoutPresence : 1.0f;
+
+    // Rounds like Measure, so children after a collapsing one don't jitter against the stack's edge.
+    private float CeilingToPixel(float dips) => UiDpi.CeilingToPixel(dips, Root?.Dpi ?? UiDpi.Default);
 
     protected override bool HitTestCore(PointF position) => false;
 

@@ -14,6 +14,7 @@ using Dameview.UI.Panels;
 using Dameview.UI.Workspace;
 using Dameview.Updates;
 using Dameview.Viewing;
+using Dameview.Win32;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
@@ -48,6 +49,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private readonly ViewerContextMenus _contextMenus;
     private readonly ViewerWorkspace _workspace;
     private readonly IAppActions _app;
+    private readonly ToastService _toasts;
     private bool _galleryEnabled = true;
     private bool _chromeVisible = true;
     // Read when a pane view is created, so panes opened later show the current bindings.
@@ -78,6 +80,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _offscreenContext = isHardware ? D2DBitmapFactory.CreateOffscreenContext(deviceContext) : null;
         _workspace = workspace;
         _app = app;
+        _toasts = toasts;
         _tabPreview = new TabPreview(images);
         _popupHost = new PopupHost();
         _contextMenus = new ViewerContextMenus(_popupHost, workspace, app);
@@ -94,7 +97,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
                 index => workspace.SelectTab(pane, index),
                 (tabPane, grab, input) => _dragController!.HandleTabPointer(tabPane, grab, input),
                 _keyBindings,
-                detailsReader)
+                detailsReader,
+                CopyImageDetail)
             {
                 SharpPixels = _sharpPixels,
                 WheelNavigates = _wheelNavigates,
@@ -546,6 +550,18 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _galleryPanel.Dispose();
         _workspaceView.Dispose();
         _offscreenContext?.Dispose();
+    }
+
+    private void CopyImageDetail(string label, string value)
+    {
+        if (Win32Clipboard.TrySetText(value))
+        {
+            _toasts.Notify($"Copied {label.ToLowerInvariant()}.", ToastSeverity.Success);
+        }
+        else
+        {
+            _toasts.Notify($"Could not copy {label.ToLowerInvariant()} to the clipboard.", ToastSeverity.Error);
+        }
     }
 
     private void HandlePointerPressed(UiElement? target)

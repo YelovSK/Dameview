@@ -45,7 +45,8 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         Action<int> selectTab,
         Action<ViewerPane, TabGrab, UiDragEvent> tabDragPointer,
         ViewerKeyBindings keyBindings,
-        ImageDetailsReader detailsReader)
+        ImageDetailsReader detailsReader,
+        Action<string, string> copyDetail)
     {
         void Run(Command command, ViewerTab target) => commands.Execute(command, CommandContext.For(target));
 
@@ -83,7 +84,8 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         };
         _statusPanel = new StatusPanel(
             () => Run(AppCommands.ToggleImageInfo, Pane.ActiveTab),
-            AppCommands.ToggleImageInfo.Label)
+            AppCommands.ToggleImageInfo.Label,
+            copyDetail)
         {
             HorizontalAlignment = UiAlignment.Center,
             VerticalAlignment = UiAlignment.End,
@@ -297,7 +299,9 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             _state.CurrentEntry?.Length,
             (int)MathF.Round(_imagePanel.ZoomPercentage, MidpointRounding.AwayFromZero),
             message,
-            presentationError is not null || _state.IsError || _state.FolderError is not null));
+            presentationError is not null || _state.IsError || _state.FolderError is not null,
+            _state.CurrentPosition,
+            _state.FolderEntries.Length));
     }
 
     protected override SizeF MeasureCore(SizeF availableSize)

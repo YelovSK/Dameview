@@ -67,6 +67,28 @@ public sealed class FolderNavigatorTests
     }
 
     [TestMethod]
+    public void CurrentPositionCountsOnlyListedMatches()
+    {
+        var directory = new FolderFiles();
+        directory.CreateFile("cat-a.jpg", 1);
+        string dog = directory.CreateFile("dog.jpg", 1);
+        string catB = directory.CreateFile("cat-b.jpg", 1);
+
+        var navigator = new FolderNavigator();
+        navigator.SetCurrent(dog);
+        Assert.IsNull(navigator.CurrentPosition);
+
+        navigator.ReplaceFiles(directory.Files);
+        Assert.AreEqual(2, navigator.CurrentPosition);
+
+        navigator.NameFilter = "cat";
+        Assert.IsNull(navigator.CurrentPosition);
+
+        navigator.SetCurrent(catB);
+        Assert.AreEqual(1, navigator.CurrentPosition);
+    }
+
+    [TestMethod]
     public void HiddenCurrentFileSitsBetweenMatchesInBothDirections()
     {
         const string first = @"C:\images\a-cat.jpg";

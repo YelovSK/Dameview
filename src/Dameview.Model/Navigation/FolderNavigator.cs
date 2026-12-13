@@ -28,6 +28,35 @@ internal sealed class FolderNavigator
     private string? CurrentPath => _currentIndex >= 0 ? _files[_currentIndex].Path : null;
     internal FolderEntry? CurrentEntry => _currentIndex >= 0 ? _files[_currentIndex].Metadata : null;
 
+    /// <summary>Where the current file is in <see cref="GetFiles"/>, or null when it is not listed there.</summary>
+    internal int? CurrentPosition
+    {
+        get
+        {
+            if (CurrentEntry is null)
+            {
+                return null;
+            }
+
+            int position = _matches is null ? _currentIndex : Array.BinarySearch(_matches, _currentIndex);
+            if (position < 0)
+            {
+                return null;
+            }
+
+            int unlisted = 0;
+            for (int earlier = 0; earlier < position; earlier++)
+            {
+                if (_files[FileIndex(earlier)].Metadata is null)
+                {
+                    unlisted++;
+                }
+            }
+
+            return position - unlisted;
+        }
+    }
+
     internal void Clear() => SetFiles([], null);
 
     /// <summary>Replaces the files with a fresh listing, such as a rescan's.</summary>

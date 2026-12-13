@@ -90,6 +90,25 @@ public sealed class UiTransitionTests
             0.001f);
     }
 
+    [TestMethod]
+    public void AChildAfterACollapsingOneStaysOnTheStacksEdge()
+    {
+        var collapsing = new Box { Transition = new UiTransition(Motion.Snappy, Collapse: true) };
+        var last = new Box();
+        var stack = new StackPanel(UiOrientation.Vertical, collapsing, last) { Spacing = 10.0f };
+        var root = new UiRoot(stack, 120.0f, TestTextLayouts.Shared);
+        root.Arrange(WindowSize);
+
+        collapsing.IsPresent = false;
+        for (int frame = 0; frame < 10; frame++)
+        {
+            root.Update(new UiUpdateContext(0.005));
+            root.Arrange(WindowSize);
+
+            Assert.AreEqual(stack.DesiredSize.Height, last.Bounds.Bottom, 0.001f);
+        }
+    }
+
     private sealed class Box : UiElement
     {
         protected override SizeF MeasureCore(SizeF availableSize) => new(availableSize.Width, 20.0f);

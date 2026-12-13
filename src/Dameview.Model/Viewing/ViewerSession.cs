@@ -124,6 +124,7 @@ internal sealed class ViewerSession : IDisposable
         {
             FolderEntries = _folderNavigator.GetFiles(),
             CurrentEntry = _folderNavigator.CurrentEntry,
+            CurrentPosition = _folderNavigator.CurrentPosition,
         };
         PreloadNeighbours();
 
@@ -173,6 +174,7 @@ internal sealed class ViewerSession : IDisposable
                 IsError = true,
                 FolderEntries = [],
                 CurrentEntry = null,
+                CurrentPosition = null,
                 FolderError = null,
             };
             StateChanged?.Invoke();
@@ -320,9 +322,10 @@ internal sealed class ViewerSession : IDisposable
             {
                 FolderEntries = _folderNavigator.GetFiles(),
                 CurrentEntry = _folderNavigator.CurrentEntry,
+                CurrentPosition = _folderNavigator.CurrentPosition,
                 FolderError = null,
             }
-            : State with { FolderEntries = [], CurrentEntry = null, FolderError = update.Error };
+            : State with { FolderEntries = [], CurrentEntry = null, CurrentPosition = null, FolderError = update.Error };
 
         // Rescans after a change finish too, but only the scan that opened the folder is timed.
         if (update.ScanFinished && State.IsScanning)
@@ -374,6 +377,7 @@ internal sealed class ViewerSession : IDisposable
         {
             FolderEntries = [],
             CurrentEntry = null,
+            CurrentPosition = null,
             FolderError = null,
             IsScanning = true,
         };
@@ -413,6 +417,7 @@ internal sealed class ViewerSession : IDisposable
         {
             RequestedPath = path,
             CurrentEntry = _folderNavigator.CurrentEntry,
+            CurrentPosition = _folderNavigator.CurrentPosition,
             IsLoading = true,
             Message = $"Loading {Path.GetFileName(path)}…",
             IsError = false,
@@ -498,6 +503,7 @@ internal sealed record ViewerSessionState(
     bool IsError,
     FolderEntry[] FolderEntries,
     FolderEntry? CurrentEntry = null,
+    int? CurrentPosition = null,
     string? FolderError = null,
     bool FlattensFolder = false,
     FolderSortChoice SortChoice = default,
