@@ -136,7 +136,7 @@ internal sealed class InstallerApp : IDisposable
 
     private void Close() => _window.Close();
 
-    private void HandleKeyPress(WindowKeyEvent input)
+    private bool HandleKeyPress(WindowKeyEvent input)
     {
         if (input.Key == WindowKey.Escape)
         {
@@ -149,10 +149,10 @@ internal sealed class InstallerApp : IDisposable
                 Close();
             }
 
-            return;
+            return true;
         }
 
-        _ui.HandleKey(input);
+        return _ui.HandleKey(input);
     }
 
     private void HandleDpiChanged(float dpi)

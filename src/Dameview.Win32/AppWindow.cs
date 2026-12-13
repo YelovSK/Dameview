@@ -85,7 +85,8 @@ internal sealed unsafe class AppWindow : IDisposable
     internal event Action? SizeMoveEnded;
     internal event Action<float>? DpiChanged;
     internal event Action<WindowFileDragEvent>? FileDragInput;
-    internal event Action<WindowKeyEvent>? KeyPressed;
+    /// <summary>Raised for a key press. A handler returns whether it used the key, which then types nothing.</summary>
+    internal event Func<WindowKeyEvent, bool>? KeyPressed;
     internal event Action<string>? TextInput;
     internal event Action<WindowPointerEvent>? PointerInput;
     internal event Action<nuint, string>? CopyDataReceived;
@@ -692,11 +693,15 @@ internal sealed unsafe class AppWindow : IDisposable
                 return (LRESULT)1;
 
             case WM_KEYDOWN:
-                KeyPressed?.Invoke(new WindowKeyEvent(
+                bool used = KeyPressed?.Invoke(new WindowKeyEvent(
                     (WindowKey)(nuint)wParam,
                     GetKeyState((int)VIRTUAL_KEY.VK_SHIFT) < 0,
                     GetKeyState((int)VIRTUAL_KEY.VK_CONTROL) < 0,
-                    IsRepeat: (((long)lParam >> 16) & KF_REPEAT) != 0));
+                    IsRepeat: (((long)lParam >> 16) & KF_REPEAT) != 0)) == true;
+                while (used && PeekMessage(out _, window, WM_CHAR, WM_CHAR, PEEK_MESSAGE_REMOVE_TYPE.PM_REMOVE))
+                {
+                }
+
                 return default;
 
             case WM_CHAR:

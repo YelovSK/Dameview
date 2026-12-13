@@ -383,36 +383,39 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void ToggleRedrawRegions() => _host.RedrawFlashes.Enabled = !_host.RedrawFlashes.Enabled;
 
-    internal void HandleKey(WindowKeyEvent input)
+    internal bool HandleKey(WindowKeyEvent input)
     {
         // An element holding the keyboard, such as a shortcut being recorded, beats even the window bindings,
         // and so does a focused element claiming the key, such as a text box being typed into.
         if (_host.Root.HandleCapturedKey(input) || _host.Root.HandleClaimedKey(input))
         {
-            return;
+            return false;
         }
 
         if (_keyBindings.TryGetCommand(CommandScope.Window, input, out Command? command))
         {
             ExecuteShortcut(command, input, _app.ActiveContext);
-            return;
+            return true;
         }
 
         if (HandleUiKey(input))
         {
-            return;
+            return true;
         }
 
         if (input.Key == WindowKey.Escape && !_chromeVisible)
         {
             _app.Execute(AppCommands.ToggleFullscreen, _app.ActiveContext);
-            return;
+            return true;
         }
 
         if (_keyBindings.TryGetCommand(CommandScope.Viewer, input, out command))
         {
             ExecuteShortcut(command, input, CommandContext.For(_workspace.ActiveTab, GetPointerImagePoint()));
+            return true;
         }
+
+        return false;
     }
 
     private void ExecuteShortcut(Command command, WindowKeyEvent input, CommandContext context)

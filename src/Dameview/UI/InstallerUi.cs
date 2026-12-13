@@ -148,7 +148,8 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
     }
 
     internal bool HandleKey(WindowKeyEvent input) =>
-        _host.Root.HandleKey(input, this, wrapFocus: true, directionalNavigation: true);
+        !_host.Root.HandleClaimedKey(input)
+        && _host.Root.HandleKey(input, this, wrapFocus: true, directionalNavigation: true);
 
     internal void SetDpi(float dpi) => _host.Root.SetDpi(dpi);
 
