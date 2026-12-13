@@ -352,6 +352,26 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void CenterGallerySelection() => _galleryPanel.CenterSelection();
 
+    internal bool CanFocusGalleryFilter =>
+        _chromeVisible && ShouldShowGallery(_workspace.ActiveSession.State);
+
+    internal void FocusGalleryFilter()
+    {
+        if (!CanFocusGalleryFilter)
+        {
+            return;
+        }
+
+        CloseModal();
+        _popupHost.Close();
+        if (!_galleryEnabled)
+        {
+            _app.UpdateSettings(settings => settings with { GalleryEnabled = true });
+        }
+
+        _galleryPanel.FocusFilter();
+    }
+
     internal void ToggleImageInfo(ViewerPane pane) => _workspaceView.FindPaneView(pane)?.ToggleInfo();
 
     internal void TogglePerformanceOverlay() => _performanceOverlay.Toggle();

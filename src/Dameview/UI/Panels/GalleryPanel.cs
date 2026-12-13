@@ -27,6 +27,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
     private static readonly UiFont PhotoFont = new(24.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
     private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
+    private static readonly UiFont EmptyFont = new(UiDesign.BodyFontSize, Alignment: TextAlignment.Center, Wrapping: WordWrapping.Wrap);
 
     private ID2D1DeviceContext? _offscreenContext;
     private readonly IImagePipeline _images;
@@ -180,6 +181,12 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         RevealSelectionIfPending();
     }
 
+    internal void FocusFilter()
+    {
+        Root?.SetFocus(_searchInput);
+        _searchInput.SelectAll();
+    }
+
     internal void RecreateDeviceResources(ID2D1DeviceContext? offscreenContext)
     {
         foreach (GalleryItemSlot slot in _slots.Values)
@@ -261,9 +268,25 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         _resamplesLeft = MaxResamplesPerFrame;
         _resamplesPending = false;
         context.PushClip(grid);
-        for (int index = first; index < lastExclusive; index++)
+        if (_state.Entries.Length == 0 && _searchInput.Text.Length > 0)
         {
-            DrawItem(context, layout.GetItemBounds(index, scrollOffset), index);
+            var messageBounds = RectangleF.Inflate(grid, -UiDesign.Spacing, -UiDesign.Spacing);
+            if (messageBounds.Width > 0.0f && messageBounds.Height > 0.0f)
+            {
+                context.DrawText(
+                    "No matching images.",
+                    EmptyFont,
+                    new Rect(messageBounds.X, messageBounds.Y, messageBounds.Width, messageBounds.Height),
+                    context.Palette.SecondaryText,
+                    DrawTextOptions.Clip);
+            }
+        }
+        else
+        {
+            for (int index = first; index < lastExclusive; index++)
+            {
+                DrawItem(context, layout.GetItemBounds(index, scrollOffset), index);
+            }
         }
 
         context.PopClip();

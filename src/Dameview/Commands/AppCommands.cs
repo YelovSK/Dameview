@@ -155,12 +155,19 @@ internal static class AppCommands
     internal static readonly Command ToggleFullscreen = Command.Global(
         "toggleFullscreen", "Toggle fullscreen", CommandScope.Window,
         host => host.ToggleFullscreen(),
-        shortcuts: [new(WindowKey.F11), new(WindowKey.F, Control: true)]);
+        shortcuts: [new(WindowKey.F11)]);
 
     internal static readonly Command ToggleGallery = Command.Global(
         "toggleGallery", "Toggle gallery", CommandScope.Window,
         host => host.UpdateSettings(settings => settings with { GalleryEnabled = !settings.GalleryEnabled }),
         shortcuts: [new(WindowKey.G, Control: true)]);
+
+    internal static readonly Command FocusGalleryFilter = Command.Global(
+        "focusGalleryFilter", "Filter gallery", CommandScope.Window,
+        host => host.Ui.FocusGalleryFilter(),
+        host => host.Ui.CanFocusGalleryFilter,
+        [new(WindowKey.F, Control: true)],
+        repeatsWhileHeld: false);
 
     internal static readonly Command ToggleImageInfo = Command.ForTab(
         "toggleImageInfo", "Toggle image info", CommandScope.Viewer,
@@ -259,6 +266,7 @@ internal static class AppCommands
         DeleteFile,
         ToggleFullscreen,
         ToggleGallery,
+        FocusGalleryFilter,
         ToggleImageInfo,
         ToggleFlattenFolder,
         SplitRight,

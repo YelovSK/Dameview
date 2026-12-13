@@ -76,6 +76,8 @@ internal sealed class TextInput : UiElement
 
     internal void Clear() => Text = string.Empty;
 
+    internal void SelectAll() => Select(0, _text.Length);
+
     internal override bool OnTextInput(string text) => Insert(text);
 
     internal override bool OnKeyEvent(WindowKeyEvent input)
