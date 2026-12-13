@@ -54,7 +54,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private ViewerKeyBindings _keyBindings = ViewerKeyBindings.Defaults;
     private bool _sharpPixels;
     private bool _wheelNavigates;
-    // In DIPs; the window center stands in until the pointer first moves.
+    // In DIPs.
     private PointF? _pointer;
 
     internal ViewerUi(
@@ -398,11 +398,19 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         }
     }
 
-    /// <summary>Where the pointer is over the active image, in the viewport's pixels.</summary>
-    private PointF GetPointerImagePoint()
+    private PointF? GetPointerImagePoint()
     {
-        PointF pointer = _pointer ?? new PointF(Bounds.Width / 2.0f, Bounds.Height / 2.0f);
+        if (_pointer is not { } pointer)
+        {
+            return null;
+        }
+
         RectangleF imageBounds = ActivePaneView.GetImageBoundsRelativeTo(this);
+        if (!imageBounds.Contains(pointer))
+        {
+            return null;
+        }
+
         return new PointF(
             _host.Root.DipsToPixels(pointer.X - imageBounds.X),
             _host.Root.DipsToPixels(pointer.Y - imageBounds.Y));

@@ -69,6 +69,18 @@ internal static class AppCommands
         HasOtherImages,
         [new(WindowKey.Right), new(WindowKey.MouseForward)]);
 
+    internal static readonly Command ZoomIn = Command.ForTab(
+        "zoomIn", "Zoom in", CommandScope.Viewer,
+        (_, tab, anchor) => tab.Session.Animator.ZoomAt(anchor, 1.0f),
+        ShowsImage,
+        [new(WindowKey.Equals), new(WindowKey.NumpadAdd)]);
+
+    internal static readonly Command ZoomOut = Command.ForTab(
+        "zoomOut", "Zoom out", CommandScope.Viewer,
+        (_, tab, anchor) => tab.Session.Animator.ZoomAt(anchor, -1.0f),
+        ShowsImage,
+        [new(WindowKey.Minus), new(WindowKey.NumpadSubtract)]);
+
     internal static readonly Command FitImage = Command.ForTab(
         "fitImage", "Fit image", CommandScope.Viewer,
         (_, tab) => tab.Session.Animator.Fit(),
@@ -229,6 +241,8 @@ internal static class AppCommands
         NextTab,
         PreviousImage,
         NextImage,
+        ZoomIn,
+        ZoomOut,
         FitImage,
         ShowActualSize,
         ToggleFitActualSize,

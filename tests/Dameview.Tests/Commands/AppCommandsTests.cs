@@ -31,7 +31,7 @@ public sealed class AppCommandsTests
             new[]
             {
                 "openFile", "newTab", "closeTab", "reopenClosedTab", "previousTab", "nextTab",
-                "previousImage", "nextImage", "fitImage", "showActualSize", "toggleFitActualSize",
+                "previousImage", "nextImage", "zoomIn", "zoomOut", "fitImage", "showActualSize", "toggleFitActualSize",
                 "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "copyImage", "copyFilePath", "copyFile", "showInFolder", "openWith", "showProperties",
                 "deleteFile", "toggleFullscreen", "toggleGallery", "toggleImageInfo", "toggleFlattenFolder",
                 "splitRight", "splitDown", "toggleViewportSync", "toggleMaximizedPane", "balancePanes", "optimizePaneLayout", "togglePerformanceOverlay", "toggleRedrawRegions",
