@@ -16,5 +16,7 @@ internal interface ICommandHost
 
     public void ToggleFullscreen();
 
+    public void CloseWindow();
+
     public void UpdateSettings(Func<AppSettings, AppSettings> change);
 }

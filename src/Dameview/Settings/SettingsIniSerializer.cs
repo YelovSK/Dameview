@@ -15,6 +15,11 @@ internal static class SettingsIniSerializer
         Binding.Enum(Root, "theme", s => s.Theme, (s, value) => s with { Theme = value }),
         Binding.Bool(Root, "animations", s => s.AnimationsEnabled, (s, value) => s with { AnimationsEnabled = value }),
         Binding.Bool(Root, "singleInstance", s => s.SingleInstance, (s, value) => s with { SingleInstance = value }),
+        Binding.Bool(
+            Root,
+            "escapeClosesWindow",
+            s => s.EscapeClosesWindow,
+            (s, value) => s with { EscapeClosesWindow = value }),
         Binding.Bool(Root, "autoBalancePanes", s => s.AutoBalancePanes, (s, value) => s with { AutoBalancePanes = value }),
         Binding.Bool(
             "updates",

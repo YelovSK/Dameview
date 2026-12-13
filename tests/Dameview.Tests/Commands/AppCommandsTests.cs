@@ -33,7 +33,7 @@ public sealed class AppCommandsTests
                 "openFile", "newTab", "closeTab", "reopenClosedTab", "previousTab", "nextTab",
                 "previousImage", "nextImage", "zoomIn", "zoomOut", "fitImage", "showActualSize", "toggleFitActualSize",
                 "rotateLeft", "rotateRight", "flipHorizontal", "flipVertical", "togglePlayback", "previousFrame", "nextFrame", "copyImage", "copyFilePath", "copyFile", "showInFolder", "openWith", "showProperties",
-                "deleteFile", "toggleFullscreen", "toggleGallery", "focusGalleryFilter", "toggleImageInfo", "toggleFlattenFolder",
+                "deleteFile", "toggleFullscreen", "closeWindow", "toggleGallery", "focusGalleryFilter", "toggleImageInfo", "toggleFlattenFolder",
                 "splitRight", "splitDown", "toggleViewportSync", "toggleMaximizedPane", "balancePanes", "optimizePaneLayout", "togglePerformanceOverlay", "toggleRedrawRegions",
                 "showSettings", "openDataFolder", "showCommandPalette",
             },

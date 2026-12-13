@@ -56,6 +56,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private ViewerKeyBindings _keyBindings = ViewerKeyBindings.Defaults;
     private bool _sharpPixels;
     private bool _wheelNavigates;
+    private bool _escapeClosesWindow;
     // In DIPs.
     private PointF? _pointer;
 
@@ -323,6 +324,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _settingsPanel.ApplySettings(settings);
         _sharpPixels = settings.SharpPixelsWhenZoomed;
         _wheelNavigates = settings.WheelNavigates;
+        _escapeClosesWindow = settings.EscapeClosesWindow;
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
             paneView.SharpPixels = _sharpPixels;
@@ -412,6 +414,12 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         if (_keyBindings.TryGetCommand(CommandScope.Viewer, input, out command))
         {
             ExecuteShortcut(command, input, CommandContext.For(_workspace.ActiveTab, GetPointerImagePoint()));
+            return true;
+        }
+
+        if (input.Key == WindowKey.Escape && _escapeClosesWindow)
+        {
+            ExecuteShortcut(AppCommands.CloseWindow, input, _app.ActiveContext);
             return true;
         }
 

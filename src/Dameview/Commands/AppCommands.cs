@@ -176,6 +176,11 @@ internal static class AppCommands
         host => host.ToggleFullscreen(),
         shortcuts: [new(WindowKey.F11)]);
 
+    internal static readonly Command CloseWindow = Command.Global(
+        "closeWindow", "Close window", CommandScope.Window,
+        host => host.CloseWindow(),
+        repeatsWhileHeld: false);
+
     internal static readonly Command ToggleGallery = Command.Global(
         "toggleGallery", "Toggle gallery", CommandScope.Window,
         host => host.UpdateSettings(settings => settings with { GalleryEnabled = !settings.GalleryEnabled }),
@@ -287,6 +292,7 @@ internal static class AppCommands
         ShowProperties,
         DeleteFile,
         ToggleFullscreen,
+        CloseWindow,
         ToggleGallery,
         FocusGalleryFilter,
         ToggleImageInfo,

@@ -265,7 +265,12 @@ internal sealed class SettingsPanel : ModalContent
                     {
                         Spacing = UiDesign.Spacing,
                     },
-                    "View and customize shortcuts in the command palette")),
+                    "View and customize shortcuts in the command palette"),
+                BindToggle(
+                    "Escape closes the window",
+                    settings => settings.EscapeClosesWindow,
+                    (settings, enabled) => settings with { EscapeClosesWindow = enabled },
+                    "Once there is nothing else for Escape to close, such as fullscreen or a menu")),
             Page(_updateStatus, _updateButton, _autoUpdateCheckToggle),
         ];
         _pages = new Overlay(_tabPages)

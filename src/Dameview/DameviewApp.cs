@@ -316,6 +316,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _ui.SetFullscreen(_window.IsFullscreen);
     }
 
+    public void CloseWindow() => _window.RequestClose();
+
     // Only for changes while running; the window was created with its initial placement.
     private void ApplySettings(AppSettings previous, AppSettings current)
     {

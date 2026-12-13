@@ -58,6 +58,7 @@ internal sealed record AppSettings
     /// <summary>How much video memory decoded images may keep, preloaded ones included.</summary>
     public int ImageCacheMegabytes { get; init; } = 512;
     public bool SingleInstance { get; init; } = true;
+    public bool EscapeClosesWindow { get; init; }
     public bool CheckForUpdatesAutomatically { get; init; } = true;
     /// <summary>When the last check for updates succeeded, so automatic checks stay rare.</summary>
     public DateTimeOffset LastUpdateCheck { get; init; } = DateTimeOffset.MinValue;
