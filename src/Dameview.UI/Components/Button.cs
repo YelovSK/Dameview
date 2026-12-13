@@ -47,7 +47,7 @@ internal sealed class Button : InteractiveControl
             }
 
             _label = value;
-            InvalidateVisual();
+            InvalidateLayout();
         }
     }
     internal bool IsSelected
@@ -58,9 +58,16 @@ internal sealed class Button : InteractiveControl
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {
-        float width = float.IsFinite(availableSize.Width) ? availableSize.Width : 96.0f;
+        float width = float.IsFinite(availableSize.Width)
+            ? availableSize.Width
+            : MathF.Max(96.0f, MeasureLabelWidth() + 24.0f);
         return new SizeF(MathF.Max(0.0f, width), 36.0f);
     }
+
+    private float MeasureLabelWidth() =>
+        Root is null || _label.Length == 0
+            ? 0.0f
+            : MathF.Ceiling(TextLayouts.Get(_label, _font, new SizeF(10_000.0f, 36.0f)).Metrics.WidthIncludingTrailingWhitespace);
 
     protected override void DrawCore(in UiDrawContext context)
     {

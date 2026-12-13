@@ -60,6 +60,8 @@ internal sealed class SettingsPanel : ModalContent
     private readonly TextBlock _updateStatus;
     private readonly Button _updateButton;
     private readonly Toggle _autoUpdateCheckToggle;
+    private readonly Button _shortcutsButton;
+    private readonly Button _resetShortcutsButton;
     private readonly PopupHost _popupHost;
     private readonly ISettingsActions _commands;
     private SettingsTab _shownTab;
@@ -67,6 +69,7 @@ internal sealed class SettingsPanel : ModalContent
     internal SettingsPanel(
         PopupHost popupHost,
         Action close,
+        Action openCommandPalette,
         ISettingsActions commands)
     {
         _popupHost = popupHost;
@@ -150,6 +153,8 @@ internal sealed class SettingsPanel : ModalContent
             settings => settings.CheckForUpdatesAutomatically,
             (settings, enabled) => settings with { CheckForUpdatesAutomatically = enabled },
             "Checks at most once a day and lets you know when a new version is out");
+        _shortcutsButton = new Button("Open command palette", openCommandPalette);
+        _resetShortcutsButton = new Button("Reset to defaults", ConfirmResetShortcuts);
 
         static ScrollView Page(params UiElement[] settings) =>
             new(new StackPanel(UiOrientation.Vertical, settings) { Spacing = UiDesign.LargeSpacing })
@@ -253,7 +258,14 @@ internal sealed class SettingsPanel : ModalContent
                 BindToggle(
                     "Open files in existing window (restart required)",
                     settings => settings.SingleInstance,
-                    (settings, enabled) => settings with { SingleInstance = enabled })),
+                    (settings, enabled) => settings with { SingleInstance = enabled }),
+                new SettingsRow(
+                    "Keyboard shortcuts",
+                    new StackPanel(UiOrientation.Horizontal, _shortcutsButton, _resetShortcutsButton)
+                    {
+                        Spacing = UiDesign.Spacing,
+                    },
+                    "View and customize shortcuts in the command palette")),
             Page(_updateStatus, _updateButton, _autoUpdateCheckToggle),
         ];
         _pages = new Overlay(_tabPages)
@@ -326,7 +338,24 @@ internal sealed class SettingsPanel : ModalContent
         _sortDirection.SelectedValue = settings.Sort == sort.First
             ? SortDirection.First
             : SortDirection.Second;
+        string? paletteShortcut = settings.KeyBindings.GetShortcuts(AppCommands.ShowCommandPalette) is [var first, ..]
+            ? first.Text
+            : null;
+        _shortcutsButton.Label = paletteShortcut is null
+            ? "Open command palette"
+            : $"Open command palette ({paletteShortcut})";
+        _resetShortcutsButton.IsEnabled = !settings.KeyBindings.Equals(ViewerKeyBindings.Defaults);
     }
+
+    private void ConfirmResetShortcuts() =>
+        ContextMenu.ShowBelow(
+            _popupHost,
+            _resetShortcutsButton,
+            [[new ContextMenuItem(
+                "Reset all shortcuts",
+                () => _commands.UpdateSettings(settings => settings with { KeyBindings = ViewerKeyBindings.Defaults }),
+                Tone: UiButtonTone.Danger)]],
+            footer: "Your custom shortcuts will be lost");
 
     internal void ApplyUpdateState(UpdateState state)
     {

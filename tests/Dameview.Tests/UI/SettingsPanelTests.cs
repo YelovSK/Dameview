@@ -22,6 +22,7 @@ public sealed class SettingsPanelTests
         var settings = new SettingsPanel(
             popupHost,
             () => { },
+            () => { },
             commands);
         var scene = new TestScene(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
@@ -42,6 +43,7 @@ public sealed class SettingsPanelTests
         var commands = new TestSettingsCommands();
         var settings = new SettingsPanel(
             popupHost,
+            () => { },
             () => { },
             commands);
         var scene = new TestScene(settings, popupHost);
@@ -70,6 +72,7 @@ public sealed class SettingsPanelTests
         var settings = new SettingsPanel(
             popupHost,
             () => { },
+            () => { },
             commands);
         var scene = new TestScene(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
@@ -94,6 +97,7 @@ public sealed class SettingsPanelTests
         var popupHost = new PopupHost();
         var settings = new SettingsPanel(
             popupHost,
+            () => { },
             () => { },
             new TestSettingsCommands());
         var scene = new TestScene(settings, popupHost);
@@ -145,6 +149,7 @@ public sealed class SettingsPanelTests
         var settings = new SettingsPanel(
             popupHost,
             () => { },
+            () => { },
             commands);
         var scene = new TestScene(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
@@ -161,6 +166,67 @@ public sealed class SettingsPanelTests
         root.HandleKey(new WindowKeyEvent(WindowKey.Enter), settings, wrapFocus: true, directionalNavigation: true);
 
         Assert.AreEqual(1, activations);
+    }
+
+    [TestMethod]
+    public void BehaviorTabCanOpenCommandPalette()
+    {
+        var popupHost = new PopupHost();
+        int opened = 0;
+        var settings = new SettingsPanel(
+            popupHost,
+            () => { },
+            () => opened++,
+            new TestSettingsCommands());
+        var scene = new TestScene(settings, popupHost);
+        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(440.0f, 460.0f));
+        root.SetFocus(settings.InitialFocus);
+
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), settings, wrapFocus: true, directionalNavigation: true);
+
+        Assert.AreEqual(1, opened);
+    }
+
+    [TestMethod]
+    public void ResettingShortcutsAsksFirst()
+    {
+        var popupHost = new PopupHost();
+        var commands = new TestSettingsCommands();
+        commands.UpdateSettings(settings => settings with
+        {
+            KeyBindings = ViewerKeyBindings.Defaults.WithShortcuts(AppCommands.NextImage, []),
+        });
+        var settings = new SettingsPanel(popupHost, () => { }, () => { }, commands);
+        settings.ApplySettings(commands.Settings);
+        var scene = new TestScene(settings, popupHost);
+        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(440.0f, 460.0f));
+        root.SetFocus(settings.InitialFocus);
+
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), settings, wrapFocus: true, directionalNavigation: true);
+
+        Assert.IsTrue(popupHost.IsOpen);
+        Assert.IsFalse(commands.Settings.KeyBindings.Equals(ViewerKeyBindings.Defaults));
+
+        UiElement menu = root.KeyboardCaptor!;
+        menu.OnKeyEvent(new WindowKeyEvent(WindowKey.Down));
+        menu.OnKeyEvent(new WindowKeyEvent(WindowKey.Enter));
+
+        Assert.IsTrue(commands.Settings.KeyBindings.Equals(ViewerKeyBindings.Defaults));
     }
 
     private sealed class TestSettingsCommands : ISettingsActions

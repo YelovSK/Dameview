@@ -108,6 +108,50 @@ public sealed class ModalHostTests
     }
 
     [TestMethod]
+    public void ReplacedContentStaysOnScreenUntilItHasLeft()
+    {
+        var host = new ModalHost();
+        var previous = new Content();
+        var next = new Content();
+        UiRoot root = CreateRoot(host);
+        host.Show(previous, () => { });
+        root.Arrange(WindowSize);
+        FinishAnimations(root);
+
+        host.Show(next, () => { });
+        root.Arrange(WindowSize);
+
+        Assert.IsTrue(previous.Parent!.IsVisible);
+        Assert.IsFalse(previous.Parent.IsPresent);
+        Assert.IsTrue(next.Parent!.IsPresent);
+
+        FinishAnimations(root);
+
+        Assert.IsFalse(previous.Parent.IsVisible);
+        Assert.IsTrue(next.Parent.IsVisible);
+    }
+
+    [TestMethod]
+    public void ShowingLeavingContentAgainBringsItBack()
+    {
+        var host = new ModalHost();
+        var previous = new Content();
+        var next = new Content();
+        UiRoot root = CreateRoot(host);
+        host.Show(previous, () => { });
+        root.Arrange(WindowSize);
+
+        host.Show(next, () => { });
+        host.Show(previous, () => { });
+        root.Arrange(WindowSize);
+        FinishAnimations(root);
+
+        Assert.AreSame(previous, host.Content);
+        Assert.IsTrue(previous.Parent!.IsVisible);
+        Assert.IsFalse(next.Parent!.IsVisible);
+    }
+
+    [TestMethod]
     public void ReplacementUsesTheActiveContentsDismissCallback()
     {
         var host = new ModalHost();

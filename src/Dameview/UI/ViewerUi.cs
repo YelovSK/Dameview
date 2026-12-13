@@ -148,6 +148,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _settingsPanel = new SettingsPanel(
             _popupHost,
             CloseModal,
+            ShowCommandPalette,
             app);
         _commandPalettePanel = new CommandPalettePanel(
             AppCommands.All,

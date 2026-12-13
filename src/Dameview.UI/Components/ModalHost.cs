@@ -22,15 +22,21 @@ internal sealed class ModalHost : UiElement
     // Bounces less than Motion.Bouncy, since the panel rises from the bottom of the window.
     private static readonly Motion OpenMotion = new(0.27, 0.8);
 
-    private readonly ModalSurface _surface;
+    private static readonly UiTransition Transitions = new(OpenMotion, ExitMotion: Motion.Snappy);
+
+    // Two surfaces, so new content can enter while the old leaves.
+    private ModalSurface _surface;
+    private ModalSurface _leaving;
     private Action? _dismiss;
     private bool _backdropPressed;
 
     internal ModalHost()
     {
         _surface = new ModalSurface(this);
+        _leaving = new ModalSurface(this);
+        AddChild(_leaving);
         AddChild(_surface);
-        Transition = new UiTransition(OpenMotion, Fade: true, ExitMotion: Motion.Snappy);
+        Transition = Transitions;
         IsPresent = false;
     }
 
@@ -43,7 +49,23 @@ internal sealed class ModalHost : UiElement
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(dismiss);
         Root?.ClearPointer();
-        _surface.SetContent(content);
+        if (Content is not null && !ReferenceEquals(Content, content))
+        {
+            _surface.IsPresent = false;
+            (_surface, _leaving) = (_leaving, _surface);
+        }
+
+        if (!ReferenceEquals(_surface.Content, content))
+        {
+            if (ReferenceEquals(_leaving.Content, content))
+            {
+                _leaving.SetContent(null);
+            }
+
+            _surface.SetContent(content);
+        }
+
+        _surface.IsPresent = true;
         Content = content;
         _dismiss = dismiss;
         _backdropPressed = false;
@@ -60,6 +82,7 @@ internal sealed class ModalHost : UiElement
         Content = null;
         _dismiss = null;
         _backdropPressed = false;
+        _surface.IsPresent = false;
         IsPresent = false;
     }
 
@@ -77,9 +100,12 @@ internal sealed class ModalHost : UiElement
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {
-        if (_surface.Content is not null)
+        foreach (ModalSurface surface in (ReadOnlySpan<ModalSurface>)[_leaving, _surface])
         {
-            _surface.Measure(availableSize);
+            if (surface.Content is not null)
+            {
+                surface.Measure(availableSize);
+            }
         }
 
         return availableSize;
@@ -87,7 +113,13 @@ internal sealed class ModalHost : UiElement
 
     protected override void ArrangeCore(SizeF finalSize)
     {
-        if (_surface.Content is not { } content)
+        Place(_leaving, finalSize);
+        Place(_surface, finalSize);
+    }
+
+    private static void Place(ModalSurface surface, SizeF finalSize)
+    {
+        if (surface.Content is not { } content)
         {
             return;
         }
@@ -96,7 +128,7 @@ internal sealed class ModalHost : UiElement
         SizeF desired = content.PreferredSize;
         float width = MathF.Min(desired.Width, MathF.Max(0.0f, finalSize.Width - (2.0f * margin)));
         float height = MathF.Min(desired.Height, MathF.Max(0.0f, finalSize.Height - (2.0f * margin)));
-        _surface.Arrange(new RectangleF(
+        surface.Arrange(new RectangleF(
             (finalSize.Width - width) / 2.0f,
             (finalSize.Height - height) / 2.0f,
             width,
@@ -107,7 +139,7 @@ internal sealed class ModalHost : UiElement
     {
         context.FillRoundedRectangle(
             new RoundedRectangle(new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height), 0.0f, 0.0f),
-            new Color4(0.0f, 0.0f, 0.0f, BackdropAlpha));
+            new Color4(0.0f, 0.0f, 0.0f, BackdropAlpha * Math.Clamp(Presence, 0.0f, 1.0f)));
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
@@ -136,13 +168,22 @@ internal sealed class ModalHost : UiElement
         }
     }
 
-    private sealed class ModalSurface(ModalHost host) : UiElement
+    private sealed class ModalSurface : UiElement
     {
-        // The content last shown, which stays after the host closes so that it can fade out.
+        private readonly ModalHost _host;
+
+        internal ModalSurface(ModalHost host)
+        {
+            _host = host;
+            Transition = Transitions with { Fade = true };
+            IsPresent = false;
+        }
+
+        // The content last shown, which stays after the surface leaves so that it can fade out.
         internal ModalContent? Content { get; private set; }
         internal override bool PreservesFocusOnPointerPress => true;
-        // The host fades everything; the panel also rises into place from just below the window.
-        internal override PointF VisualOffset => new(0.0f, (host.Bounds.Height - Bounds.Top) * (1.0f - host.Presence));
+        // The panel rises into place from just below the window.
+        internal override PointF VisualOffset => new(0.0f, (_host.Bounds.Height - Bounds.Top) * (1.0f - Presence));
 
         internal void SetContent(ModalContent? content)
         {
