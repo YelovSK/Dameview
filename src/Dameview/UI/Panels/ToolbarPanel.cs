@@ -16,6 +16,8 @@ internal sealed class ToolbarPanel : UiElement
     private const float WidthDips = 342.0f;
     private const float PaneButtonWidthDips = 68.0f;
 
+    private readonly Button _fitButton;
+    private readonly Button _actualSizeButton;
     private readonly Button _syncButton;
     private readonly Button _maximizeButton;
 
@@ -32,14 +34,16 @@ internal sealed class ToolbarPanel : UiElement
                 IsVisible = false,
             };
 
+        _fitButton = CommandButton("Fit", AppCommands.FitImage);
+        _actualSizeButton = CommandButton("1:1", AppCommands.ShowActualSize);
         _syncButton = PaneButton(UiTypography.LinkIcon, AppCommands.ToggleViewportSync);
         _maximizeButton = PaneButton(UiTypography.FullScreenIcon, AppCommands.ToggleMaximizedPane);
         Button[] buttons =
         [
             CommandButton("←", AppCommands.PreviousImage),
             CommandButton("→", AppCommands.NextImage),
-            CommandButton("Fit", AppCommands.FitImage),
-            CommandButton("1:1", AppCommands.ShowActualSize),
+            _fitButton,
+            _actualSizeButton,
             _syncButton,
             _maximizeButton,
             new Button(
@@ -70,6 +74,12 @@ internal sealed class ToolbarPanel : UiElement
 
     /// <summary>How far below the top of the pane's content the pointer calls for the toolbar.</summary>
     internal float PointerReachDips => DesiredSize.Height - Margin.Bottom + 28.0f;
+
+    internal void SetViewportMode(ViewportMode mode)
+    {
+        _fitButton.IsSelected = mode == ViewportMode.Fit;
+        _actualSizeButton.IsSelected = mode == ViewportMode.ActualSize;
+    }
 
     /// <summary>Shows the buttons that only mean something with other panes around.</summary>
     internal void SetPaneButtons(bool split, bool synced, bool maximized)

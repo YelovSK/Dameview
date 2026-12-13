@@ -396,8 +396,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         }
 
         string? path = pane.ActiveSession.State.RequestedPath;
-        string fileName = path is null ? "Dameview" : Path.GetFileName(path);
-        _window.SetTitle($"{fileName} — Dameview");
+        _window.SetTitle(path is null ? "Dameview" : $"{Path.GetFileName(path)} — Dameview");
     }
 
     private ViewerTab CreateTab()

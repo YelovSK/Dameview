@@ -271,6 +271,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal void RefreshFromModel()
     {
         UpdateStatus();
+        _toolbarPanel.SetViewportMode(Pane.ActiveSession.Viewport.Mode);
         UpdateChromeVisibility();
     }
 
