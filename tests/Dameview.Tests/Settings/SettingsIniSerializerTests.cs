@@ -46,6 +46,18 @@ public sealed class SettingsIniSerializerTests
     }
 
     [TestMethod]
+    public void OutOfRangeNumbersFallBackIndividuallyAndReportTheirKeys()
+    {
+        const string text = "gallerySize=120\nwheelZoomPercent=51\n[loading]\npreloadAhead=0\nimageCacheMegabytes=4096";
+
+        (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(text);
+
+        Assert.AreEqual(new AppSettings { GallerySizeDips = 120, ImageCacheMegabytes = 4096 }, settings);
+        CollectionAssert.AreEqual(new[] { "wheelZoomPercent '51'", "loading.preloadAhead '0'" }, ignored.ToArray());
+        AssertRoundTrips(settings);
+    }
+
+    [TestMethod]
     public void EveryEnumValueSurvivesAWriteAndRead()
     {
         foreach (ThemeId theme in Enum.GetValues<ThemeId>())
