@@ -21,7 +21,7 @@ internal sealed record ViewerSessionOptions(
 internal sealed class ViewerSession : IDisposable
 {
     private readonly FolderNavigator _folderNavigator;
-    private readonly FolderSortMemory _folderSorts;
+    private readonly IFolderSorts _folderSorts;
     private readonly IFolderMonitor _folderMonitor;
     private readonly IImageLoader _imageLoader;
     private long _scanStarted;
@@ -31,7 +31,7 @@ internal sealed class ViewerSession : IDisposable
 
     internal ViewerSession(
         FolderNavigator folderNavigator,
-        FolderSortMemory folderSorts,
+        IFolderSorts folderSorts,
         IFolderMonitor folderMonitor,
         IImageLoader imageLoader)
     {

@@ -56,7 +56,7 @@ public sealed class FolderSortMemoryTests
     }
 
     [TestMethod]
-    public void DropsTheLeastRecentlyUsedFolderWhenFull()
+    public void DropsTheLeastRecentlyChangedFolderEvenIfRecentlyViewed()
     {
         var memory = new FolderSortMemory();
         for (int index = 0; index < 1000; index++)
@@ -64,27 +64,30 @@ public sealed class FolderSortMemoryTests
             memory.Set($@"C:\{index}", FolderSort.SizeLargest, includesSubfolders: false);
         }
 
-        memory.Resolve(@"C:\0");
+        memory.Set(@"C:\0", FolderSort.NameDescending, includesSubfolders: false);
+        memory.Resolve(@"C:\1");
         memory.Set(@"C:\new", FolderSort.SizeLargest, includesSubfolders: false);
 
-        Assert.IsNotNull(memory.Resolve(@"C:\0").Own);
+        Assert.AreEqual(FolderSort.NameDescending, memory.Resolve(@"C:\0").Own);
         Assert.IsNull(memory.Resolve(@"C:\1").Own);
         Assert.IsNotNull(memory.Resolve(@"C:\new").Own);
     }
 
     [TestMethod]
-    public void ReadsWhatItWritesInUseOrder()
+    public void ReadsWhatItWritesInChangeOrder()
     {
         var memory = new FolderSortMemory();
         memory.Set(A, FolderSort.SizeLargest, includesSubfolders: true);
         memory.Set(B, FolderSort.NameDescending, includesSubfolders: false);
-        memory.Resolve(A);
+        memory.Set(A, FolderSort.TypeAscending, includesSubfolders: true);
+        memory.Resolve(B);
 
         string text = memory.Write();
+        Assert.AreEqual($"NameDescending\tfolder\t{B}\nTypeAscending\tsubfolders\t{A}\n", text);
         var read = FolderSortMemory.Read(text + "garbage\nSizeLargest\tfolder\n99\tfolder\tC:\\X\n");
 
         Assert.AreEqual(text, read.Write());
-        Assert.AreEqual(FolderSort.SizeLargest, read.Resolve(C).Inherited?.Sort);
+        Assert.AreEqual(FolderSort.TypeAscending, read.Resolve(C).Inherited?.Sort);
         Assert.AreEqual(FolderSort.NameDescending, read.Resolve(B).Own);
     }
 

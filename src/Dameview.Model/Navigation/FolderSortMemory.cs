@@ -2,71 +2,55 @@ using System.Text;
 
 namespace Dameview.Navigation;
 
-/// <summary>
-/// The sorts picked for folders, keeping the most recently used. A sort can also apply to
-/// subfolders, which use it unless they have one of their own.
-/// </summary>
-// Owner-thread confined.
-internal sealed class FolderSortMemory
+internal interface IFolderSorts
+{
+    public event Action? Changed;
+    public FolderSortChoice Resolve(string folderPath);
+
+    /// <param name="sort">Null forgets the folder's own sort, so it inherits one again.</param>
+    public void Set(string folderPath, FolderSort? sort, bool includesSubfolders);
+}
+
+internal sealed class FolderSortMemory : IFolderSorts
 {
     private const int Limit = 1000;
     private const string FolderOnly = "folder";
     private const string WithSubfolders = "subfolders";
 
-    private readonly Dictionary<string, Entry> _entries = [with(StringComparer.OrdinalIgnoreCase)];
-    private readonly Dictionary<string, Entry>.AlternateLookup<ReadOnlySpan<char>> _lookup;
-    private long _lastUse;
+    private readonly OrderedDictionary<string, Entry> _entries = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal FolderSortMemory()
-    {
-        _lookup = _entries.GetAlternateLookup<ReadOnlySpan<char>>();
-    }
+    public event Action? Changed;
 
-    /// <summary>Raised when a folder's sort is picked or forgotten.</summary>
-    internal event Action? Changed;
-
-    /// <summary>Finds the folder's own sort and the one it would inherit, and counts both as used.</summary>
-    internal FolderSortChoice Resolve(string folderPath)
-    {
-        FolderSort? own = null;
-        if (_entries.TryGetValue(folderPath, out Entry? ownEntry))
-        {
-            ownEntry.LastUse = ++_lastUse;
-            own = ownEntry.Sort;
-        }
-
-        return new FolderSortChoice(own, FindInherited(folderPath));
-    }
+    public FolderSortChoice Resolve(string folderPath) =>
+        new(_entries.GetValueOrDefault(folderPath)?.Sort, FindInherited(folderPath));
 
     private InheritedFolderSort? FindInherited(string folderPath)
     {
-        for (ReadOnlySpan<char> parent = Path.GetDirectoryName(folderPath.AsSpan());
-             !parent.IsEmpty;
+        for (string? parent = Path.GetDirectoryName(folderPath);
+             !string.IsNullOrEmpty(parent);
              parent = Path.GetDirectoryName(parent))
         {
-            if (_lookup.TryGetValue(parent, out string? path, out Entry? entry) && entry.IncludesSubfolders)
+            if (_entries.TryGetValue(parent, out Entry? entry, out int index) && entry.IncludesSubfolders)
             {
-                entry.LastUse = ++_lastUse;
-                return new InheritedFolderSort(entry.Sort, path);
+                return new InheritedFolderSort(entry.Sort, _entries.GetAt(index).Key);
             }
         }
 
         return null;
     }
 
-    /// <param name="sort">Null forgets the folder's own sort.</param>
-    /// <param name="includesSubfolders">Whether subfolders without a sort of their own use it too.</param>
-    internal void Set(string folderPath, FolderSort? sort, bool includesSubfolders)
+    public void Set(string folderPath, FolderSort? sort, bool includesSubfolders)
     {
+        bool removed = _entries.Remove(folderPath);
         if (sort is { } value)
         {
-            _entries[folderPath] = new Entry(value, includesSubfolders) { LastUse = ++_lastUse };
+            _entries.Add(folderPath, new Entry(value, includesSubfolders));
             if (_entries.Count > Limit)
             {
-                _entries.Remove(_entries.MinBy(pair => pair.Value.LastUse).Key);
+                _entries.RemoveAt(0);
             }
         }
-        else if (!_entries.Remove(folderPath))
+        else if (!removed)
         {
             return;
         }
@@ -75,13 +59,13 @@ internal sealed class FolderSortMemory
     }
 
     /// <summary>
-    /// One line per folder, least recently used first, holding the sort, whether subfolders use
+    /// One line per folder, least recently changed first, holding the sort, whether subfolders use
     /// it, and the folder path, separated by tabs.
     /// </summary>
     internal string Write()
     {
         var text = new StringBuilder();
-        foreach ((string path, Entry entry) in _entries.OrderBy(pair => pair.Value.LastUse))
+        foreach ((string path, Entry entry) in _entries)
         {
             text.Append(entry.Sort)
                 .Append('\t')
@@ -105,17 +89,14 @@ internal sealed class FolderSortMemory
                 && Enum.TryParse(sortText, out FolderSort sort)
                 && Enum.IsDefined(sort))
             {
-                memory._entries[path] = new Entry(sort, scope == WithSubfolders) { LastUse = ++memory._lastUse };
+                memory.Set(path, sort, scope == WithSubfolders);
             }
         }
 
         return memory;
     }
 
-    private sealed record Entry(FolderSort Sort, bool IncludesSubfolders)
-    {
-        internal long LastUse { get; set; }
-    }
+    private sealed record Entry(FolderSort Sort, bool IncludesSubfolders);
 }
 
 /// <param name="Own">The sort picked for the folder itself.</param>
