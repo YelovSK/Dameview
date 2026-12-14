@@ -179,6 +179,23 @@ public sealed class CommandPalettePanelTests
     }
 
     [TestMethod]
+    public void ReclaimingAShortcutLeavesItsPreviousOwnerUnbound()
+    {
+        ViewerKeyBindings? applied = null;
+        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
+        panel.ApplyKeyBindings(ViewerKeyBindings.Defaults
+            .WithShortcuts(AppCommands.NewTab, [new(WindowKey.F6)])
+            .WithShortcuts(AppCommands.CloseTab, [new(WindowKey.T, Control: true)]));
+
+        BeginCapture(root, panel);
+        root.HandleCapturedKey(new WindowKeyEvent(WindowKey.T, Control: true));
+
+        Assert.IsNotNull(applied);
+        Assert.Contains(new ViewerCommandShortcut(WindowKey.T, Control: true), applied.GetShortcuts(AppCommands.NewTab));
+        Assert.IsEmpty(applied.GetShortcuts(AppCommands.CloseTab));
+    }
+
+    [TestMethod]
     public void EscapeLeavesTheShortcutAsItWas()
     {
         ViewerKeyBindings? applied = null;

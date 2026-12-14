@@ -215,9 +215,7 @@ internal sealed class CommandPalettePanel : ModalContent
     }
 
     private void RecordShortcut(Command command, int slot, ViewerCommandShortcut shortcut) =>
-        Apply(_keyBindings
-            .WithShortcuts(command, Without(_keyBindings.GetShortcuts(command), slot))
-            .WithShortcut(command, shortcut));
+        Apply(_keyBindings.WithShortcuts(command, Without(_keyBindings.GetShortcuts(command), slot).Append(shortcut)));
 
     private void RemoveShortcut(Command command, int slot)
     {

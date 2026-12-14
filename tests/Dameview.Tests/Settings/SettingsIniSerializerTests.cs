@@ -1,7 +1,9 @@
+using Dameview.Commands;
 using Dameview.Diagnostics;
 using Dameview.Navigation;
 using Dameview.Settings;
 using Dameview.Win32;
+using Dameview.Win32.Input;
 
 namespace Dameview.Tests.Settings;
 
@@ -126,6 +128,94 @@ public sealed class SettingsIniSerializerTests
         Assert.IsTrue(normalized.StartsWith("theme=dark\n", StringComparison.Ordinal), normalized);
         Assert.Contains("\n\n[logging]\nlevel=info\n", normalized);
         Assert.AreEqual(new AppSettings(), SettingsIniSerializer.Read(written).Settings);
+    }
+
+    [TestMethod]
+    public void SavedFullscreenShortcutTemporarilyDisplacesTheFilterDefault()
+    {
+        const string existing = "[keybindings]\ntoggleFullscreen=F11 Ctrl+F\nopenFile=Ctrl+O\n";
+        (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(existing);
+
+        Assert.IsEmpty(ignored);
+        Assert.IsEmpty(settings.KeyBindings.GetShortcuts(AppCommands.FocusGalleryFilter));
+        Assert.IsTrue(settings.KeyBindings.TryGetCommand(
+            CommandScope.Window, new WindowKeyEvent(WindowKey.F, Control: true), out Command? command));
+        Assert.AreEqual(AppCommands.ToggleFullscreen, command);
+
+        string saved = SettingsIniSerializer.Write(settings, existing);
+        Assert.Contains("toggleFullscreen=F11 Ctrl+F", saved);
+        Assert.DoesNotContain("focusGalleryFilter=", saved);
+        Assert.DoesNotContain("openFile=", saved);
+        Assert.AreEqual(settings, SettingsIniSerializer.Read(saved).Settings);
+        string freed = saved.Replace("toggleFullscreen=F11 Ctrl+F", "");
+        Assert.AreEqual(ViewerKeyBindings.Defaults, SettingsIniSerializer.Read(freed).Settings.KeyBindings);
+    }
+
+    [TestMethod]
+    [DataRow("Ctrl+T")]
+    [DataRow("Ctrl+T Ctrl+T")]
+    public void RedundantDefaultInAnOldFileCannotBlockACustomBinding(string savedDefault)
+    {
+        string existing = $"[keybindings]\nnewTab={savedDefault}\ncloseTab=Ctrl+T\n";
+        (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(existing);
+
+        Assert.IsEmpty(ignored);
+        Assert.IsEmpty(settings.KeyBindings.GetShortcuts(AppCommands.NewTab));
+        string saved = SettingsIniSerializer.Write(settings, existing);
+        Assert.DoesNotContain("newTab=", saved);
+        Assert.Contains("closeTab=Ctrl+T", saved);
+        AssertRoundTrips(settings);
+    }
+
+    [TestMethod]
+    public void InvalidShortcutsAreIgnoredWhileAnEmptyValueUnbinds()
+    {
+        const string existing = "[keybindings]\nopenFile=garbage\nnewTab=\ncloseTab=Ctrl+J oops\n";
+        (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(existing);
+
+        Assert.HasCount(2, ignored);
+        Assert.Contains(
+            new ViewerCommandShortcut(WindowKey.O, Control: true),
+            settings.KeyBindings.GetShortcuts(AppCommands.OpenFile));
+        Assert.IsEmpty(settings.KeyBindings.GetShortcuts(AppCommands.NewTab));
+        string saved = SettingsIniSerializer.Write(settings, existing).ReplaceLineEndings("\n");
+        Assert.DoesNotContain("openFile=", saved);
+        Assert.Contains("newTab=\n", saved);
+        Assert.Contains("closeTab=Ctrl+J\n", saved);
+        AssertRoundTrips(settings);
+    }
+
+    [TestMethod]
+    public void SavedConflictsUseCommandOrderAndOnlyReportTheLosingCommand()
+    {
+        const string existing = "[keybindings]\ncloseTab=F6 F7\nnewTab=F6 F6\nfitImage=F6\nshowSettings=F6\n";
+        (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(existing);
+
+        CollectionAssert.AreEqual(
+            new[] { "conflicting shortcut 'F6' for closeTab", "conflicting shortcut 'F6' for showSettings" },
+            ignored.ToArray());
+        string saved = SettingsIniSerializer.Write(settings, existing).ReplaceLineEndings("\n");
+        Assert.Contains("newTab=F6\n", saved);
+        Assert.Contains("closeTab=F7\n", saved);
+        Assert.Contains("fitImage=F6\n", saved);
+        Assert.Contains("showSettings=\n", saved);
+        (AppSettings reloaded, IReadOnlyList<string> warnings) = SettingsIniSerializer.Read(saved);
+        Assert.IsEmpty(warnings);
+        Assert.IsEmpty(reloaded.KeyBindings.GetShortcuts(AppCommands.ShowSettings));
+        Assert.AreEqual(settings, reloaded);
+    }
+
+    [TestMethod]
+    public void ResetRemovesEveryOccurrenceButKeepsCommentsAndUnknownCommands()
+    {
+        const string existing = "[keybindings]\nnewTab=F6\n\n[keybindings]\n; custom\nfuture=F7\nnewTab=Ctrl+T\n";
+        string saved = SettingsIniSerializer.Write(new AppSettings(), existing).ReplaceLineEndings("\n");
+
+        Assert.DoesNotContain("newTab=", saved);
+        Assert.Contains("[keybindings]\n; custom\nfuture=F7\n", saved);
+        Assert.AreEqual(1, saved.Split('\n').Count(line => line == "[keybindings]"));
+        string reset = SettingsIniSerializer.Write(new AppSettings(), "[keybindings]\nnewTab=F6\n");
+        Assert.DoesNotContain("[keybindings]", reset);
     }
 
     [TestMethod]

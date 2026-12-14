@@ -40,13 +40,9 @@ internal sealed class IniDocument
             section.Lines.Add(new Entry(line[..separator].Trim(), line[(separator + 1)..].Trim()));
         }
 
-        // Write puts the blank line before each header itself.
         foreach (Section parsed in document._sections)
         {
-            while (parsed.Lines.Count > 0 && parsed.Lines[^1].Text.Length == 0)
-            {
-                parsed.Lines.RemoveAt(parsed.Lines.Count - 1);
-            }
+            parsed.TrimEnd();
         }
 
         return document;
@@ -82,6 +78,25 @@ internal sealed class IniDocument
     internal bool HasSection(string section)
     {
         return _sections.FindIndex(1, candidate => candidate.Name == section) >= 0;
+    }
+
+    internal void Remove(string section, string key)
+    {
+        for (int index = _sections.Count - 1; index >= 0; index--)
+        {
+            Section candidate = _sections[index];
+            if (candidate.Name != section)
+            {
+                continue;
+            }
+
+            candidate.Lines.RemoveAll(line => line is Entry entry && entry.Key == key);
+            candidate.TrimEnd();
+            if (index > 0 && candidate.Lines.Count == 0)
+            {
+                _sections.RemoveAt(index);
+            }
+        }
     }
 
     internal void RemoveSection(string section)
@@ -128,6 +143,15 @@ internal sealed class IniDocument
     {
         internal string Name { get; } = name;
         internal List<Line> Lines { get; } = [];
+
+        // Write puts the blank line before each header itself.
+        internal void TrimEnd()
+        {
+            while (Lines.Count > 0 && Lines[^1] is Comment { Text.Length: 0 })
+            {
+                Lines.RemoveAt(Lines.Count - 1);
+            }
+        }
     }
 
     private abstract class Line

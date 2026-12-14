@@ -44,11 +44,6 @@ internal readonly record struct ViewerCommandShortcut(
         }
     }
 
-    internal bool Matches(WindowKeyEvent input) =>
-        input.Key == Key
-        && input.Control == Control
-        && input.Shift == Shift;
-
     internal static bool TryParse(string text, out ViewerCommandShortcut shortcut)
     {
         shortcut = default;

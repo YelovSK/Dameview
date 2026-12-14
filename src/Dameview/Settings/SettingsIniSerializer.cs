@@ -81,7 +81,12 @@ internal static class SettingsIniSerializer
             (document, s, ignored) => s with { Window = ReadWindow(document, ignored) },
             (document, s) => WriteWindow(document, s.Window)),
         Binding.Custom(
-            (document, s, ignored) => s with { KeyBindings = ReadKeyBindings(document, s.KeyBindings, ignored) },
+            (document, s, ignored) => s with
+            {
+                KeyBindings = ViewerKeyBindings.FromOverrides(
+                    command => ReadShortcuts(document.Get("keybindings", command.Id), ignored),
+                    (command, shortcut) => ignored.Add($"conflicting shortcut '{shortcut.Text}' for {command.Id}")),
+            },
             (document, s) => WriteKeyBindings(document, s.KeyBindings)),
     ];
 
@@ -171,24 +176,13 @@ internal static class SettingsIniSerializer
         document.Set("window", "maximized", IniValue.FormatBool(window.Maximized));
     }
 
-    private static ViewerKeyBindings ReadKeyBindings(
-        IniDocument document,
-        ViewerKeyBindings bindings,
-        List<string> ignored)
+    private static ViewerCommandShortcut[]? ReadShortcuts(string? value, List<string> ignored)
     {
-        foreach (Command command in AppCommands.All)
+        if (value is null)
         {
-            if (document.Get("keybindings", command.Id) is string value)
-            {
-                bindings = bindings.WithShortcuts(command, ReadShortcuts(value, ignored));
-            }
+            return null;
         }
 
-        return bindings;
-    }
-
-    private static ViewerCommandShortcut[] ReadShortcuts(string value, List<string> ignored)
-    {
         var shortcuts = new List<ViewerCommandShortcut>();
         foreach (string part in value.Split(
             ' ',
@@ -204,17 +198,21 @@ internal static class SettingsIniSerializer
             }
         }
 
-        return [.. shortcuts];
+        return value.Length > 0 && shortcuts.Count == 0 ? null : [.. shortcuts];
     }
 
     private static void WriteKeyBindings(IniDocument document, ViewerKeyBindings bindings)
     {
         foreach (Command command in AppCommands.All)
         {
-            document.Set(
-                "keybindings",
-                command.Id,
-                string.Join(' ', bindings.GetShortcuts(command).Select(shortcut => shortcut.Text)));
+            if (bindings.GetOverride(command) is { } shortcuts)
+            {
+                document.Set("keybindings", command.Id, string.Join(' ', shortcuts.Select(shortcut => shortcut.Text)));
+            }
+            else
+            {
+                document.Remove("keybindings", command.Id);
+            }
         }
     }
 }
