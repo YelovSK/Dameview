@@ -24,10 +24,9 @@ internal sealed class BenchmarkViewer : IDisposable
     {
         var imageFormats = ImageFormats.CreateDefault();
         Pipeline = new ImagePipeline(
-            _pump,
-            _gpu,
             (new FileImageSource(imageFormats), new RenderBitmapCache(cacheBytes)),
             (new ThumbnailSource(imageFormats), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
+        Pipeline.Connect(_pump, _gpu);
     }
 
     internal ImagePipeline Pipeline { get; }

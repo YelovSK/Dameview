@@ -10,24 +10,29 @@ namespace Dameview.Imaging.Loading;
 // cached on the window thread, which is also where all of the bookkeeping here happens.
 internal sealed class ImagePipeline : IImagePipeline, IDisposable
 {
-    private readonly SynchronizationContext _uiContext;
-    private readonly IBitmapUploader _uploader;
+    // Null when the pipeline was disposed before it was connected.
+    private readonly TaskCompletionSource<Output?> _output = new();
     private readonly Store[] _stores;
     private readonly Dictionary<ImageKey, Job> _jobs = [];
     private bool _disposed;
 
     internal ImagePipeline(
-        SynchronizationContext uiContext,
-        IBitmapUploader uploader,
         (IImageSource Source, RenderBitmapCache Cache) full,
         (IImageSource Source, RenderBitmapCache Cache) thumbnails)
     {
-        _uiContext = uiContext;
-        _uploader = uploader;
         _stores = new Store[2];
         _stores[(int)ImageVariant.Full] = new Store(full.Source, full.Cache);
         _stores[(int)ImageVariant.Thumbnail] = new Store(thumbnails.Source, thumbnails.Cache);
     }
+
+    // Decoding can begin before the window exists. Only uploads and delivery need it.
+    internal void Connect(SynchronizationContext uiContext, IBitmapUploader uploader) =>
+        _output.SetResult(new Output(uiContext, uploader));
+
+    private sealed record Output(SynchronizationContext Context, IBitmapUploader Uploader);
+
+    // Blocks until connected, so never on the window thread.
+    private Output? WaitForOutput() => _output.Task.GetAwaiter().GetResult();
 
     /// <summary>Whether every requested image has been delivered or dropped.</summary>
     internal bool IsIdle => _jobs.Count == 0;
@@ -109,6 +114,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         }
 
         _jobs.Clear();
+        _output.TrySetResult(null);
         foreach (Store store in _stores)
         {
             store.Dispose();
@@ -145,9 +151,10 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
                 ? loaded
                 : job.Store.Source.Load(workerState, job.Key.Path, attempt);
             attempt.EndFileRead();
-            if (image is DecodedImageUpload pixels && attempt.ShouldUpload(pixels))
+            if (image is DecodedImageUpload pixels && attempt.ShouldUpload(pixels)
+                && WaitForOutput() is { } output)
             {
-                attempt.Uploaded = _uploader.Upload(pixels);
+                attempt.Uploaded = output.Uploader.Upload(pixels);
             }
         }
         catch (Exception exception)
@@ -162,8 +169,17 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     }
 
     // A null outcome means the source stopped without loading anything.
-    private void Post(Job job, Attempt attempt, LoadOutcome? outcome) =>
-        _uiContext.Post(_ => Finish(job, attempt, outcome), null);
+    private void Post(Job job, Attempt attempt, LoadOutcome? outcome)
+    {
+        if (WaitForOutput() is { } output)
+        {
+            output.Context.Post(_ => Finish(job, attempt, outcome), null);
+        }
+        else if (outcome is LoadedImage image)
+        {
+            image.Dispose();
+        }
+    }
 
     private void Finish(Job job, Attempt attempt, LoadOutcome? outcome)
     {
@@ -323,7 +339,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     private void Unsubscribe(Subscription subscription)
     {
         Job job = subscription.Job;
-        if (!job.Subscriptions.Remove(subscription))
+        if (_disposed || !job.Subscriptions.Remove(subscription))
         {
             return;
         }

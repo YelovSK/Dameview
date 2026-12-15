@@ -53,24 +53,34 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private Task<ID3D11Device>? _pendingHardwareDevice;
     private long _memorySampled;
 
-    public DameviewApp(AppSettings startupSettings)
+    public DameviewApp(AppSettings startupSettings, string[] args)
     {
         // Doesn't need the window, so it's created in parallel.
         Task<ID3D11Device> softwareDevice = Task.Run(
             static () => D2DRenderer.CreateDevice(DriverType.Warp));
-        _window = new AppWindow(
-            "Dameview",
-            1100,
-            720,
-            startupSettings.Window,
-            customTitleBar: true,
-            minimumSizeDips: new Size(AppSettings.MinimumWindowWidth, AppSettings.MinimumWindowHeight));
-        _uiContext = new WindowSynchronizationContext(_window.Post);
-        SynchronizationContext.SetSynchronizationContext(_uiContext);
-        _window.SetTitleBarTheme(dark: true, Themes.Dark.Palette.WindowCaptionColor, Themes.Dark.Palette.WindowTextColor);
-        StartupTrace.Mark("window");
+        var imageFormats = ImageFormats.CreateDefault();
+        _imageCache = new RenderBitmapCache(ToBytes(startupSettings.ImageCacheMegabytes));
+        _images = new ImagePipeline(
+            (new FileImageSource(imageFormats), _imageCache),
+            (new ThumbnailSource(imageFormats), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
+        OpenTarget? initial = args.Length > 0 ? new OpenTarget(args[0]) : null;
+        // The opening tab joins this request before we release it.
+        using ImageRequest? preview = initial?.ImagePath is { } imagePath
+            ? _images.RequestThumbnail(imagePath, ImagePriority.Display)
+            : null;
         try
         {
+            _window = new AppWindow(
+                "Dameview",
+                1100,
+                720,
+                startupSettings.Window,
+                customTitleBar: true,
+                minimumSizeDips: new Size(AppSettings.MinimumWindowWidth, AppSettings.MinimumWindowHeight));
+            _uiContext = new WindowSynchronizationContext(_window.Post);
+            SynchronizationContext.SetSynchronizationContext(_uiContext);
+            _window.SetTitleBarTheme(dark: true, Themes.Dark.Palette.WindowCaptionColor, Themes.Dark.Palette.WindowTextColor);
+            StartupTrace.Mark("window");
             ID3D11Device device = softwareDevice.GetAwaiter().GetResult();
             StartupTrace.Mark("warp-device");
             _renderer = new D2DRenderer(
@@ -82,19 +92,14 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         }
         catch (Exception exception)
         {
-            Log.Error("Native", "Renderer initialization failed.", exception);
+            _images.Dispose();
+            Log.Error("Native", "Window or renderer initialization failed.", exception);
             throw;
         }
 
         _performanceMonitor = new PerformanceMonitor();
-        var imageFormats = ImageFormats.CreateDefault();
-        _imageCache = new RenderBitmapCache(ToBytes(startupSettings.ImageCacheMegabytes));
         var uploader = new BitmapUploader(_renderer);
-        _images = new ImagePipeline(
-            _uiContext,
-            uploader,
-            (new FileImageSource(imageFormats), _imageCache),
-            (new ThumbnailSource(imageFormats), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
+        _images.Connect(_uiContext, uploader);
         // What is cached when the hardware device arrives gets copied across on the window thread,
         // and nobody is looking at a preload yet.
         _images.HoldPreloads();
@@ -183,15 +188,12 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         ApplyPreferences(new AppSettings(), startupSettings);
         ApplyHiddenTop();
         StartupTrace.Mark("wiring");
-    }
 
-    public void Run(string[] args)
-    {
         _settings.Start();
 
-        if (args.Length > 0)
+        if (initial is not null)
         {
-            _workspace.OpenImage(args[0]);
+            _workspace.ActiveSession.Open(initial);
             foreach (string path in args[1..])
             {
                 _workspace.OpenImageInNewTab(path);
@@ -199,8 +201,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         }
 
         StartupTrace.Mark("args");
-        _window.Run(() => _renderer.FrameLatencyWaitHandle);
     }
+
+    public void Run() => _window.Run(() => _renderer.FrameLatencyWaitHandle);
 
     private void HandleFileDragInput(WindowFileDragEvent input)
     {

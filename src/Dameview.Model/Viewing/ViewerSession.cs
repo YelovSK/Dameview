@@ -148,33 +148,23 @@ internal sealed class ViewerSession : IDisposable
     }
 
     /// <summary>Opens an image, or a folder, which then shows the first image its scan finds.</summary>
-    internal void OpenImage(string path)
+    internal void OpenImage(string path) => Open(new OpenTarget(path));
+
+    internal void Open(OpenTarget target)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _imageLoader.Preload([]);
 
-        string fullPath;
-        string directoryPath;
-        bool isFolder;
-        try
-        {
-            fullPath = Path.GetFullPath(path);
-            isFolder = Directory.Exists(fullPath);
-            directoryPath = isFolder
-                ? fullPath
-                : Path.GetDirectoryName(fullPath)
-                    ?? throw new ArgumentException("The image path has no containing directory.", nameof(path));
-        }
-        catch (Exception exception) when (FolderSource.IsRecoverableError(exception))
+        if (target.DirectoryPath is not { } directoryPath)
         {
             _imageLoader.CancelLoad();
             _folderNavigator.Clear();
             _folderMonitor.Close();
             State = State with
             {
-                RequestedPath = path,
+                RequestedPath = target.OriginalPath,
                 IsLoading = false,
-                Message = $"Could not open image: {exception.Message}",
+                Message = $"Could not open image: {target.Error}",
                 IsError = true,
                 FolderEntries = [],
                 CurrentEntry = null,
@@ -185,33 +175,33 @@ internal sealed class ViewerSession : IDisposable
             return;
         }
 
-        // A filter was typed for the folder it narrows, so another folder starts without one.
-        if (isFolder)
+        if (target.ImagePath is { } imagePath)
         {
-            _imageLoader.CancelLoad();
-            StoreNameFilter(string.Empty);
-            OpenFolder(new FolderScope(directoryPath, State.FlattensFolder), imagePath: null);
-            State = State with
+            if (_folderMonitor.Scope?.Contains(imagePath) == true)
             {
-                RequestedPath = null,
-                IsLoading = true,
-                Message = $"Scanning {fullPath}…",
-                IsError = false,
-            };
-            StateChanged?.Invoke();
+                MoveTo(imagePath);
+                BeginImageLoad(imagePath);
+                return;
+            }
+
+            // A filter was typed for the folder it narrows, so another folder starts without one.
+            StoreNameFilter(string.Empty);
+            OpenFolder(new FolderScope(directoryPath, State.FlattensFolder), imagePath);
+            BeginImageLoad(imagePath);
             return;
         }
 
-        if (_folderMonitor.Scope?.Contains(fullPath) == true)
-        {
-            MoveTo(fullPath);
-            BeginImageLoad(fullPath);
-            return;
-        }
-
+        _imageLoader.CancelLoad();
         StoreNameFilter(string.Empty);
-        OpenFolder(new FolderScope(directoryPath, State.FlattensFolder), fullPath);
-        BeginImageLoad(fullPath);
+        OpenFolder(new FolderScope(directoryPath, State.FlattensFolder), imagePath: null);
+        State = State with
+        {
+            RequestedPath = null,
+            IsLoading = true,
+            Message = $"Scanning {directoryPath}…",
+            IsError = false,
+        };
+        StateChanged?.Invoke();
     }
 
     /// <summary>

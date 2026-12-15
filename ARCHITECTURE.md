@@ -178,6 +178,8 @@ Consumers keep a request alive while they want the result. The pipeline prioriti
 
 ### Opening an image in a tab
 
+When launched with an image, Dameview starts its thumbnail request before creating the window. Workers can decode immediately and wait for the renderer and window context to upload and deliver results. The opening tab joins that request before the app releases its own subscription.
+
 The tab asks for the full image first. A cache hit calls back before `Request` returns, so the tab can skip the thumbnail entirely. On a miss, a thumbnail can arrive while the full image is still loading.
 
 ```mermaid

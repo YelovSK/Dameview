@@ -25,11 +25,10 @@ internal sealed class PipelineHarness : IDisposable
     {
         Uploader = uploader ?? new FakeUploader();
         Pipeline = new ImagePipeline(
-            new WindowSynchronizationContext(_posted.Add),
-            Uploader,
             (full, new RenderBitmapCache(fullCacheBytes, _ => { })),
             (thumbnails ?? new FakeSource(_ => throw new InvalidDataException("No thumbnail.")),
                 new RenderBitmapCache(1L << 20, _ => { })));
+        Pipeline.Connect(new WindowSynchronizationContext(_posted.Add), Uploader);
     }
 
     internal ImagePipeline Pipeline { get; }

@@ -1,11 +1,43 @@
 using System.Collections.Concurrent;
+using Dameview.Imaging;
 using Dameview.Imaging.Loading;
+using Dameview.Win32;
 
 namespace Dameview.Tests.Imaging;
 
 [TestClass]
 public sealed class ImagePipelineTests
 {
+    [TestMethod]
+    public void TabJoinsPreviewStartedBeforeTheWindowExists()
+    {
+        using var decoded = new ManualResetEventSlim();
+        using var posted = new BlockingCollection<Action>();
+        var thumbnails = new FakeSource(_ =>
+        {
+            DecodedImageUpload pixels = PipelineHarness.CreateImage();
+            decoded.Set();
+            return pixels;
+        });
+        var uploader = new FakeUploader();
+        using var pipeline = new ImagePipeline(
+            (new FakeSource(_ => throw new InvalidOperationException()), new RenderBitmapCache(1024, _ => { })),
+            (thumbnails, new RenderBitmapCache(1024, _ => { })));
+        using ImageRequest early = pipeline.RequestThumbnail("image", ImagePriority.Display);
+        Assert.IsTrue(decoded.Wait(TimeSpan.FromSeconds(5)));
+        Assert.AreEqual(0, uploader.Uploads);
+
+        pipeline.Connect(new WindowSynchronizationContext(posted.Add), uploader);
+        Assert.IsTrue(posted.TryTake(out Action? deliver, TimeSpan.FromSeconds(5)));
+        using ImageRequest tab = pipeline.RequestThumbnail("image", ImagePriority.Display);
+        early.Dispose();
+        deliver();
+
+        Assert.IsNotNull(tab.Bitmap);
+        Assert.AreEqual(1, uploader.Uploads);
+        CollectionAssert.AreEqual(new[] { "image" }, thumbnails.Loaded);
+    }
+
     [TestMethod]
     public void RequestsForTheSameImageShareOneLoad()
     {

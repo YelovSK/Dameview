@@ -73,8 +73,8 @@ internal static class Program
             using (instance)
             {
                 StartupTrace.Mark("instance");
-                using var app = new DameviewApp(startupSettings);
-                app.Run(args);
+                using var app = new DameviewApp(startupSettings, args);
+                app.Run();
             }
 
             return 0;
