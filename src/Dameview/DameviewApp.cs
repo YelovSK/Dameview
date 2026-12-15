@@ -49,6 +49,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private readonly ToastService _toasts = new();
     private readonly FileActions _files;
     private readonly ImageDetailsReader _detailsReader = new();
+    private Timer? _hardwareDelay;
     private Task<ID3D11Device>? _pendingHardwareDevice;
     private long _memorySampled;
 
@@ -84,18 +85,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             Log.Error("Native", "Renderer initialization failed.", exception);
             throw;
         }
-
-        // Loading the display driver dominates startup, so the window comes up on WARP and
-        // switches once this finishes. Started only now because both contend for the loader lock.
-        _pendingHardwareDevice = Task.Run(static () =>
-        {
-            long started = Stopwatch.GetTimestamp();
-            ID3D11Device device = D2DRenderer.CreateDevice(DriverType.Hardware);
-            Log.Debug("Startup", string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"hardware device created in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"));
-            return device;
-        });
 
         _performanceMonitor = new PerformanceMonitor();
         var imageFormats = ImageFormats.CreateDefault();
@@ -231,6 +220,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _settings.Update(_settings.Current with { Window = _window.CapturePlacement() });
         _updateCheckTimer.Dispose();
         _backgroundTimer.Dispose();
+        _hardwareDelay?.Dispose();
         _settings.Dispose();
         _files.Dispose();
         _detailsReader.Dispose();
@@ -487,12 +477,44 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     {
         StartupTrace.Mark("shown");
         StartupTrace.Report();
-        if (_pendingHardwareDevice is not { } pending)
+        if (WaitingForImage)
+        {
+            // Driver loading competes with the preview, but a stalled file must not block preloads.
+            _hardwareDelay = new Timer(_ => _window.Post(EndHardwareDelay), null, 250, Timeout.Infinite);
+            return;
+        }
+
+        StartHardwareDevice();
+    }
+
+    private bool WaitingForImage =>
+        _workspace.ActiveSession.State is { IsLoading: true, DisplayedImage: null };
+
+    private void EndHardwareDelay()
+    {
+        if (_hardwareDelay is null)
         {
             return;
         }
 
-        _ = pending.ContinueWith(
+        _hardwareDelay.Dispose();
+        _hardwareDelay = null;
+        StartHardwareDevice();
+    }
+
+    private void StartHardwareDevice()
+    {
+        _pendingHardwareDevice = Task.Run(static () =>
+        {
+            long started = Stopwatch.GetTimestamp();
+            ID3D11Device device = D2DRenderer.CreateDevice(DriverType.Hardware);
+            Log.Debug("Startup", string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"hardware device created in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"));
+            return device;
+        });
+
+        _ = _pendingHardwareDevice.ContinueWith(
             completed => _uiContext.Post(_ => AdoptHardwareDevice(completed), null),
             CancellationToken.None,
             TaskContinuationOptions.None,
@@ -579,6 +601,11 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         TimeSpan updateTime = Stopwatch.GetElapsedTime(frameStarted);
         RenderTiming timing = _renderer.Render(_ui, _performanceMonitor.Enabled);
         StartupTrace.Mark("frame");
+        if (_hardwareDelay is not null && !WaitingForImage)
+        {
+            EndHardwareDelay();
+        }
+
         _performanceMonitor.Record(new PerformanceFrameTiming(
             frameStarted,
             Stopwatch.GetElapsedTime(frameStarted, timing.SubmissionCompleted),

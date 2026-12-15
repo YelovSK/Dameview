@@ -208,7 +208,7 @@ The session owns the image it accepts. When it replaces an image, it notifies th
 
 ## Graphics devices
 
-Loading the display driver dominates startup, so the window first renders on WARP, Direct3D's software rasterizer, while the hardware device is created in the background. Once it is ready, `D2DRenderer` switches to it and device-bound resources are recreated on the new device. Logical state lives outside `Rendering` and `UI`, so only GPU resources are affected, but anything holding a device-bound value, such as the device context, must pick up the new one. Cached bitmaps are copied across on the window thread during the switch, so preloads wait until it is done.
+The window first renders on WARP, Direct3D's software rasterizer. To avoid competing with the initial image load, hardware device creation starts in the background once the window shows its first preview or full image. An empty window starts it immediately, and a slow load can delay it only briefly. Once it is ready, `D2DRenderer` switches to it and device-bound resources are recreated on the new device. Logical state lives outside `Rendering` and `UI`, so only GPU resources are affected, but anything holding a device-bound value, such as the device context, must pick up the new one. Cached bitmaps are copied across on the window thread during the switch, so preloads wait until it is done.
 
 ## Installation and updates
 
