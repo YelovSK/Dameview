@@ -5,6 +5,11 @@ namespace Dameview.Imaging.Decoding;
 
 internal static unsafe partial class WindowsThumbnail
 {
+    private static readonly Lock FirstLookup = new();
+    private static volatile bool _cacheInitialized;
+    private const uint ThumbnailOnly = 0x8;
+    private const uint InCacheOnly = 0x10;
+
     internal static DecodedImageUpload? Load(IWICImagingFactory2 wic, string path, int maximumDimension)
     {
         Guid iid = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
@@ -17,13 +22,8 @@ internal static unsafe partial class WindowsThumbnail
         nint bitmap = 0;
         try
         {
-            // IShellItemImageFactory::GetImage follows the three IUnknown slots.
-            var getImage = (delegate* unmanaged[Stdcall]<nint, ThumbnailSize, uint, nint*, int>)(*(nint**)factory)[3];
-            const uint thumbnailOnly = 0x8;
-            const uint inCacheOnly = 0x10;
             ThumbnailSize size = new(maximumDimension, maximumDimension);
-            uint cacheOnlyFlags = thumbnailOnly | inCacheOnly;
-            result = getImage(factory, size, cacheOnlyFlags, &bitmap);
+            result = GetCached(factory, size, &bitmap);
             if (result < 0 || bitmap == 0)
             {
                 if (bitmap != 0)
@@ -34,7 +34,7 @@ internal static unsafe partial class WindowsThumbnail
 
                 // A cache miss is allowed to fall through to Shell's thumbnail
                 // provider. The common cached case never takes this path.
-                result = getImage(factory, size, thumbnailOnly, &bitmap);
+                result = GetImage(factory, size, ThumbnailOnly, &bitmap);
             }
 
             if (result < 0 || bitmap == 0)
@@ -70,6 +70,29 @@ internal static unsafe partial class WindowsThumbnail
 
             Marshal.Release(factory);
         }
+    }
+
+    private static int GetCached(nint factory, ThumbnailSize size, nint* bitmap)
+    {
+        if (_cacheInitialized)
+        {
+            return GetImage(factory, size, ThumbnailOnly | InCacheOnly, bitmap);
+        }
+
+        // Concurrent first lookups can report STG_E_FILENOTFOUND for cached thumbnails.
+        lock (FirstLookup)
+        {
+            int result = GetImage(factory, size, ThumbnailOnly | InCacheOnly, bitmap);
+            _cacheInitialized = true;
+            return result;
+        }
+    }
+
+    private static int GetImage(nint factory, ThumbnailSize size, uint flags, nint* bitmap)
+    {
+        // IShellItemImageFactory::GetImage follows the three IUnknown slots.
+        var getImage = (delegate* unmanaged[Stdcall]<nint, ThumbnailSize, uint, nint*, int>)(*(nint**)factory)[3];
+        return getImage(factory, size, flags, bitmap);
     }
 
     [StructLayout(LayoutKind.Sequential)]
