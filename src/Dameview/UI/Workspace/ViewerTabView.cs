@@ -14,7 +14,7 @@ internal sealed class ViewerTabView : UiElement
     private const float AlwaysShowCloseWidthDips = 120.0f;
     private const float CloseWidthDips = 32.0f;
     private const float LabelPaddingDips = 12.0f;
-    private static readonly UiFont LabelFont = new(UiDesign.BodyFontSize, FontWeight.SemiBold, Ellipsis: true);
+    private static readonly UiFont LabelFont = new(UiDesign.BodyFontSize, FontWeight.SemiBold, Trimming: UiTextTrimming.Middle);
     private static readonly UiFont CloseFont = new(16.0f, Alignment: TextAlignment.Center);
 
     private readonly ViewerTabStrip _strip;

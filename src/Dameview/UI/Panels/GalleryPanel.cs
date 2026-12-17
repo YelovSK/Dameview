@@ -24,9 +24,9 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private const float FooterPadding = 4.0f;
     private const float SearchHeight = 40.0f;
     private const int MaxResamplesPerFrame = 4;
-    private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
+    private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Trimming: UiTextTrimming.Middle);
     private static readonly UiFont PhotoFont = new(24.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
-    private static readonly UiFont FooterFont = new(12.0f, Ellipsis: true);
+    private static readonly UiFont FooterFont = new(12.0f, Trimming: UiTextTrimming.End);
     private static readonly UiFont EmptyFont = new(UiDesign.BodyFontSize, Alignment: TextAlignment.Center, Wrapping: WordWrapping.Wrap);
 
     private ID2D1DeviceContext? _offscreenContext;

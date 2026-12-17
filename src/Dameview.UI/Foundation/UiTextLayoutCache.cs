@@ -51,8 +51,13 @@ internal sealed class UiTextLayoutCache : IDisposable
             return cached.Value.Layout;
         }
 
-        IDWriteTextLayout layout = _factory.CreateTextLayout(
-            text, GetFormat(font), maxSize.Width, maxSize.Height);
+        Format format = GetFormat(font);
+        IDWriteTextLayout layout = _factory.CreateTextLayout(text, format.TextFormat, maxSize.Width, maxSize.Height);
+        if (font.Trimming == UiTextTrimming.Middle && !Fits(layout, maxSize))
+        {
+            layout = TrimMiddle(text, layout, format, maxSize);
+        }
+
         _entries.Add(key, _recentlyUsed.AddFirst(new Entry(key, layout)));
         Trim();
         return layout;
@@ -76,11 +81,11 @@ internal sealed class UiTextLayoutCache : IDisposable
         _formats.Clear();
     }
 
-    private IDWriteTextFormat GetFormat(UiFont font)
+    private Format GetFormat(UiFont font)
     {
         if (_formats.TryGetValue(font, out Format cached))
         {
-            return cached.TextFormat;
+            return cached;
         }
 
         IDWriteTextFormat format = _factory.CreateTextFormat(
@@ -94,15 +99,48 @@ internal sealed class UiTextLayoutCache : IDisposable
         }
 
         IDWriteInlineObject? ellipsisSign = null;
-        if (font.Ellipsis)
+        if (font.Trimming == UiTextTrimming.End)
         {
             ellipsisSign = _factory.CreateEllipsisTrimmingSign(format);
             format.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, ellipsisSign);
         }
 
-        _formats.Add(font, new Format(format, ellipsisSign));
-        return format;
+        float ellipsisWidth = 0.0f;
+        if (font.Trimming == UiTextTrimming.Middle)
+        {
+            using IDWriteTextLayout ellipsis = _factory.CreateTextLayout(MiddleEllipsis.Ellipsis, format, 0.0f, 0.0f);
+            ellipsisWidth = ellipsis.Metrics.WidthIncludingTrailingWhitespace;
+        }
+
+        var created = new Format(format, ellipsisSign, ellipsisWidth);
+        _formats.Add(font, created);
+        return created;
     }
+
+    private IDWriteTextLayout TrimMiddle(string text, IDWriteTextLayout whole, Format format, SizeF maxSize)
+    {
+        var clusters = new ClusterMetrics[text.Length];
+        whole.GetClusterMetrics(clusters, out uint count);
+        whole.Dispose();
+        ReadOnlySpan<ClusterMetrics> shaped = clusters.AsSpan(0, (int)count);
+
+        int kept = MiddleEllipsis.CountFitting(shaped, maxSize.Width - format.EllipsisWidth);
+        while (true)
+        {
+            IDWriteTextLayout layout = _factory.CreateTextLayout(
+                MiddleEllipsis.Join(text, shaped, kept), format.TextFormat, maxSize.Width, maxSize.Height);
+            if (kept == 0 || Fits(layout, maxSize))
+            {
+                return layout;
+            }
+
+            layout.Dispose();
+            kept--;
+        }
+    }
+
+    private static bool Fits(IDWriteTextLayout layout, SizeF maxSize) =>
+        layout.Metrics.WidthIncludingTrailingWhitespace <= maxSize.Width;
 
     private void Trim()
     {
@@ -119,5 +157,5 @@ internal sealed class UiTextLayoutCache : IDisposable
 
     private readonly record struct Entry(Key Key, IDWriteTextLayout Layout);
 
-    private readonly record struct Format(IDWriteTextFormat TextFormat, IDWriteInlineObject? EllipsisSign);
+    private readonly record struct Format(IDWriteTextFormat TextFormat, IDWriteInlineObject? EllipsisSign, float EllipsisWidth);
 }

@@ -18,7 +18,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     private const float GhostOpacity = 0.92f;
     private const float PreviewInset = 6.0f;
     private const float PreviewFillOpacity = 0.18f;
-    private static readonly UiFont LabelFont = new(12.0f, FontWeight.SemiBold, TextAlignment.Center, Ellipsis: true);
+    private static readonly UiFont LabelFont = new(12.0f, FontWeight.SemiBold, TextAlignment.Center, Trimming: UiTextTrimming.Middle);
 
     private readonly IImagePipeline _images;
     // Where the dragged item would land. It glides between landing spots and fades

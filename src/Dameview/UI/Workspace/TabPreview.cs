@@ -17,7 +17,7 @@ internal sealed class TabPreview : UiElement, IDisposable
     private const float GapDips = 4.0f;
     private const float PaddingDips = 8.0f;
     private const float CaptionHeightDips = 22.0f;
-    private static readonly UiFont CaptionFont = new(12.0f, Alignment: TextAlignment.Center, Ellipsis: true);
+    private static readonly UiFont CaptionFont = new(12.0f, Alignment: TextAlignment.Center, Trimming: UiTextTrimming.Middle);
 
     private readonly IImagePipeline _images;
     private readonly PreviewPanel _panel;

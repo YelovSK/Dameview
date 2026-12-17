@@ -28,6 +28,21 @@ public sealed class UiTextLayoutCacheTests
     }
 
     [TestMethod]
+    [DataRow(TextAlignment.Leading)]
+    [DataRow(TextAlignment.Center)]
+    public void MiddleTrimmedTextFitsItsBox(TextAlignment alignment)
+    {
+        using IDWriteFactory1 factory = DWriteCreateFactory<IDWriteFactory1>();
+        using var cache = new UiTextLayoutCache(factory);
+        UiFont font = Font with { Alignment = alignment, Trimming = UiTextTrimming.Middle };
+
+        IDWriteTextLayout layout = cache.Get("RA000681-20260619-DxO_DeepPRIME XD2s_edited.jpg", font, Box);
+
+        Assert.IsGreaterThan(0.0f, layout.Metrics.WidthIncludingTrailingWhitespace);
+        Assert.IsLessThanOrEqualTo(Box.Width, layout.Metrics.WidthIncludingTrailingWhitespace);
+    }
+
+    [TestMethod]
     public void TextThatChangesEveryFrameCannotGrowTheCacheWithoutBound()
     {
         using IDWriteFactory1 factory = DWriteCreateFactory<IDWriteFactory1>();
