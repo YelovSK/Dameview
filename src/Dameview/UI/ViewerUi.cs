@@ -629,6 +629,23 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     // Only bare background reaches this element.
     internal override bool IsWindowDragArea(PointF position) => true;
 
+    // Toasts draw above modals, but stack inside the workspace, clear of the gallery.
+    protected override void ArrangeCore(SizeF finalSize)
+    {
+        var window = new RectangleF(PointF.Empty, finalSize);
+        foreach (UiElement child in Children)
+        {
+            if (child != _toastHost && child.IsVisible)
+            {
+                child.Arrange(window);
+            }
+        }
+
+        RectangleF workspace = _splitView.FirstPaneBounds;
+        workspace.Offset(_splitView.Bounds.Location);
+        _toastHost.Arrange(workspace);
+    }
+
     // The panes along the top hold the title bar in their tab rows. The gallery instead keeps below
     // it, leaving bare title bar above itself, and the panes give way to the window buttons unless
     // the gallery sits under them.

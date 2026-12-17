@@ -13,23 +13,36 @@ namespace Dameview.UI.Panels;
 internal sealed class ToastView : UiElement
 {
     internal const float Width = 320.0f;
-    internal const float VerticalPadding = 12.0f;
 
-    private const float HorizontalPadding = 14.0f;
-    private const float DismissWidth = 32.0f;
-    private const float EntryOffset = 24.0f;
+    private const float Padding = 10.0f;
+    private const float IconSize = 22.0f;
+    private const float DismissSize = 26.0f;
+    private const float TextLeft = Padding + IconSize + Padding;
+    private const float TextWidth = Width - TextLeft - Padding - DismissSize - UiDesign.Spacing;
+    private const float EntryOffset = 12.0f;
+
     // The layout is measured in a tall box, so the text has to start at its top.
     private static readonly UiFont MessageFont = new(
-        13.0f, VerticalAlignment: ParagraphAlignment.Near, Wrapping: WordWrapping.Wrap);
+        13.0f, FontWeight.Medium, VerticalAlignment: ParagraphAlignment.Near, Wrapping: WordWrapping.Wrap);
+    private static readonly UiFont IconFont = new(
+        10.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
 
-    private readonly DismissButton _dismiss;
+    private readonly Button _dismiss;
 
     internal ToastView(Toast toast, Action dismissed)
     {
         Toast = toast;
-        _dismiss = new DismissButton(dismissed);
+        _dismiss = new Button(
+            UiTypography.CloseIcon,
+            dismissed,
+            fontFamily: UiTypography.IconFontFamily,
+            fontSize: 10.0f,
+            filled: false)
+        {
+            ToolTip = new("Dismiss"),
+        };
         AddChild(_dismiss);
-        Transition = new UiTransition(Motion.Snappy, Fade: true, HiddenOffset: new PointF(EntryOffset, 0.0f));
+        Transition = new UiTransition(Motion.Snappy, Fade: true, HiddenOffset: new PointF(0.0f, EntryOffset));
         MoveMotion = Motion.Snappy;
         // Absent until the host adds it, so that it enters rather than starting in place.
         IsPresent = false;
@@ -42,18 +55,18 @@ internal sealed class ToastView : UiElement
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {
-        _dismiss.Measure(new SizeF(DismissWidth, DismissWidth));
-        float height = MathF.Ceiling(Layout.Metrics.Height) + (2.0f * VerticalPadding);
-        return new SizeF(Width, MathF.Max(DismissWidth + VerticalPadding, height));
+        _dismiss.Measure(new SizeF(DismissSize, DismissSize));
+        float content = MathF.Max(MathF.Ceiling(Layout.Metrics.Height), DismissSize);
+        return new SizeF(Width, content + (2.0f * UiDesign.Spacing));
     }
 
     protected override void ArrangeCore(SizeF finalSize)
     {
         _dismiss.Arrange(new RectangleF(
-            finalSize.Width - DismissWidth,
-            (finalSize.Height - DismissWidth) / 2.0f,
-            DismissWidth,
-            DismissWidth));
+            finalSize.Width - UiDesign.Spacing - DismissSize,
+            (finalSize.Height - DismissSize) / 2.0f,
+            DismissSize,
+            DismissSize));
     }
 
     protected override void DrawCore(in UiDrawContext context)
@@ -61,46 +74,31 @@ internal sealed class ToastView : UiElement
         var bounds = new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height);
         var surface = new RoundedRectangle(bounds, UiDesign.ControlCornerRadius, UiDesign.ControlCornerRadius);
         context.FillRoundedRectangle(surface, context.Palette.OverlaySurface);
+        context.DrawRoundedRectangle(surface, context.Palette.SurfaceBorder);
 
-        // The severity is carried by the border, which every other panel already draws.
-        context.DrawRoundedRectangle(surface, GetAccent(context.Palette));
+        (Color4 accent, string icon) = GetSeverityStyle(context.Palette);
+        var iconBounds = new RectangleF(Padding, (Bounds.Height - IconSize) / 2.0f, IconSize, IconSize);
+        context.FillRoundedRectangle(new RoundedRectangle(iconBounds, IconSize / 2.0f, IconSize / 2.0f), accent, 0.16f);
+        context.DrawText(icon, IconFont, new Rect(iconBounds.X, iconBounds.Y, IconSize, IconSize), accent);
 
+        IDWriteTextLayout layout = Layout;
         context.DrawTextLayout(
-            Layout,
-            new System.Numerics.Vector2(HorizontalPadding, VerticalPadding),
+            layout,
+            new System.Numerics.Vector2(TextLeft, (Bounds.Height - layout.Metrics.Height) / 2.0f),
             context.Palette.PrimaryText,
             DrawTextOptions.Clip);
     }
 
-    private Color4 GetAccent(UiTheme palette) => Toast.Severity switch
+    private (Color4 Accent, string Icon) GetSeverityStyle(UiTheme palette) => Toast.Severity switch
     {
-        ToastSeverity.Success => palette.SuccessText,
-        ToastSeverity.Warning => palette.WarningText,
-        ToastSeverity.Error => palette.ErrorText,
-        _ => palette.SecondaryText,
+        ToastSeverity.Success => (palette.SuccessText, UiTypography.CheckMarkIcon),
+        ToastSeverity.Warning => (palette.WarningText, UiTypography.ImportantIcon),
+        ToastSeverity.Error => (palette.ErrorText, UiTypography.CloseIcon),
+        _ => throw new InvalidOperationException("Unknown toast severity."),
     };
 
     private IDWriteTextLayout Layout => TextLayouts.Get(
         Toast.Message,
         MessageFont,
-        new SizeF(Width - HorizontalPadding - DismissWidth, 10_000.0f));
-
-    private sealed class DismissButton(Action dismissed) : InteractiveControl
-    {
-        private static readonly UiFont GlyphFont = new(15.0f, FontWeight.SemiBold, TextAlignment.Center);
-
-        protected override SizeF MeasureCore(SizeF availableSize) => availableSize;
-
-        protected override void DrawCore(in UiDrawContext context)
-        {
-            Color4 text = context.Palette.SecondaryText;
-            context.DrawText(
-                "×",
-                GlyphFont,
-                new Rect(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-                HoverAmount > 0.0f ? context.Palette.PrimaryText : text);
-        }
-
-        protected override void Activate() => dismissed();
-    }
+        new SizeF(TextWidth, 10_000.0f));
 }
