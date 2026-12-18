@@ -33,6 +33,34 @@ public sealed class UiTransitionTests
     }
 
     [TestMethod]
+    public void AFadedElementKeepsItsSlotAndStillTakesInput()
+    {
+        var element = new Box();
+        var last = new Box();
+        var root = new UiRoot(
+            new StackPanel(UiOrientation.Vertical, element, last),
+            UiDpi.Default,
+            TestTextLayouts.Shared);
+        element.FadeTo(0.0f);
+        Assert.AreEqual(0.0f, element.Opacity, "Before it is on screen, it fades at once.");
+        root.Arrange(WindowSize);
+        float lastTop = last.Bounds.Top;
+
+        element.FadeTo(1.0f);
+        root.Update(new UiUpdateContext(0.01));
+        Assert.IsTrue(element.Opacity is > 0.0f and < 1.0f);
+
+        element.FadeTo(0.0f);
+        root.Update(new UiUpdateContext(0.0, AnimationsEnabled: false));
+        root.Arrange(WindowSize);
+
+        Assert.AreEqual(0.0f, element.Opacity);
+        Assert.IsTrue(element.IsVisible);
+        Assert.AreEqual(lastTop, last.Bounds.Top);
+        Assert.AreSame(element, element.HitTest(new PointF(10.0f, 10.0f)));
+    }
+
+    [TestMethod]
     public void AnElementThatIsNotOnScreenChangesPresenceAtOnce()
     {
         var element = new Box { Transition = new UiTransition(Motion.Snappy, Fade: true) };

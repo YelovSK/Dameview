@@ -1,3 +1,4 @@
+using System.Text;
 using Dameview.Win32.Input;
 
 namespace Dameview.Commands;
@@ -34,15 +35,13 @@ internal readonly record struct ViewerCommandShortcut(
         (WindowKey.Quote, "'"),
     ];
 
-    internal string Text
-    {
-        get
-        {
-            string control = Control ? "Ctrl+" : string.Empty;
-            string shift = Shift ? "Shift+" : string.Empty;
-            return control + shift + GetKeyLabel(Key);
-        }
-    }
+    /// <summary>The form settings store, which has to survive their "+" and space separators.</summary>
+    internal string Text => Modifiers + GetKeyLabel(Key);
+
+    /// <summary>How the shortcut reads on screen.</summary>
+    internal string Label => Modifiers + GetDisplayKeyLabel(Key);
+
+    private string Modifiers => (Control ? "Ctrl+" : string.Empty) + (Shift ? "Shift+" : string.Empty);
 
     internal static bool TryParse(string text, out ViewerCommandShortcut shortcut)
     {
@@ -86,6 +85,34 @@ internal readonly record struct ViewerCommandShortcut(
         }
 
         return key.ToString();
+    }
+
+    private static string GetDisplayKeyLabel(WindowKey key) => key switch
+    {
+        WindowKey.NumpadAdd => "Num +",
+        WindowKey.NumpadSubtract => "Num −",
+        WindowKey.NumpadMultiply => "Num *",
+        WindowKey.NumpadDivide => "Num /",
+        WindowKey.NumpadDecimal => "Num .",
+        _ => SplitWords(GetKeyLabel(key)),
+    };
+
+    // A word starts where lowercase meets an uppercase letter or a digit, so F12 stays whole.
+    private static string SplitWords(string name)
+    {
+        var words = new StringBuilder(name.Length + 4);
+        for (int index = 0; index < name.Length; index++)
+        {
+            char current = name[index];
+            if (index > 0 && char.IsLower(name[index - 1]) && (char.IsUpper(current) || char.IsDigit(current)))
+            {
+                words.Append(' ');
+            }
+
+            words.Append(current);
+        }
+
+        return words.ToString();
     }
 
     private static bool TryParseKey(string text, out WindowKey key)

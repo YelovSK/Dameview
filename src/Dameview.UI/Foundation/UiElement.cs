@@ -20,6 +20,7 @@ internal abstract class UiElement
     private readonly List<AnimatedFloat> _animations = [];
     // How far the element has entered, easing toward IsPresent. Only exists with a Transition.
     private AnimatedFloat? _presence;
+    private AnimatedFloat? _fade;
     private AnimatedFloat? _moveX;
     private AnimatedFloat? _moveY;
     private bool _placed;
@@ -195,7 +196,8 @@ internal abstract class UiElement
     /// <summary>The pointer cursor shown while hovering or capturing this element.</summary>
     internal virtual WindowCursor Cursor => WindowCursor.Default;
     /// <summary>The opacity applied to this element and its drawn content.</summary>
-    internal virtual float Opacity => Transition is { Fade: true } ? Math.Clamp(Presence, 0.0f, 1.0f) : 1.0f;
+    internal virtual float Opacity => PresenceOpacity * (_fade?.Current ?? 1.0f);
+    private float PresenceOpacity => Transition is { Fade: true } ? Math.Clamp(Presence, 0.0f, 1.0f) : 1.0f;
     /// <summary>An animated translation applied for drawing and hit testing.</summary>
     internal virtual PointF VisualOffset => Transition is { } transition
         ? new PointF(
@@ -633,6 +635,28 @@ internal abstract class UiElement
     protected UiTextLayoutCache TextLayouts => Root?.TextLayouts
         ?? throw new InvalidOperationException(
             "Text is measured only once the element is attached to a root.");
+
+    /// <summary>
+    /// Fades the element toward an opacity while it keeps its place in layout and still takes input,
+    /// unlike <see cref="IsPresent"/>, which removes it once it has faded out.
+    /// </summary>
+    internal void FadeTo(float opacity)
+    {
+        if (_fade is null)
+        {
+            // Without overshoot, so the opacity never leaves 0 to 1.
+            _fade = Animate(opacity, Motion.Snappy.WithoutOvershoot);
+        }
+        // Nothing is on screen to animate from, so the element takes its new opacity at once.
+        else if (Root is not { LayoutPasses: > 0 } || !IsVisible)
+        {
+            _fade.SetValue(opacity);
+        }
+        else
+        {
+            _fade.SetTarget(opacity);
+        }
+    }
 
     /// <summary>Creates a value that this element advances on every update, before <see cref="UpdateCore"/>.</summary>
     protected AnimatedFloat Animate(float initialValue, Motion motion, float completionDistance = 0.001f)

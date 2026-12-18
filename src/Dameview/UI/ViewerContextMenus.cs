@@ -152,7 +152,7 @@ internal sealed class ViewerContextMenus
         return new ContextMenuItem(
             label ?? command.Label,
             () => _app.Execute(command, context),
-            hintsApply && shortcuts.Count > 0 ? shortcuts[0].Text : null,
+            hintsApply && shortcuts.Count > 0 ? shortcuts[0].Label : null,
             _app.CanExecute(command, context),
             tone);
     }

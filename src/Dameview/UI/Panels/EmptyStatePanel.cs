@@ -83,7 +83,7 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
     {
         foreach (CommandRow row in _rows)
         {
-            row.Shortcut = keyBindings.GetShortcuts(row.Command) is [var first, ..] ? first.Text : null;
+            row.Shortcut = keyBindings.GetShortcuts(row.Command) is [var first, ..] ? first.Label : null;
         }
     }
 

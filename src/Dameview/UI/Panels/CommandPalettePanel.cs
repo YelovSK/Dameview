@@ -265,7 +265,9 @@ internal sealed class CommandPalettePanel : ModalContent
         private readonly TextBlock _label;
         private readonly StackPanel _chipRow;
         private readonly StackPanel _row;
+        private readonly Button _addButton;
         private readonly List<ShortcutChip> _chips = [];
+        private bool _pointerInside;
 
         internal CommandItem(
             Command command,
@@ -286,19 +288,25 @@ internal sealed class CommandPalettePanel : ModalContent
                 Spacing = UiDesign.SmallSpacing,
                 VerticalAlignment = UiAlignment.Center,
             };
-            var addButton = new Button("+", () => AddChip().BeginRecording())
+            _addButton = new Button(
+                UiTypography.AddIcon,
+                () => AddChip().BeginRecording(),
+                font: UiTypography.IconFont(12.0f),
+                filled: false)
             {
+                ToolTip = new("Add shortcut"),
                 MaxWidth = AddButtonWidth,
                 MaxHeight = ShortcutChip.Height,
                 VerticalAlignment = UiAlignment.Center,
             };
-            _row = new StackPanel(UiOrientation.Horizontal, _label, _chipRow, addButton)
+            _row = new StackPanel(UiOrientation.Horizontal, _label, _chipRow, _addButton)
             {
                 Spacing = UiDesign.SmallSpacing,
                 Fill = _label,
                 Margin = new UiThickness(12.0f, 0.0f),
             };
             AddChild(_row);
+            UpdateAddButton();
             // Items that stop matching the filter fade and collapse out of the list.
             Transition = new UiTransition(Motion.Snappy, Fade: true, Collapse: true);
         }
@@ -311,6 +319,9 @@ internal sealed class CommandPalettePanel : ModalContent
         }
         internal override bool IsFocusable => false;
         internal override bool PreservesFocusOnPointerPress => true;
+
+        // Watched here rather than through hover, which moves to a chip or the button once the pointer is over them.
+        internal override bool ObservePointerMoves => true;
 
         internal void Execute() => _execute();
 
@@ -362,7 +373,21 @@ internal sealed class CommandPalettePanel : ModalContent
         {
             base.OnVisualStateChanged();
             _label.Tone = IsEnabled ? UiTextTone.Primary : UiTextTone.Secondary;
+            UpdateAddButton();
         }
+
+        protected override void ObservePointerMove(in WindowPointerEvent input) =>
+            SetPointerInside(new RectangleF(PointF.Empty, Bounds.Size).Contains(input.Position));
+
+        protected override void ObservePointerLeave() => SetPointerInside(false);
+
+        private void SetPointerInside(bool inside)
+        {
+            _pointerInside = inside;
+            UpdateAddButton();
+        }
+
+        private void UpdateAddButton() => _addButton.FadeTo(_pointerInside || IsSelected ? 1.0f : 0.0f);
 
         protected override void DrawCore(in UiDrawContext context)
         {

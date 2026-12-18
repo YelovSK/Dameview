@@ -63,7 +63,7 @@ internal sealed class ShortcutChip : InteractiveControl
 
     internal override bool ObservePointerMoves => true;
 
-    private string Label => IsRecording || Shortcut is null ? RecordingLabel : Shortcut.Value.Text;
+    private string Label => IsRecording || Shortcut is null ? RecordingLabel : Shortcut.Value.Label;
     private bool CanRemove => IsRecording && Shortcut is not null;
 
     // Holding the keyboard also keeps a shortcut from firing the command it is being bound to.
