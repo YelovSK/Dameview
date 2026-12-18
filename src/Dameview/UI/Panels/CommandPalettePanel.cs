@@ -41,17 +41,18 @@ internal sealed class CommandPalettePanel : ModalContent
             UiTextWrapping.NoWrap);
         _filterInput = new TextInput("Filter commands");
         _filterInput.TextChanged += ApplyFilter;
+        _keyBindings = keyBindings;
+        _applyKeyBindings = applyKeyBindings;
         _allItems =
         [
             .. commands.Select(command => new CommandItem(
                 command,
                 () => execute(command),
                 (slot, shortcut) => RecordShortcut(command, slot, shortcut),
-                slot => RemoveShortcut(command, slot))),
+                slot => RemoveShortcut(command, slot),
+                () => Apply(_keyBindings.WithDefaultShortcuts(command)))),
         ];
         _items = _allItems;
-        _keyBindings = keyBindings;
-        _applyKeyBindings = applyKeyBindings;
         _itemList = new StackPanel(UiOrientation.Vertical, _items)
         {
             Spacing = UiDesign.SmallSpacing,
@@ -248,7 +249,9 @@ internal sealed class CommandPalettePanel : ModalContent
     {
         foreach (CommandItem item in _items)
         {
-            item.SetShortcuts(_keyBindings.GetShortcuts(item.Command));
+            item.SetShortcuts(
+                _keyBindings.GetShortcuts(item.Command),
+                customized: !_keyBindings.HasDefaultShortcuts(item.Command));
         }
 
         InvalidateLayout();
@@ -257,7 +260,7 @@ internal sealed class CommandPalettePanel : ModalContent
     private sealed class CommandItem : InteractiveControl
     {
         internal const float RowHeight = 40.0f;
-        private const float AddButtonWidth = 26.0f;
+        private const float RowButtonWidth = 26.0f;
 
         private readonly Action _execute;
         private readonly Action<int, ViewerCommandShortcut> _recordShortcut;
@@ -266,6 +269,7 @@ internal sealed class CommandPalettePanel : ModalContent
         private readonly StackPanel _chipRow;
         private readonly StackPanel _row;
         private readonly Button _addButton;
+        private readonly Button _resetButton;
         private readonly List<ShortcutChip> _chips = [];
         private bool _pointerInside;
 
@@ -273,7 +277,8 @@ internal sealed class CommandPalettePanel : ModalContent
             Command command,
             Action execute,
             Action<int, ViewerCommandShortcut> recordShortcut,
-            Action<int> removeShortcut)
+            Action<int> removeShortcut,
+            Action resetShortcuts)
         {
             Command = command;
             _execute = execute;
@@ -288,18 +293,9 @@ internal sealed class CommandPalettePanel : ModalContent
                 Spacing = UiDesign.SmallSpacing,
                 VerticalAlignment = UiAlignment.Center,
             };
-            _addButton = new Button(
-                UiTypography.AddIcon,
-                () => AddChip().BeginRecording(),
-                font: UiTypography.IconFont(12.0f),
-                filled: false)
-            {
-                ToolTip = new("Add shortcut"),
-                MaxWidth = AddButtonWidth,
-                MaxHeight = ShortcutChip.Height,
-                VerticalAlignment = UiAlignment.Center,
-            };
-            _row = new StackPanel(UiOrientation.Horizontal, _label, _chipRow, _addButton)
+            _resetButton = RowButton(UiTypography.UndoIcon, "Reset shortcuts", resetShortcuts);
+            _addButton = RowButton(UiTypography.AddIcon, "Add shortcut", () => AddChip().BeginRecording());
+            _row = new StackPanel(UiOrientation.Horizontal, _label, _resetButton, _chipRow, _addButton)
             {
                 Spacing = UiDesign.SmallSpacing,
                 Fill = _label,
@@ -328,8 +324,10 @@ internal sealed class CommandPalettePanel : ModalContent
         // A chip at index i always stands for slot i, so only the count ever changes and
         // the callbacks are fixed when the chip is created. A chip being added by "+" sits
         // one past the bound ones, and goes when the shortcuts are next set without it.
-        internal void SetShortcuts(IReadOnlyList<ViewerCommandShortcut> shortcuts)
+        /// <param name="customized">Whether the shortcuts differ from the defaults, which the reset button is only shown for.</param>
+        internal void SetShortcuts(IReadOnlyList<ViewerCommandShortcut> shortcuts, bool customized)
         {
+            _resetButton.IsVisible = customized;
             while (_chips.Count > shortcuts.Count)
             {
                 // Off the list first: removing a chip that is recording ends the recording,
@@ -349,6 +347,15 @@ internal sealed class CommandPalettePanel : ModalContent
                 _chips[slot].Shortcut = shortcuts[slot];
             }
         }
+
+        private static Button RowButton(string icon, string toolTip, Action clicked) =>
+            new(icon, clicked, font: UiTypography.IconFont(12.0f), filled: false)
+            {
+                ToolTip = new(toolTip),
+                MaxWidth = RowButtonWidth,
+                MaxHeight = ShortcutChip.Height,
+                VerticalAlignment = UiAlignment.Center,
+            };
 
         private ShortcutChip AddChip()
         {

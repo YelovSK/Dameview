@@ -75,6 +75,9 @@ internal sealed class ViewerKeyBindings : IEquatable<ViewerKeyBindings>
         GetOverride(command) ?? [.. command.DefaultShortcuts.Where(
             shortcut => _owners[(command.Scope, shortcut)] == command)];
 
+    internal bool HasDefaultShortcuts(Command command) =>
+        GetShortcuts(command).SequenceEqual(command.DefaultShortcuts);
+
     internal bool TryGetCommand(
         CommandScope scope,
         WindowKeyEvent input,
@@ -90,6 +93,9 @@ internal sealed class ViewerKeyBindings : IEquatable<ViewerKeyBindings>
             .Where(pair => pair.Key != command)
             .Prepend(new(command, [.. shortcuts])));
     }
+
+    /// <summary>Gives a command its defaults back, taking them from any command that claimed them since.</summary>
+    internal ViewerKeyBindings WithDefaultShortcuts(Command command) => WithShortcuts(command, command.DefaultShortcuts);
 
     public bool Equals(ViewerKeyBindings? other)
     {

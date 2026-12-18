@@ -236,7 +236,7 @@ public sealed class CommandPalettePanelTests
     {
         ViewerKeyBindings? applied = null;
         CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
-        Button add = Descendants(panel).OfType<Button>().Single();
+        Button add = RowButton(panel, "Add shortcut");
         int chips = Descendants(panel).OfType<ShortcutChip>().Count();
 
         root.SetFocus(add);
@@ -256,6 +256,26 @@ public sealed class CommandPalettePanelTests
         Assert.AreEqual(
             new ViewerCommandShortcut(WindowKey.G, Control: true),
             applied.GetShortcuts(AppCommands.NewTab)[^1]);
+    }
+
+    [TestMethod]
+    public void ResettingACommandIsOfferedOnlyOnceItsShortcutsDifferFromTheDefaults()
+    {
+        ViewerKeyBindings? applied = null;
+        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
+        Button reset = RowButton(panel, "Reset shortcuts");
+        Assert.IsFalse(reset.IsVisible);
+
+        BeginCapture(root, panel);
+        root.HandleCapturedKey(new WindowKeyEvent(WindowKey.G, Control: true));
+        root.Arrange(new SizeF(540.0f, 580.0f));
+        Assert.IsTrue(reset.IsVisible);
+
+        root.SetFocus(reset);
+        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), panel, wrapFocus: true, directionalNavigation: true);
+
+        Assert.AreEqual(ViewerKeyBindings.Defaults, applied);
+        Assert.IsFalse(reset.IsVisible);
     }
 
     [TestMethod]
@@ -319,6 +339,9 @@ public sealed class CommandPalettePanelTests
         root.SetFocus(chip);
         root.HandleKey(new WindowKeyEvent(WindowKey.Enter), panel, wrapFocus: true, directionalNavigation: true);
     }
+
+    private static Button RowButton(CommandPalettePanel panel, string toolTip) =>
+        Descendants(panel).OfType<Button>().Single(button => button.ToolTip?.Text == toolTip);
 
     private static IEnumerable<UiElement> Descendants(UiElement element)
     {
