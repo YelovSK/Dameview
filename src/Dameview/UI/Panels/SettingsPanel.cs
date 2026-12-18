@@ -302,8 +302,7 @@ internal sealed class SettingsPanel : ModalContent
         var closeButton = new Button(
             UiTypography.CloseIcon,
             close,
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f)
+            font: UiTypography.IconFont(16.0f))
         {
             ToolTip = new("Close"),
             MaxWidth = 72.0f,

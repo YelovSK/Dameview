@@ -134,8 +134,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _menuButton = new Button(
             UiTypography.MenuIcon,
             () => _contextMenus.ShowAppMenu(_menuButton!),
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f,
+            font: UiTypography.IconFont(16.0f),
             filled: false)
         {
             ToolTip = new("Menu"),

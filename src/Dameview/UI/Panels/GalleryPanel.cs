@@ -25,7 +25,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     private const float SearchHeight = 40.0f;
     private const int MaxResamplesPerFrame = 4;
     private static readonly UiFont LabelFont = new(12.0f, Alignment: TextAlignment.Center, Trimming: UiTextTrimming.Middle);
-    private static readonly UiFont PhotoFont = new(24.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
+    private static readonly UiFont PhotoFont = UiTypography.IconFont(24.0f);
     private static readonly UiFont FooterFont = new(12.0f, Trimming: UiTextTrimming.End);
     private static readonly UiFont EmptyFont = new(UiDesign.BodyFontSize, Alignment: TextAlignment.Center, Wrapping: WordWrapping.Wrap);
 
@@ -80,24 +80,21 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         _flattenButton = new Button(
             UiTypography.OpenFolderIcon,
             toggleFlattenFolder,
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f)
+            font: UiTypography.IconFont(16.0f))
         {
             ToolTip = new("Include images from subfolders"),
         };
         _sortButton = new Button(
             UiTypography.SortIcon,
             () => showSortMenu(_sortButton!),
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f)
+            font: UiTypography.IconFont(16.0f))
         {
             ToolTip = new("Sort this tab"),
         };
         _recenterButton = new Button(
             UiTypography.LocateIcon,
             CenterSelection,
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 16.0f)
+            font: UiTypography.IconFont(16.0f))
         {
             ToolTip = new("Scroll to the current image"),
         };

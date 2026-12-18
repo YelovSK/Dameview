@@ -14,18 +14,24 @@ internal enum UiButtonTone
 
 internal sealed class Button : InteractiveControl
 {
+    internal static readonly UiFont TextFont = new(UiDesign.BodyFontSize, FontWeight.SemiBold, TextAlignment.Center);
+
     private readonly Action _clicked;
     private readonly UiFont _font;
     private readonly UiButtonTone _tone;
     private readonly bool _filled;
     private string _label;
 
+    internal Button(string label, Action clicked, UiButtonTone tone = UiButtonTone.Default, bool filled = true)
+        : this(label, clicked, TextFont, tone, filled)
+    {
+    }
+
     /// <param name="filled">Whether the button shows its surface at rest; without it, only hover and press show.</param>
     internal Button(
         string label,
         Action clicked,
-        string fontFamily = UiTypography.FontFamily,
-        float fontSize = UiDesign.BodyFontSize,
+        UiFont font,
         UiButtonTone tone = UiButtonTone.Default,
         bool filled = true)
     {
@@ -33,7 +39,7 @@ internal sealed class Button : InteractiveControl
         _clicked = clicked;
         _tone = tone;
         _filled = filled;
-        _font = new UiFont(fontSize, FontWeight.SemiBold, TextAlignment.Center, Family: fontFamily);
+        _font = font;
     }
 
     internal string Label

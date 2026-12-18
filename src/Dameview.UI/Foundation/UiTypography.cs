@@ -1,3 +1,5 @@
+using Vortice.DirectWrite;
+
 namespace Dameview.UI.Foundation;
 
 internal static class UiTypography
@@ -18,4 +20,6 @@ internal static class UiTypography
     internal const string ImportantIcon = "\uE171";
     internal const string ChevronUpIcon = "\uE70E";
     internal const string ChevronDownIcon = "\uE70D";
+
+    internal static UiFont IconFont(float size) => new(size, Alignment: TextAlignment.Center, Family: IconFontFamily);
 }

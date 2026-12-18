@@ -35,7 +35,7 @@ internal sealed class PlaybackPanel : UiElement
     {
         Button CommandButton(string icon, Command command) =>
             new(icon, () => commands.Execute(command, CommandContext.For(pane.ActiveTab)),
-                fontFamily: UiTypography.IconFontFamily, fontSize: 14.0f, filled: false)
+                font: UiTypography.IconFont(14.0f), filled: false)
             {
                 ToolTip = new(command.Label),
                 MaxWidth = ButtonWidth,

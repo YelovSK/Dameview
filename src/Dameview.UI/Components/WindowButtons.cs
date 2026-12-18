@@ -2,7 +2,6 @@ using System.Drawing;
 using Dameview.UI.Foundation;
 using Dameview.Win32.Input;
 using Vortice.Direct2D1;
-using Vortice.DirectWrite;
 using Vortice.Mathematics;
 
 namespace Dameview.UI.Components;
@@ -62,7 +61,7 @@ internal sealed class WindowButtons : UiElement
 
     private sealed class WindowButton(string icon, Action clicked, bool closes = false) : InteractiveControl
     {
-        private static readonly UiFont IconFont = new(10.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
+        private static readonly UiFont IconFont = UiTypography.IconFont(10.0f);
         private static readonly Color4 CloseHoverColor = new(0.77f, 0.17f, 0.11f);
 
         internal string Icon

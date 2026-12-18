@@ -24,8 +24,7 @@ internal sealed class ToastView : UiElement
     // The layout is measured in a tall box, so the text has to start at its top.
     private static readonly UiFont MessageFont = new(
         13.0f, FontWeight.Medium, VerticalAlignment: ParagraphAlignment.Near, Wrapping: WordWrapping.Wrap);
-    private static readonly UiFont IconFont = new(
-        10.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
+    private static readonly UiFont IconFont = UiTypography.IconFont(10.0f);
 
     private readonly Button _dismiss;
 
@@ -35,8 +34,7 @@ internal sealed class ToastView : UiElement
         _dismiss = new Button(
             UiTypography.CloseIcon,
             dismissed,
-            fontFamily: UiTypography.IconFontFamily,
-            fontSize: 10.0f,
+            font: UiTypography.IconFont(10.0f),
             filled: false)
         {
             ToolTip = new("Dismiss"),

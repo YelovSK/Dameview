@@ -22,7 +22,7 @@ internal sealed class StatusPanel : UiElement
     private const float ContentPadding = 12.0f - HighlightInset;
     private static readonly UiFont TextFont = new(13.0f, FontWeight.Medium);
     private static readonly UiFont RowFont = new(13.0f);
-    private static readonly UiFont ChevronFont = new(10.0f, Alignment: TextAlignment.Center, Family: UiTypography.IconFontFamily);
+    private static readonly UiFont ChevronFont = UiTypography.IconFont(10.0f);
 
     private const float Spacing = 10.0f;
 

@@ -28,7 +28,7 @@ internal sealed class ToolbarPanel : UiElement
             new(text, () => Run(command)) { ToolTip = new(command.Label) };
 
         Button PaneButton(string icon, Command command) =>
-            new(icon, () => Run(command), fontFamily: UiTypography.IconFontFamily, fontSize: 16.0f)
+            new(icon, () => Run(command), font: UiTypography.IconFont(16.0f))
             {
                 ToolTip = new(command.Label),
                 IsVisible = false,
@@ -49,8 +49,7 @@ internal sealed class ToolbarPanel : UiElement
             new Button(
                 UiTypography.SettingsIcon,
                 () => Run(AppCommands.ShowSettings),
-                fontFamily: UiTypography.IconFontFamily,
-                fontSize: 16.0f)
+                font: UiTypography.IconFont(16.0f))
             {
                 ToolTip = new("Settings"),
             },
