@@ -151,14 +151,14 @@ internal static class Themes
         "Dracula",
         IsDark: true,
         new UiTheme(
-            Background: FromHex("#282A36"), // Background
-            Surface: FromHex("#44475A"), // Selection
-            OverlaySurface: FromHex("#44475A", alpha: 0.94f), // Selection
-            SurfaceBorder: FromHex("#6272A4"), // Current Line / Comment
-            ControlSurface: FromHex("#353747"), // Official opaque Current Line fallback
+            Background: FromHex("#191A21"), // Background Darker
+            Surface: FromHex("#282A36"), // Background
+            OverlaySurface: FromHex("#21222C", alpha: 0.94f), // Background Dark
+            SurfaceBorder: FromHex("#6272A4"), // Current Line
+            ControlSurface: FromHex("#343746"), // Background Light
             Accent: FromHex("#BD93F9"), // Purple
             ControlHover: FromHex("#44475A"), // Selection
-            ControlPressed: FromHex("#6272A4"), // Current Line / Comment
+            ControlPressed: FromHex("#6272A4"), // Current Line
             PrimaryText: FromHex("#F8F8F2"), // Foreground
             SecondaryText: FromHex("#6272A4"), // Comment
             ErrorText: FromHex("#FF5555"), // Red
@@ -180,10 +180,10 @@ internal static class Themes
             ControlHover: FromHex("#403D52"), // Highlight Medium
             ControlPressed: FromHex("#524F67"), // Highlight High
             PrimaryText: FromHex("#E0DEF4"), // Text
-            SecondaryText: FromHex("#6E6A86"), // Muted
+            SecondaryText: FromHex("#908CAA"), // Subtle
             ErrorText: FromHex("#EB6F92"), // Love
             WarningText: FromHex("#F6C177"), // Gold
-            SuccessText: FromHex("#31748F"))); // Pine
+            SuccessText: FromHex("#9CCFD8"))); // Foam
 
     internal static IReadOnlyList<Theme> All { get; } =
     [
