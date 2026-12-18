@@ -27,12 +27,15 @@ internal sealed class ToolbarPanel : UiElement
         Button CommandButton(string text, Command command) =>
             new(text, () => Run(command)) { ToolTip = new(command.Label) };
 
-        Button PaneButton(string icon, Command command) =>
-            new(icon, () => Run(command), font: UiTypography.IconFont(16.0f))
-            {
-                ToolTip = new(command.Label),
-                IsVisible = false,
-            };
+        Button IconButton(string icon, Command command) =>
+            new(icon, () => Run(command), font: UiTypography.IconFont(16.0f)) { ToolTip = new(command.Label) };
+
+        Button PaneButton(string icon, Command command)
+        {
+            Button button = IconButton(icon, command);
+            button.IsVisible = false;
+            return button;
+        }
 
         _fitButton = CommandButton("Fit", AppCommands.FitImage);
         _actualSizeButton = CommandButton("1:1", AppCommands.ShowActualSize);
@@ -40,8 +43,8 @@ internal sealed class ToolbarPanel : UiElement
         _maximizeButton = PaneButton(UiTypography.FullScreenIcon, AppCommands.ToggleMaximizedPane);
         Button[] buttons =
         [
-            CommandButton("←", AppCommands.PreviousImage),
-            CommandButton("→", AppCommands.NextImage),
+            IconButton(UiTypography.BackIcon, AppCommands.PreviousImage),
+            IconButton(UiTypography.ForwardIcon, AppCommands.NextImage),
             _fitButton,
             _actualSizeButton,
             _syncButton,
