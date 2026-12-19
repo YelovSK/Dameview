@@ -69,7 +69,8 @@ internal static class D2DBitmapFactory
             (uint)image.Height,
             arraySize: 1,
             mipLevels: 1,
-            BindFlags.ShaderResource);
+            BindFlags.ShaderResource,
+            ResourceUsage.Immutable);
         return device.CreateTexture2D(description, new SubresourceData(image.Pixels, (uint)image.Stride));
     }
 
