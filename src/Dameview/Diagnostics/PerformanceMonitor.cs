@@ -40,10 +40,11 @@ internal readonly record struct CpuPhases(
 internal readonly record struct FrameWork(
     double DrawnElements,
     double DrawOperations,
-    double LayoutPassesPerSecond);
+    double LayoutPassesPerSecond,
+    double AllocatedBytesPerSecond);
 
-internal readonly record struct MemoryUsage(
-    double AllocatedBytesPerSecond,
+/// <summary>The latest reading of each, which stays current while no frames are timed.</summary>
+internal readonly record struct MemoryLevels(
     VideoMemoryUsage? Video,
     ProcessMemoryUsage? Process,
     BitmapCacheUsage? ImageCache,
@@ -56,8 +57,7 @@ internal readonly record struct PerformanceSnapshot(
     Reading Cpu,
     Reading? Gpu,
     CpuPhases Phases,
-    FrameWork Work,
-    MemoryUsage Memory);
+    FrameWork Work);
 
 internal sealed class PerformanceMonitor
 {
@@ -88,10 +88,16 @@ internal sealed class PerformanceMonitor
             field = value;
             ClearSamples();
             _hasPreviousFrame = false;
+            _videoMemory = null;
+            _memory = null;
+            _imageCache = null;
+            _thumbnailCache = null;
         }
     }
 
     internal PerformanceSnapshot Snapshot => CalculateSnapshot();
+
+    internal MemoryLevels Memory => new(_videoMemory, _memory, _imageCache, _thumbnailCache);
 
     internal void Record(in PerformanceFrameTiming timing)
     {
@@ -229,13 +235,8 @@ internal sealed class PerformanceMonitor
             new FrameWork(
                 (double)drawnElements / _sampleCount,
                 (double)drawOperations / _sampleCount,
-                elapsedSeconds > 0.0 ? layoutPasses / elapsedSeconds : 0.0),
-            new MemoryUsage(
-                elapsedSeconds > 0.0 ? allocatedBytes / elapsedSeconds : 0.0,
-                _videoMemory,
-                _memory,
-                _imageCache,
-                _thumbnailCache));
+                elapsedSeconds > 0.0 ? layoutPasses / elapsedSeconds : 0.0,
+                elapsedSeconds > 0.0 ? allocatedBytes / elapsedSeconds : 0.0));
     }
 
     private void ClearSamples()

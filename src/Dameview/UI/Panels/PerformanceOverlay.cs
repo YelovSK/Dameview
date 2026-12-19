@@ -89,8 +89,9 @@ internal sealed class PerformanceOverlay : UiElement
 
     private void RefreshText()
     {
-        // The window empties whenever the app stops rendering, so keep showing the last
+        // The frame window empties whenever the app stops rendering, so keep showing the last
         // measured burst and mark it stale instead of dropping what the user stopped to read.
+        // Memory is sampled on the heartbeat's repaints too, so it stays current.
         PerformanceSnapshot snapshot = _monitor.Snapshot;
         bool idle = snapshot.SampleCount == 0;
         if (idle)
@@ -103,7 +104,7 @@ internal sealed class PerformanceOverlay : UiElement
         }
 
         string text = snapshot.SampleCount == 0
-            ? "Idle"
+            ? "Idle\n"
             : $"FPS\t{snapshot.FramesPerSecond:0.0}{(idle ? "\tidle" : string.Empty)}\n"
             + $"Frame\t{snapshot.Frame.AverageMilliseconds:0.00} ms\tmax {snapshot.Frame.MaximumMilliseconds:0.00}\n"
             + $"CPU\t{snapshot.Cpu.AverageMilliseconds:0.00} ms\tmax {snapshot.Cpu.MaximumMilliseconds:0.00}\n"
@@ -113,11 +114,13 @@ internal sealed class PerformanceOverlay : UiElement
             + $"  submit\t{snapshot.Phases.SubmitMilliseconds:0.00} ms\n"
             + $"  other\t{snapshot.Phases.OtherMilliseconds:0.00} ms\n"
             + FormatGpuTime(snapshot)
-            + FormatVideoMemory(snapshot)
-            + FormatMemory(snapshot)
-            + FormatCache("Images", snapshot.Memory.ImageCache)
-            + FormatCache("Thumbs", snapshot.Memory.ThumbnailCache)
-            + $"Alloc\t{snapshot.Memory.AllocatedBytesPerSecond / (1024.0 * 1024.0):0.0} MB/s\n";
+            + $"Alloc\t{snapshot.Work.AllocatedBytesPerSecond / (1024.0 * 1024.0):0.0} MB/s\n";
+
+        MemoryLevels memory = _monitor.Memory;
+        text += FormatVideoMemory(memory.Video)
+            + FormatMemory(memory.Process)
+            + FormatCache("Images", memory.ImageCache)
+            + FormatCache("Thumbs", memory.ThumbnailCache);
 
         _text = text;
         TextMetrics metrics = GetTextLayout(text).Metrics;
@@ -126,8 +129,8 @@ internal sealed class PerformanceOverlay : UiElement
             MathF.Max(_textSize.Height, MathF.Ceiling(metrics.Height)));
     }
 
-    private static string FormatMemory(PerformanceSnapshot snapshot) =>
-        snapshot.Memory.Process is not { } process
+    private static string FormatMemory(ProcessMemoryUsage? memory) =>
+        memory is not { } process
             ? string.Empty
             : $"RAM\t{process.WorkingSetBytes / (1024.0 * 1024.0):0} MB\theap {process.ManagedHeapBytes / (1024.0 * 1024.0):0} MB\n";
 
@@ -136,8 +139,8 @@ internal sealed class PerformanceOverlay : UiElement
             ? string.Empty
             : $"{label}\t{usage.UsedBytes / (1024.0 * 1024.0):0} MB\tof {usage.CapacityBytes / (1024.0 * 1024.0):0} MB \u00b7 {usage.Images} cached\n";
 
-    private static string FormatVideoMemory(PerformanceSnapshot snapshot) =>
-        snapshot.Memory.Video is not { } video
+    private static string FormatVideoMemory(VideoMemoryUsage? memory) =>
+        memory is not { } video
             ? string.Empty
             : $"VRAM\t{video.UsedBytes / (1024.0 * 1024.0):0} MB\tof {video.BudgetBytes / (1024.0 * 1024.0 * 1024.0):0.0} GB\n";
 

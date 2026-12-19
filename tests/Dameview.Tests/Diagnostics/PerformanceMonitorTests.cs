@@ -44,6 +44,17 @@ public sealed class PerformanceMonitorTests
     }
 
     [TestMethod]
+    public void MemoryStaysCurrentWhileNoFramesAreTimed()
+    {
+        var monitor = new PerformanceMonitor { Enabled = true };
+        monitor.Record(Timing(0.0, 1.0) with { Memory = new ProcessMemoryUsage(100, 10) });
+        monitor.Record(Timing(1000.0, 1.0) with { Memory = new ProcessMemoryUsage(200, 20) });
+
+        Assert.AreEqual(0, monitor.Snapshot.SampleCount);
+        Assert.AreEqual(new ProcessMemoryUsage(200, 20), monitor.Memory.Process);
+    }
+
+    [TestMethod]
     public void GpuAverageExcludesUnavailableSamples()
     {
         var monitor = new PerformanceMonitor { Enabled = true };
