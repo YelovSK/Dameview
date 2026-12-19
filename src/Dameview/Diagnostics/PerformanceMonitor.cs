@@ -31,7 +31,8 @@ internal readonly record struct PerformanceFrameTiming(
     ProcessMemoryUsage? Memory = null,
     BitmapCacheUsage? ImageCache = null,
     BitmapCacheUsage? ThumbnailCache = null,
-    ImageLoadTimings? CurrentImageLoad = null);
+    ImageLoadTimings? CurrentImageLoad = null,
+    TimeSpan? FolderScan = null);
 
 /// <summary>An average over the sample window and the worst frame behind it.</summary>
 internal readonly record struct Reading(double AverageMilliseconds, double MaximumMilliseconds);
@@ -101,6 +102,7 @@ internal sealed class PerformanceMonitor
             _imageCache = null;
             _thumbnailCache = null;
             CurrentImageLoad = null;
+            FolderScan = null;
         }
     }
 
@@ -109,6 +111,8 @@ internal sealed class PerformanceMonitor
     internal MemoryLevels Memory => new(_videoMemory, _memory, _imageCache, _thumbnailCache);
 
     internal ImageLoadTimings? CurrentImageLoad { get; private set; }
+
+    internal TimeSpan? FolderScan { get; private set; }
 
     internal void Record(in PerformanceFrameTiming timing)
     {
@@ -123,6 +127,7 @@ internal sealed class PerformanceMonitor
         _imageCache = timing.ImageCache ?? _imageCache;
         _thumbnailCache = timing.ThumbnailCache ?? _thumbnailCache;
         CurrentImageLoad = timing.CurrentImageLoad;
+        FolderScan = timing.FolderScan;
 
         if (_hasPreviousFrame)
         {

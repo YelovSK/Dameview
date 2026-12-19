@@ -11,7 +11,7 @@ internal sealed class PerformanceOverlay : UiElement
     private const float Padding = 10.0f;
     private const float ColumnWidth = 72.0f;
     private const float MaximumTextWidth = 1024.0f;
-    private const float MaximumTextHeight = 256.0f;
+    private const float MaximumTextHeight = 1024.0f;
     private static readonly TimeSpan TextRefreshInterval = TimeSpan.FromMilliseconds(250);
     private static readonly UiFont TextFont = new(
         13.0f,
@@ -121,7 +121,8 @@ internal sealed class PerformanceOverlay : UiElement
             + FormatMemory(memory.Process)
             + FormatCache("Images", memory.ImageCache)
             + FormatCache("Thumbs", memory.ThumbnailCache)
-            + FormatImageLoad(_monitor.CurrentImageLoad);
+            + FormatImageLoad(_monitor.CurrentImageLoad)
+            + FormatFolderScan(_monitor.FolderScan);
 
         _text = text;
         TextMetrics metrics = GetTextLayout(text).Metrics;
@@ -144,6 +145,9 @@ internal sealed class PerformanceOverlay : UiElement
         timings is { } load
             ? $"Load\t{load.Total.TotalMilliseconds:0.0} ms\twait {load.Wait.TotalMilliseconds:0.0} \u00b7 read {load.Read.TotalMilliseconds:0.0} \u00b7 decode {load.Decode.TotalMilliseconds:0.0} \u00b7 upload {load.Upload.TotalMilliseconds:0.0}\n"
             : "Load\t-- ms\n";
+
+    private static string FormatFolderScan(TimeSpan? scan) =>
+        scan is { } duration ? $"Scan\t{duration.TotalMilliseconds:0.0} ms\n" : "Scan\t-- ms\n";
 
     private static string FormatVideoMemory(VideoMemoryUsage? memory) =>
         memory is not { } video

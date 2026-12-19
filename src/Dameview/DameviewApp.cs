@@ -600,10 +600,13 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
                 Environment.WorkingSet,
                 GC.GetTotalMemory(forceFullCollection: false))
             : null;
-        ImageLoadTimings? imageLoad = _performanceMonitor.Enabled
-            && _workspace.ActivePane.ActiveSession.State.RequestedPath is { } imagePath
-                ? _imageCache.GetLoadTimings(imagePath)
-                : null;
+        ViewerSessionState session = _workspace.ActivePane.ActiveSession.State;
+        ImageLoadTimings? imageLoad = _performanceMonitor.Enabled && session.RequestedPath is { } imagePath
+            ? _imageCache.GetLoadTimings(imagePath)
+            : null;
+        TimeSpan? folderScan = _performanceMonitor.Enabled && !session.IsScanning && session.ScanDuration > TimeSpan.Zero
+            ? session.ScanDuration
+            : null;
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         int layoutPassesBefore = _ui.LayoutPasses;
         _ui.BeginFrame();
@@ -631,7 +634,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             memory,
             sampleMemory ? _imageCache.Usage : null,
             sampleMemory ? _thumbnailCache.Usage : null,
-            imageLoad));
+            imageLoad,
+            folderScan));
         _ui.EndFrame();
     }
 }

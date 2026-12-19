@@ -309,10 +309,9 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         string images = session.NameFilter.Length > 0
             ? count switch { 0 => "No matches", 1 => "1 match", _ => $"{count:N0} matches" }
             : count == 1 ? "1 image" : $"{count:N0} images";
-        TimeSpan duration = session.ScanDuration;
-        return session.IsScanning ? $"{images} · Scanning…"
-            : duration < TimeSpan.FromSeconds(1) ? $"{images} · {duration.TotalMilliseconds:0} ms"
-            : $"{images} · {duration.TotalSeconds:0.00} s";
+        return session.IsScanning
+            ? $"{images} · Scanning…"
+            : $"{images} · {StatusPanel.FormatFileSize(session.FolderEntries.Sum(entry => entry.Length))}";
     }
 
     // Enter keeps the filter and hands the keys back to the viewer; Escape clears it first.
