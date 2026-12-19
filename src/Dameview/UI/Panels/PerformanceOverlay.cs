@@ -120,7 +120,8 @@ internal sealed class PerformanceOverlay : UiElement
         text += FormatVideoMemory(memory.Video)
             + FormatMemory(memory.Process)
             + FormatCache("Images", memory.ImageCache)
-            + FormatCache("Thumbs", memory.ThumbnailCache);
+            + FormatCache("Thumbs", memory.ThumbnailCache)
+            + FormatImageLoad(_monitor.CurrentImageLoad);
 
         _text = text;
         TextMetrics metrics = GetTextLayout(text).Metrics;
@@ -138,6 +139,11 @@ internal sealed class PerformanceOverlay : UiElement
         cache is not { } usage
             ? string.Empty
             : $"{label}\t{usage.UsedBytes / (1024.0 * 1024.0):0} MB\tof {usage.CapacityBytes / (1024.0 * 1024.0):0} MB \u00b7 {usage.Images} cached\n";
+
+    private static string FormatImageLoad(ImageLoadTimings? timings) =>
+        timings is { } load
+            ? $"Load\t{load.Total.TotalMilliseconds:0.0} ms\twait {load.Wait.TotalMilliseconds:0.0} \u00b7 read {load.Read.TotalMilliseconds:0.0} \u00b7 decode {load.Decode.TotalMilliseconds:0.0} \u00b7 upload {load.Upload.TotalMilliseconds:0.0}\n"
+            : "Load\t-- ms\n";
 
     private static string FormatVideoMemory(VideoMemoryUsage? memory) =>
         memory is not { } video

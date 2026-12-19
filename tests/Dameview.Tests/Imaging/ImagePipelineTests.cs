@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Dameview.Diagnostics;
 using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Win32;
@@ -36,6 +37,26 @@ public sealed class ImagePipelineTests
         Assert.IsNotNull(tab.Bitmap);
         Assert.AreEqual(1, uploader.Uploads);
         CollectionAssert.AreEqual(new[] { "image" }, thumbnails.Loaded);
+    }
+
+    [TestMethod]
+    public void CachedImageKeepsHowLongItsFileReadAndDecodeTook()
+    {
+        var source = new FakeSource((_, context) =>
+        {
+            context.BeginFileRead();
+            Thread.Sleep(20);
+            context.EndFileRead();
+            Thread.Sleep(20);
+            return PipelineHarness.CreateImage();
+        });
+        using var harness = new PipelineHarness(source);
+        using ImageRequest request = harness.Pipeline.Request(Full("image"), ImagePriority.Display);
+        harness.PumpUntil(() => request.IsCompleted);
+
+        ImageLoadTimings timings = harness.FullCache.GetLoadTimings("image")!.Value;
+        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(20), timings.Read);
+        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(20), timings.Decode);
     }
 
     [TestMethod]

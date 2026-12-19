@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Dameview.Diagnostics;
 using Dameview.Rendering;
 using Dameview.Win32;
@@ -150,11 +151,11 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             image = attempt.TakeLoaded() is { } loaded
                 ? loaded
                 : job.Store.Source.Load(workerState, job.Key.Path, attempt);
-            attempt.EndFileRead();
+            attempt.EndLoad();
             if (image is DecodedImageUpload pixels && attempt.ShouldUpload(pixels)
                 && WaitForOutput() is { } output)
             {
-                attempt.Uploaded = output.Uploader.Upload(pixels);
+                attempt.Upload(output.Uploader, pixels);
             }
         }
         catch (Exception exception)
@@ -272,7 +273,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // Leased up front, since a lease released by an earlier delivery can let the cache
         // evict the image before a later one.
         var leases = new CachedBitmapLease[subscriptions.Length];
-        leases[0] = cache.Add(path, pixels.Width, pixels.Height, pixels.Orientation, bitmap);
+        leases[0] = cache.Add(path, pixels.Width, pixels.Height, pixels.Orientation, bitmap, attempt.Timings);
         for (int index = 1; index < leases.Length; index++)
         {
             cache.TryAcquire(path, out CachedBitmapLease? lease);
@@ -489,6 +490,11 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     {
         private readonly Job _job;
         private readonly CancellationTokenSource _cancellation = new();
+        private readonly long _queued = Stopwatch.GetTimestamp();
+        private long _readStarted;
+        private long _readEnded;
+        private long _loadEnded;
+        private TimeSpan _uploadTime;
         private AttemptState _state;
         private DisplayReadState _displayReadState;
         private bool _holdsPreloadRead;
@@ -516,7 +522,16 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal bool IsCancelled => _cancellation.IsCancellationRequested;
 
         /// <summary>Set by the worker, once it has uploaded a still image.</summary>
-        internal IUploadedBitmap? Uploaded { get; set; }
+        internal IUploadedBitmap? Uploaded { get; private set; }
+
+        /// <summary>Only an attempt that read the file has them, not one that only uploaded pixels loaded earlier.</summary>
+        internal ImageLoadTimings? Timings => _readStarted == 0
+            ? null
+            : new ImageLoadTimings(
+                Stopwatch.GetElapsedTime(_queued, _readStarted),
+                Stopwatch.GetElapsedTime(_readStarted, _readEnded),
+                Stopwatch.GetElapsedTime(_readEnded, _loadEnded),
+                _uploadTime);
 
         internal void HoldPreloadsUntilFileRead()
         {
@@ -534,11 +549,19 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             }
         }
 
-        internal override void BeginFileRead() =>
+        internal override void BeginFileRead()
+        {
             _holdsPreloadRead = _job.Store.EnterPreloadRead(_job, CancellationToken);
+            _readStarted = Stopwatch.GetTimestamp();
+        }
 
         internal override void EndFileRead()
         {
+            if (_readEnded == 0)
+            {
+                _readEnded = Stopwatch.GetTimestamp();
+            }
+
             if (_holdsPreloadRead)
             {
                 _holdsPreloadRead = false;
@@ -546,6 +569,21 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
             }
 
             ReleaseDisplayRead();
+        }
+
+        // On a worker, once the source returns. Ends the read for sources that never did.
+        internal void EndLoad()
+        {
+            EndFileRead();
+            _loadEnded = Stopwatch.GetTimestamp();
+        }
+
+        // On a worker.
+        internal void Upload(IBitmapUploader uploader, DecodedImageUpload pixels)
+        {
+            long started = Stopwatch.GetTimestamp();
+            Uploaded = uploader.Upload(pixels);
+            _uploadTime = Stopwatch.GetElapsedTime(started);
         }
 
         // On a worker, which only runs the attempt if it hasn't been withdrawn.

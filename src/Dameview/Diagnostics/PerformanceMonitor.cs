@@ -6,6 +6,13 @@ internal readonly record struct VideoMemoryUsage(long UsedBytes, long BudgetByte
 
 internal readonly record struct ProcessMemoryUsage(long WorkingSetBytes, long ManagedHeapBytes);
 
+/// <param name="Wait">Queued, and then waiting for other loads to finish reading their files.</param>
+/// <param name="Read">Includes decoding when the decoder reads the file as it goes.</param>
+internal readonly record struct ImageLoadTimings(TimeSpan Wait, TimeSpan Read, TimeSpan Decode, TimeSpan Upload)
+{
+    internal TimeSpan Total => Wait + Read + Decode + Upload;
+}
+
 internal readonly record struct BitmapCacheUsage(int Images, long UsedBytes, long CapacityBytes);
 
 internal readonly record struct PerformanceFrameTiming(
@@ -23,7 +30,8 @@ internal readonly record struct PerformanceFrameTiming(
     VideoMemoryUsage? VideoMemory = null,
     ProcessMemoryUsage? Memory = null,
     BitmapCacheUsage? ImageCache = null,
-    BitmapCacheUsage? ThumbnailCache = null);
+    BitmapCacheUsage? ThumbnailCache = null,
+    ImageLoadTimings? CurrentImageLoad = null);
 
 /// <summary>An average over the sample window and the worst frame behind it.</summary>
 internal readonly record struct Reading(double AverageMilliseconds, double MaximumMilliseconds);
@@ -92,12 +100,15 @@ internal sealed class PerformanceMonitor
             _memory = null;
             _imageCache = null;
             _thumbnailCache = null;
+            CurrentImageLoad = null;
         }
     }
 
     internal PerformanceSnapshot Snapshot => CalculateSnapshot();
 
     internal MemoryLevels Memory => new(_videoMemory, _memory, _imageCache, _thumbnailCache);
+
+    internal ImageLoadTimings? CurrentImageLoad { get; private set; }
 
     internal void Record(in PerformanceFrameTiming timing)
     {
@@ -111,6 +122,7 @@ internal sealed class PerformanceMonitor
         _memory = timing.Memory ?? _memory;
         _imageCache = timing.ImageCache ?? _imageCache;
         _thumbnailCache = timing.ThumbnailCache ?? _thumbnailCache;
+        CurrentImageLoad = timing.CurrentImageLoad;
 
         if (_hasPreviousFrame)
         {

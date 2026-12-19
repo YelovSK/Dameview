@@ -56,6 +56,9 @@ internal sealed class RenderBitmapCache : IDisposable
 
     internal bool Contains(string path) => _entries.ContainsKey(path);
 
+    internal ImageLoadTimings? GetLoadTimings(string path) =>
+        _entries.TryGetValue(path, out LinkedListNode<CachedBitmap>? node) ? node.Value.LoadTimings : null;
+
     internal bool TryAcquire(
         string path,
         [NotNullWhen(true)] out CachedBitmapLease? lease)
@@ -82,11 +85,12 @@ internal sealed class RenderBitmapCache : IDisposable
         int width,
         int height,
         ImageOrientation orientation,
-        ID2D1Bitmap1 bitmap)
+        ID2D1Bitmap1 bitmap,
+        ImageLoadTimings? loadTimings = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         long sizeBytes = DecodedImage.GetByteCount(width, height);
-        var entry = new CachedBitmap(path, bitmap, width, height, orientation, sizeBytes);
+        var entry = new CachedBitmap(path, bitmap, width, height, orientation, sizeBytes, loadTimings);
         _entries.Add(path, _recentlyUsed.AddFirst(entry));
         _sizeBytes += sizeBytes;
         return Acquire(entry);
@@ -273,7 +277,8 @@ internal sealed class CachedBitmap(
     int width,
     int height,
     ImageOrientation orientation,
-    long sizeBytes)
+    long sizeBytes,
+    ImageLoadTimings? loadTimings)
 {
     internal string Path { get; } = path;
     // Replaced when the entry moves to another device, which is why leases read through here.
@@ -288,6 +293,7 @@ internal sealed class CachedBitmap(
     internal int Height { get; } = height;
     internal ImageOrientation Orientation { get; } = orientation;
     internal long SizeBytes { get; } = sizeBytes;
+    internal ImageLoadTimings? LoadTimings { get; } = loadTimings;
     internal int PinCount { get; set; }
 
     internal void ReleasePixels()
