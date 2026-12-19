@@ -58,6 +58,22 @@ public sealed class SettingsIniSerializerTests
     }
 
     [TestMethod]
+    [DataRow("theme=")]
+    [DataRow("theme=42")]
+    [DataRow("animations=maybe")]
+    [DataRow("sort=random")]
+    [DataRow("galleryEnabled=maybe")]
+    [DataRow("galleryPlacement=middle")]
+    [DataRow("galleryThumbnailSize=huge")]
+    [DataRow("gallerySize=small")]
+    [DataRow("gallerySize=119")]
+    [DataRow("gallerySize=NaN")]
+    public void InvalidValuesFallBackToDefaults(string line)
+    {
+        Assert.AreEqual(new AppSettings(), SettingsIniSerializer.Read(line).Settings);
+    }
+
+    [TestMethod]
     public void EveryEnumValueSurvivesAWriteAndRead()
     {
         foreach (ThemeId theme in Enum.GetValues<ThemeId>())

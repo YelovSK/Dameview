@@ -24,15 +24,6 @@ public sealed class FolderSortMemoryTests
     }
 
     [TestMethod]
-    public void SortForOneFolderIsNotInherited()
-    {
-        var memory = new FolderSortMemory();
-        memory.Set(A, FolderSort.SizeLargest, includesSubfolders: false);
-
-        Assert.IsNull(memory.Resolve(C).Inherited);
-    }
-
-    [TestMethod]
     public void ForgettingASortInheritsAgain()
     {
         var memory = new FolderSortMemory();

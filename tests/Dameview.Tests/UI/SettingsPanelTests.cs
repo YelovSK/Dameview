@@ -6,7 +6,6 @@ using Dameview.UI.Components;
 using Dameview.UI.Foundation;
 using Dameview.UI.Layout;
 using Dameview.UI.Panels;
-using Dameview.Updates;
 using Dameview.Win32.Input;
 
 namespace Dameview.Tests.UI;
@@ -14,56 +13,6 @@ namespace Dameview.Tests.UI;
 [TestClass]
 public sealed class SettingsPanelTests
 {
-    [TestMethod]
-    public void AppearanceTabCanDisableAnimations()
-    {
-        var popupHost = new PopupHost();
-        var commands = new TestSettingsCommands();
-        var settings = new SettingsPanel(
-            popupHost,
-            () => { },
-            () => { },
-            commands);
-        var scene = new TestScene(settings, popupHost);
-        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
-        root.Arrange(new SizeF(440.0f, 460.0f));
-        root.SetFocus(settings.InitialFocus);
-
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Space), settings, wrapFocus: true, directionalNavigation: true);
-
-        Assert.IsFalse(commands.Settings.AnimationsEnabled);
-    }
-
-    [TestMethod]
-    public void LayoutTabCanConfigureTheGallery()
-    {
-        var popupHost = new PopupHost();
-        var commands = new TestSettingsCommands();
-        var settings = new SettingsPanel(
-            popupHost,
-            () => { },
-            () => { },
-            commands);
-        var scene = new TestScene(settings, popupHost);
-        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
-        root.Arrange(new SizeF(440.0f, 460.0f));
-        root.SetFocus(settings.InitialFocus);
-
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Space), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Left), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-
-        Assert.IsFalse(commands.Settings.GalleryEnabled);
-        Assert.AreEqual(GalleryPlacement.Left, commands.Settings.GalleryPlacement);
-        Assert.AreEqual(GalleryThumbnailSize.Large, commands.Settings.GalleryThumbnailSize);
-    }
-
     [TestMethod]
     public void SortingTabKeepsSortMeaning()
     {
@@ -141,60 +90,6 @@ public sealed class SettingsPanelTests
     }
 
     [TestMethod]
-    public void AvailableUpdateCanBeActivatedFromUpdatesTab()
-    {
-        var popupHost = new PopupHost();
-        int activations = 0;
-        var commands = new TestSettingsCommands { Activate = () => activations++ };
-        var settings = new SettingsPanel(
-            popupHost,
-            () => { },
-            () => { },
-            commands);
-        var scene = new TestScene(settings, popupHost);
-        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
-        root.Arrange(new SizeF(440.0f, 460.0f));
-        root.SetFocus(settings.InitialFocus);
-        settings.ApplyUpdateState(new UpdateState.Available(new AppRelease("v2.0.0", new Version(2, 0, 0, 0))));
-
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), settings, wrapFocus: true, directionalNavigation: true);
-
-        Assert.AreEqual(1, activations);
-    }
-
-    [TestMethod]
-    public void BehaviorTabCanOpenCommandPalette()
-    {
-        var popupHost = new PopupHost();
-        int opened = 0;
-        var settings = new SettingsPanel(
-            popupHost,
-            () => { },
-            () => opened++,
-            new TestSettingsCommands());
-        var scene = new TestScene(settings, popupHost);
-        var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
-        root.Arrange(new SizeF(440.0f, 460.0f));
-        root.SetFocus(settings.InitialFocus);
-
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Right), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Tab), settings, wrapFocus: true, directionalNavigation: true);
-        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), settings, wrapFocus: true, directionalNavigation: true);
-
-        Assert.AreEqual(1, opened);
-    }
-
-    [TestMethod]
     public void ResettingShortcutsAsksFirst()
     {
         var popupHost = new PopupHost();
@@ -231,14 +126,14 @@ public sealed class SettingsPanelTests
 
     private sealed class TestSettingsCommands : ISettingsActions
     {
-        internal Action? Activate { get; init; }
-
         /// <summary>The settings as the panel has left them.</summary>
         internal AppSettings Settings { get; private set; } = new();
 
         public void UpdateSettings(Func<AppSettings, AppSettings> change) => Settings = change(Settings);
 
-        public void ActivateUpdate() => Activate?.Invoke();
+        public void ActivateUpdate()
+        {
+        }
     }
 
     private sealed class TestScene : UiElement

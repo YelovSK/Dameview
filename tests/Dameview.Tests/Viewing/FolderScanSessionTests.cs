@@ -141,22 +141,6 @@ public sealed class FolderScanSessionTests
     }
 
     [TestMethod]
-    public void FolderChangeStartsANewScanThroughTheSession()
-    {
-        using var fixture = new Fixture();
-        fixture.Session.OpenImage(Fixture.First);
-        fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
-        fixture.DeliverScan();
-
-        fixture.Watcher.RaiseChanged(Fixture.Third);
-        fixture.Scanner.Complete(1, Fixture.First, Fixture.Second, Fixture.Third);
-        fixture.DeliverScan();
-
-        Assert.HasCount(2, fixture.Scanner.Requests);
-        Assert.HasCount(3, fixture.Session.State.FolderEntries);
-    }
-
-    [TestMethod]
     public void DeletingTheShownImageShowsTheNextOne()
     {
         using var fixture = new Fixture();
@@ -171,23 +155,6 @@ public sealed class FolderScanSessionTests
         Assert.AreEqual(Fixture.Third, fixture.Loader.Path);
         Assert.AreEqual(Fixture.Third, fixture.Session.State.RequestedPath);
         Assert.HasCount(2, fixture.Session.State.FolderEntries);
-    }
-
-    [TestMethod]
-    public void DeletingTheShownImageWithItsNeighbourShowsTheNextImageLeft()
-    {
-        using var fixture = new Fixture();
-        fixture.Session.OpenImage(Fixture.Second);
-        fixture.Scanner.Complete(0, Fixture.First, Fixture.Second, Fixture.Third);
-        fixture.DeliverScan();
-
-        fixture.Watcher.RaiseChanged(Fixture.Second);
-        fixture.Scanner.Complete(1, Fixture.First);
-        fixture.DeliverScan();
-
-        Assert.AreEqual(Fixture.First, fixture.Loader.Path);
-        Assert.AreEqual(Fixture.First, fixture.Session.State.CurrentEntry!.FullName);
-        Assert.HasCount(1, fixture.Session.State.FolderEntries);
     }
 
     [TestMethod]

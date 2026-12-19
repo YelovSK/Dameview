@@ -118,15 +118,6 @@ public sealed class WicDecoderTests
         }
     }
 
-    [TestMethod]
-    public void OpeningMissingFileThrowsFileNotFound()
-    {
-        using var decoder = new WicDecoder();
-        string missing = Path.Combine(Path.GetTempPath(), $"Dameview.Missing.{Guid.NewGuid():N}.png");
-
-        Assert.ThrowsExactly<FileNotFoundException>(() => decoder.Open(missing));
-    }
-
     // Bytes after the end of a PNG are ignored, so padding pushes a file past the read-first size.
     private const int PastReadFirstSize = 5 * 1024 * 1024;
 

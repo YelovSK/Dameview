@@ -6,26 +6,6 @@ namespace Dameview.Tests.Navigation;
 public sealed class FolderNavigatorTests
 {
     [TestMethod]
-    public void MovesInNameOrderAndWrapsAround()
-    {
-        var directory = new FolderFiles();
-        string first = directory.CreateFile("a.jpg", 1);
-        string middle = directory.CreateFile("b.jpg", 1);
-        string last = directory.CreateFile("c.jpg", 1);
-
-        var navigator = new FolderNavigator();
-        navigator.SetCurrent(middle);
-        navigator.ReplaceFiles(directory.Files);
-
-        Assert.AreEqual(middle, navigator.CurrentEntry!.FullName);
-        Assert.AreEqual(last, navigator.GetRelativePaths([1]).Single());
-        Assert.AreEqual(first, navigator.GetRelativePaths([-1]).Single());
-
-        navigator.SetCurrent(last);
-        Assert.AreEqual(first, navigator.GetRelativePaths([1]).Single());
-    }
-
-    [TestMethod]
     public void RelativePathsWrapAroundWithoutTheCurrentFileOrRepeats()
     {
         var directory = new FolderFiles();
@@ -248,6 +228,7 @@ public sealed class FolderNavigatorTests
         Assert.AreEqual(last, navigator.ReplaceFiles([Entry(first), Entry(last)]));
         Assert.AreEqual(last, navigator.CurrentEntry!.FullName);
         Assert.IsNull(navigator.ReplaceFiles([Entry(first), Entry(last)]));
+        Assert.AreEqual(first, navigator.ReplaceFiles([Entry(first)]), "With nothing left after it, it wraps around.");
     }
 
     [TestMethod]

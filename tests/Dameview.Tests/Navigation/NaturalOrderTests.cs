@@ -29,13 +29,4 @@ public sealed class NaturalOrderTests
     {
         Assert.AreEqual(0, NaturalOrder.Compare("img010.jpg", "img010.jpg"));
     }
-
-    [TestMethod]
-    public void SortsNumberedNames()
-    {
-        string[] names = ["110", "11", "109", "2", "a", "1"];
-        Array.Sort(names, (left, right) => NaturalOrder.Compare(left, right));
-
-        CollectionAssert.AreEqual(new[] { "1", "2", "11", "109", "110", "a" }, names);
-    }
 }

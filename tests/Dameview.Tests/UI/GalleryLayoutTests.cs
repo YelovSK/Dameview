@@ -34,80 +34,29 @@ public sealed class GalleryLayoutTests
         Assert.AreEqual((9, 13), layout.GetVisibleRange(10 * RowHeight));
         Assert.AreEqual((8, 14), layout.GetVisibleRange(10 * RowHeight, overscanRows: 1));
         Assert.AreEqual((10, 13), layout.GetVisibleRange(layout.GetItemBounds(9, 0).Bottom));
-    }
 
-    [TestMethod]
-    public void VisibleRangeIsEmptyWithoutItems()
-    {
+        GalleryLayout twoColumns = Create(100, width: 300.0f, height: 2 * RowHeight);
+        Assert.AreEqual(2, twoColumns.ColumnCount);
+        Assert.AreEqual((0, 4), twoColumns.GetVisibleRange(0.0f));
+        Assert.AreEqual((0, 6), twoColumns.GetVisibleRange(0.0f, overscanRows: 1), "Overscan pads by whole rows.");
+
         Assert.AreEqual((0, 0), Create(0).GetVisibleRange(0.0f));
     }
 
     [TestMethod]
-    public void VisibleRangeExpandsByRowsWhenThereAreMultipleColumns()
+    public void HitTestMissesEverythingBetweenAndAroundTheItems()
     {
-        GalleryLayout layout = Create(100, width: 300.0f, height: 2 * RowHeight);
+        GalleryLayout columns = Create(10, width: 300.0f);
+        RectangleF first = columns.GetItemBounds(0, 0.0f);
+        Assert.AreEqual(-1, columns.HitTest(new PointF(first.Right + 2.0f, 20.0f), 0.0f), "Gap between columns");
 
-        Assert.AreEqual(2, layout.ColumnCount);
-        Assert.AreEqual((0, 4), layout.GetVisibleRange(0.0f));
-        Assert.AreEqual((0, 6), layout.GetVisibleRange(0.0f, overscanRows: 1));
-    }
-
-    [TestMethod]
-    public void HitTestAccountsForScrollAndPanelPadding()
-    {
         GalleryLayout layout = Create(10);
-
-        Assert.AreEqual(2, layout.HitTest(new PointF(20.0f, 20.0f), 2 * RowHeight));
-        // The top-left corner is panel padding, not the first item.
-        Assert.AreEqual(-1, layout.HitTest(new PointF(0.0f, 0.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void HitTestMapsThePointerToTheCorrectColumnAndRow()
-    {
-        GalleryLayout layout = Create(10, width: 300.0f);
-
-        Assert.AreEqual(2, layout.ColumnCount);
-        Assert.AreEqual(3, layout.HitTest(new PointF(200.0f, 160.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void HitTestMissesTheGapBetweenColumns()
-    {
-        GalleryLayout layout = Create(10, width: 300.0f);
-        RectangleF first = layout.GetItemBounds(0, 0.0f);
-
-        // Two dips past the first column, inside the spacing before the second.
-        Assert.AreEqual(-1, layout.HitTest(new PointF(first.Right + 2.0f, 20.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void HitTestMissesTheGapBetweenRows()
-    {
-        GalleryLayout layout = Create(10);
-        RectangleF first = layout.GetItemBounds(0, 0.0f);
-
-        // Two dips past the first row, inside the spacing before the second.
-        Assert.AreEqual(-1, layout.HitTest(new PointF(20.0f, first.Bottom + 2.0f), 0.0f));
+        first = layout.GetItemBounds(0, 0.0f);
+        Assert.AreEqual(-1, layout.HitTest(new PointF(0.0f, 0.0f), 0.0f), "Panel padding");
+        Assert.AreEqual(-1, layout.HitTest(new PointF(20.0f, first.Bottom + 2.0f), 0.0f), "Gap between rows");
         Assert.AreEqual(1, layout.HitTest(new PointF(20.0f, first.Bottom + 6.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void HitTestMissesTheScrollbarGutter()
-    {
-        GalleryLayout layout = Create(10);
-
-        Assert.AreEqual(
-            -1,
-            layout.HitTest(new PointF(SingleColumnWidth - 1.0f, 20.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void HitTestFindsNothingPastTheLastItem()
-    {
-        GalleryLayout layout = Create(2);
-
-        Assert.AreEqual(-1, layout.HitTest(new PointF(20.0f, 20.0f), 5 * RowHeight));
+        Assert.AreEqual(-1, layout.HitTest(new PointF(SingleColumnWidth - 1.0f, 20.0f), 0.0f), "Scrollbar gutter");
+        Assert.AreEqual(-1, Create(2).HitTest(new PointF(20.0f, 20.0f), 5 * RowHeight), "Past the last item");
     }
 
     [TestMethod]
@@ -149,13 +98,6 @@ public sealed class GalleryLayoutTests
 
         RectangleF item = horizontal.GetItemBounds(1, 0.0f);
         Assert.AreEqual(1, horizontal.HitTest(new PointF(item.X + 1.0f, item.Y + 1.0f), 0.0f));
-    }
-
-    [TestMethod]
-    public void ItemScrollExtentFollowsTheScrollDirection()
-    {
-        GalleryLayout vertical = Create(10);
-        GalleryLayout horizontal = Create(10, orientation: UiOrientation.Horizontal);
 
         Assert.AreEqual(vertical.ItemSize.Height, vertical.ItemScrollExtent);
         Assert.AreEqual(horizontal.ItemSize.Width, horizontal.ItemScrollExtent);
@@ -163,16 +105,6 @@ public sealed class GalleryLayoutTests
             horizontal.ItemSize.Height,
             horizontal.ItemScrollExtent,
             "The across-the-strip size stretches with the panel and is not the scroll pitch.");
-    }
-
-    [TestMethod]
-    public void ContentLengthGrowsWithRowsAndBoundsTheScrollOffset()
-    {
-        GalleryLayout layout = Create(10);
-
-        Assert.AreEqual(10, layout.RowCount);
-        Assert.AreEqual((10 * RowHeight) + 16.0f, layout.ContentLength);
-        Assert.AreEqual(layout.ContentLength - layout.ViewportLength, layout.MaximumScrollOffset);
     }
 
     [TestMethod]

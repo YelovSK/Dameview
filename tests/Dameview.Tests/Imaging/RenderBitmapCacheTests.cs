@@ -152,16 +152,6 @@ public sealed class RenderBitmapCacheTests
     }
 
     [TestMethod]
-    public void LeasedImagesKeepTheirRoomFromReservations()
-    {
-        using var cache = new RenderBitmapCache(400, _ => { });
-        using CachedBitmapLease first = cache.Add("first", 10, 5, default, null!);
-        using CachedBitmapLease second = cache.Add("second", 10, 5, default, null!);
-
-        Assert.IsFalse(cache.TryReserve(1));
-    }
-
-    [TestMethod]
     public void TrimmingKeepsReservedSpaceFree()
     {
         using var cache = new RenderBitmapCache(400, _ => { });

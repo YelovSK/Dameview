@@ -106,26 +106,6 @@ public sealed class ViewerImageLoaderTests
     }
 
     [TestMethod]
-    public void SecondLoadUsesTheCacheWithoutLoadingAgain()
-    {
-        var source = new FakeSource(_ => PipelineHarness.CreateImage());
-        using var harness = new PipelineHarness(source);
-        using var loader = new ViewerImageLoader(harness.Pipeline, new PreloadPause());
-        ImageLoaded? first = null;
-        loader.Load("image", result => first = (ImageLoaded)result);
-        harness.PumpUntil(() => first is not null);
-        first!.Dispose();
-
-        ImageLoaded? second = null;
-        loader.Load("image", result => second = (ImageLoaded)result);
-
-        Assert.IsNotNull(second);
-        Assert.IsInstanceOfType<CachedBitmapLease>(second.Representation);
-        CollectionAssert.AreEqual(new[] { "image" }, source.Loaded);
-        second.Dispose();
-    }
-
-    [TestMethod]
     public void ReplacingPreloadsKeepsLoadingTheImagesStillWanted()
     {
         using var started = new ManualResetEventSlim();

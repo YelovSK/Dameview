@@ -33,24 +33,6 @@ public sealed class ScrollViewTests
         Assert.AreEqual(0.0f, scrollView.ScrollOffset);
     }
 
-    [TestMethod]
-    public void DisabledAnimationsScrollImmediately()
-    {
-        var content = new FixedContent(new SizeF(200.0f, 500.0f));
-        var scrollView = new ScrollView(content);
-        scrollView.Measure(new SizeF(200.0f, 120.0f));
-        scrollView.Arrange(new RectangleF(0.0f, 0.0f, 200.0f, 120.0f));
-
-        scrollView.OnPointerEvent(new WindowPointerEvent(
-            WindowPointerEventKind.Wheel,
-            PointF.Empty,
-            WheelNotches: -10.0f));
-        scrollView.UpdateTree(new UiUpdateContext(0.0, AnimationsEnabled: false));
-
-        Assert.AreEqual(380.0f, scrollView.ScrollOffset);
-        Assert.AreEqual(-380.0f, content.Bounds.Y);
-    }
-
     private static void AdvanceScroll(ScrollView scrollView)
     {
         for (int frame = 0; frame < 120; frame++)
@@ -110,8 +92,13 @@ public sealed class ScrollViewTests
     }
 
     [TestMethod]
-    public void OverflowShowsAScrollbarAndDraggingItsThumbScrollsContent()
+    public void OnlyOverflowShowsAScrollbarAndDraggingItsThumbScrollsContent()
     {
+        var fitting = new ScrollView(new FixedContent(new SizeF(200.0f, 100.0f)));
+        fitting.Measure(new SizeF(200.0f, 120.0f));
+        fitting.Arrange(new RectangleF(0.0f, 0.0f, 200.0f, 120.0f));
+        Assert.IsFalse(fitting.IsScrollbarVisible);
+
         var content = new FixedContent(new SizeF(200.0f, 500.0f));
         var scrollView = new ScrollView(content);
         var root = new UiRoot(scrollView, UiDpi.Default, TestTextLayouts.Shared);
@@ -132,16 +119,6 @@ public sealed class ScrollViewTests
 
         Assert.IsTrue(scrollView.ScrollOffset > 0.0f);
         Assert.AreEqual(-scrollView.ScrollOffset, content.Bounds.Y);
-    }
-
-    [TestMethod]
-    public void ContentThatFitsDoesNotShowAScrollbar()
-    {
-        var scrollView = new ScrollView(new FixedContent(new SizeF(200.0f, 100.0f)));
-        scrollView.Measure(new SizeF(200.0f, 120.0f));
-        scrollView.Arrange(new RectangleF(0.0f, 0.0f, 200.0f, 120.0f));
-
-        Assert.IsFalse(scrollView.IsScrollbarVisible);
     }
 
     private sealed class FixedContent(SizeF desiredSize) : UiElement

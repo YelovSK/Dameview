@@ -9,7 +9,7 @@ namespace Dameview.Tests.UI;
 public sealed class ToastHostTests
 {
     [TestMethod]
-    public void AShownToastFadesInOverSeveralFrames()
+    public void AShownToastFadesInThenSleepsUntilItExpires()
     {
         var service = new ToastService();
         using var host = new ToastHost(service);
@@ -24,30 +24,13 @@ public sealed class ToastHostTests
         var frame = new UiUpdateContext(1.0 / 60.0);
         Assert.IsTrue(host.UpdateTree(frame), "An animating toast keeps asking for frames.");
 
-        for (int index = 0; index < 60 && view.Opacity < 1.0f; index++)
-        {
-            host.UpdateTree(frame);
-        }
-
-        Assert.AreEqual(1.0f, view.Opacity);
-    }
-
-    [TestMethod]
-    public void AShownToastSleepsUntilItExpiresInsteadOfAskingForFrames()
-    {
-        var service = new ToastService();
-        using var host = new ToastHost(service);
-        Arrange(host);
-        service.Notify("Saved.", ToastSeverity.Success);
-        Arrange(host);
-
-        var frame = new UiUpdateContext(1.0 / 60.0);
         bool continues = true;
         for (int index = 0; index < 60 && continues; index++)
         {
             continues = host.UpdateTree(frame);
         }
 
+        Assert.AreEqual(1.0f, view.Opacity);
         Assert.IsFalse(continues, "A toast that has faded in waits without frames.");
         Assert.IsNotNull(host.Root!.NextUpdateDelay, "It still wakes up to expire.");
         Assert.IsTrue(host.Root.NextUpdateDelay <= ToastService.Lifetime);

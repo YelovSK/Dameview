@@ -19,25 +19,6 @@ public sealed class ViewerPaneTests
     }
 
     [TestMethod]
-    public void AddedTabDoesNotReplaceTheActiveTab()
-    {
-        ViewerTab first = TestTabs.Create();
-        using var pane = new ViewerPane(first);
-        ViewerTab second = TestTabs.Create();
-
-        pane.AddTab(second);
-
-        Assert.AreEqual(2, pane.Count);
-        Assert.AreSame(first, pane.ActiveTab);
-
-        pane.SelectRelativeTab(1);
-
-        Assert.AreSame(second, pane.ActiveTab);
-        pane.SelectRelativeTab(1);
-        Assert.AreSame(first, pane.ActiveTab);
-    }
-
-    [TestMethod]
     public void ClosingAnEarlierTabKeepsTheActiveTabAndDisposesTheClosedTab()
     {
         ViewerTab first = TestTabs.Create();

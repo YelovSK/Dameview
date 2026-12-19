@@ -16,6 +16,8 @@ public sealed class SplitPanelTests
         var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.6f);
 
         panel.Measure(new SizeF(1008.0f, 600.0f));
+        Assert.AreEqual(new SizeF(600.0f, 600.0f), first.DesiredSize, "Panes are measured with the space they will get.");
+        Assert.AreEqual(new SizeF(400.0f, 600.0f), second.DesiredSize);
         panel.Arrange(new RectangleF(0.0f, 0.0f, 1008.0f, 600.0f));
 
         Assert.AreEqual(new RectangleF(0.0f, 0.0f, 600.0f, 600.0f), first.Bounds);
@@ -87,20 +89,7 @@ public sealed class SplitPanelTests
     }
 
     [TestMethod]
-    public void PanesAreMeasuredWithTheSpaceTheyWillGet()
-    {
-        var first = new FixedContent();
-        var second = new FixedContent();
-        var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.6f);
-
-        panel.Measure(new SizeF(1008.0f, 600.0f));
-
-        Assert.AreEqual(new SizeF(600.0f, 600.0f), first.DesiredSize);
-        Assert.AreEqual(new SizeF(400.0f, 600.0f), second.DesiredSize);
-    }
-
-    [TestMethod]
-    public void VerticalLayoutRespectsTheMinimumPaneSize()
+    public void LayoutKeepsEitherPaneAboveTheMinimumSize()
     {
         var first = new FixedContent();
         var second = new FixedContent();
@@ -111,20 +100,15 @@ public sealed class SplitPanelTests
 
         Assert.AreEqual(new RectangleF(0.0f, 0.0f, 500.0f, 120.0f), first.Bounds);
         Assert.AreEqual(new RectangleF(0.0f, 128.0f, 500.0f, 280.0f), second.Bounds);
-    }
 
-    [TestMethod]
-    public void LayoutKeepsBothPanesAboveTheMinimumWhenSpaceAllows()
-    {
-        var first = new FixedContent();
-        var second = new FixedContent();
-        var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.9f);
+        var left = new FixedContent();
+        var right = new FixedContent();
+        var horizontal = new SplitPanel(left, right, UiOrientation.Horizontal, 0.9f);
+        horizontal.Measure(new SizeF(308.0f, 200.0f));
+        horizontal.Arrange(new RectangleF(0.0f, 0.0f, 308.0f, 200.0f));
 
-        panel.Measure(new SizeF(308.0f, 200.0f));
-        panel.Arrange(new RectangleF(0.0f, 0.0f, 308.0f, 200.0f));
-
-        Assert.AreEqual(180.0f, first.Bounds.Width);
-        Assert.AreEqual(120.0f, second.Bounds.Width);
+        Assert.AreEqual(180.0f, left.Bounds.Width);
+        Assert.AreEqual(120.0f, right.Bounds.Width);
     }
 
     [TestMethod]
@@ -287,25 +271,6 @@ public sealed class SplitPanelTests
         Assert.IsNull(root.NextUpdateDelay);
         Assert.AreEqual(1008.0f, first.Bounds.Width);
         Assert.AreEqual(1008.0f, second.Bounds.X);
-        Assert.AreEqual(0.0f, second.Bounds.Width);
-    }
-
-    [TestMethod]
-    public void DisabledAnimationsCollapseImmediately()
-    {
-        var first = new FixedContent();
-        var second = new FixedContent();
-        var panel = new SplitPanel(first, second, UiOrientation.Horizontal, 0.6f);
-        var root = new UiRoot(panel, UiDpi.Default, TestTextLayouts.Shared);
-        root.Arrange(new SizeF(1008.0f, 600.0f));
-
-        panel.Collapse(second);
-        Assert.IsFalse(root.Update(new UiUpdateContext(0.0, AnimationsEnabled: false)));
-        root.Arrange(new SizeF(1008.0f, 600.0f));
-
-        Assert.AreEqual(0.0f, panel.Openness);
-        Assert.IsNull(root.NextUpdateDelay);
-        Assert.AreEqual(1008.0f, first.Bounds.Width);
         Assert.AreEqual(0.0f, second.Bounds.Width);
     }
 

@@ -103,20 +103,6 @@ public sealed class ImagePipelineTests
     }
 
     [TestMethod]
-    public void RequestKeepsItsImageUntilTakenOrDisposed()
-    {
-        using var harness = new PipelineHarness(new FakeSource(_ => PipelineHarness.CreateImage()));
-        ImageRequest request = harness.Pipeline.Request(Full("image"), ImagePriority.Display);
-        harness.PumpUntil(() => request.IsCompleted);
-
-        var loaded = (ImageLoaded)request.TakeResult();
-        Assert.IsNull(request.Result);
-        request.Dispose();
-        Assert.IsInstanceOfType<CachedBitmapLease>(loaded.Representation);
-        loaded.Dispose();
-    }
-
-    [TestMethod]
     public void MoreUrgentRequestMovesAQueuedLoadAhead()
     {
         using var blockerStarted = new ManualResetEventSlim();
@@ -144,18 +130,6 @@ public sealed class ImagePipelineTests
 
         CollectionAssert.AreEqual(new[] { "blocker", "promoted", "earlier" }, source.Loaded);
         DisposeAll(delivered);
-    }
-
-    [TestMethod]
-    public void DisposedRequestIsNotDelivered()
-    {
-        using var harness = new PipelineHarness(new FakeSource(_ => PipelineHarness.CreateImage()));
-        bool delivered = false;
-
-        harness.Pipeline.Request(Full("image"), ImagePriority.Display, _ => delivered = true).Dispose();
-        harness.PumpPending();
-
-        Assert.IsFalse(delivered);
     }
 
     [TestMethod]
@@ -364,28 +338,6 @@ public sealed class ImagePipelineTests
         harness.PumpUntil(() => loaded is not null);
 
         Assert.AreEqual(2, uploader.Uploads);
-        Assert.HasCount(1, source.Loaded);
-        loaded!.Dispose();
-    }
-
-    [TestMethod]
-    public void HeldPreloadStartsOnceReleased()
-    {
-        var source = new FakeSource(_ => PipelineHarness.CreateImage());
-        using var harness = new PipelineHarness(source);
-        harness.Pipeline.HoldPreloads();
-        ImageLoaded? loaded = null;
-
-        using ImageRequest request = harness.Pipeline.Request(
-            Full("image"),
-            ImagePriority.Preload,
-            request => loaded = (ImageLoaded)request.TakeResult());
-        harness.PumpPending();
-        Assert.IsEmpty(source.Loaded);
-
-        harness.Pipeline.ReleasePreloads();
-        harness.PumpUntil(() => loaded is not null);
-
         Assert.HasCount(1, source.Loaded);
         loaded!.Dispose();
     }

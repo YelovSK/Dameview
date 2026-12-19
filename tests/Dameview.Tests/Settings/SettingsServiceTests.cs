@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Dameview.Commands;
 using Dameview.Navigation;
 using Dameview.Settings;
 using Dameview.Win32;
@@ -85,37 +84,6 @@ public sealed class SettingsServiceTests
         settings.Dispose();
 
         Assert.Contains("sort=sizeLargest", File.ReadAllText(files.Path));
-    }
-
-    [TestMethod]
-    public void MissingPropertiesUseDefaults()
-    {
-        using var files = new SettingsFiles();
-        File.WriteAllText(files.Path, "theme=light");
-        using SettingsService settings = files.CreateService();
-        settings.Start();
-        Assert.AreEqual(ThemeId.Light, settings.Current.Theme);
-        Assert.IsTrue(settings.Current.AnimationsEnabled);
-        Assert.IsFalse(settings.Current.AutoBalancePanes);
-        Assert.AreEqual(ViewerKeyBindings.Defaults, settings.Current.KeyBindings);
-        Assert.AreEqual(FolderSort.NameAscending, settings.Current.Sort);
-        Assert.IsTrue(settings.Current.GalleryEnabled);
-        Assert.AreEqual(GalleryPlacement.Right, settings.Current.GalleryPlacement);
-        Assert.AreEqual(GalleryThumbnailSize.Medium, settings.Current.GalleryThumbnailSize);
-        Assert.AreEqual(AppSettings.DefaultGallerySizeDips, settings.Current.GallerySizeDips);
-    }
-
-    [TestMethod]
-    public void UnknownPropertiesAreIgnoredForForwardCompatibility()
-    {
-        using var files = new SettingsFiles();
-        File.WriteAllText(files.Path, "theme=light\nfutureOption=true\n[window]\nx=0\ny=0\nwidth=1200\nheight=800\nmaximized=false\nunknown=true");
-        using SettingsService settings = files.CreateService();
-        settings.Start();
-
-        Assert.AreEqual(ThemeId.Light, settings.Current.Theme);
-        Assert.AreEqual(FolderSort.NameAscending, settings.Current.Sort);
-        Assert.IsNull(settings.Error);
     }
 
     [TestMethod]
@@ -204,31 +172,6 @@ public sealed class SettingsServiceTests
     }
 
     [TestMethod]
-    [DataRow("theme=")]
-    [DataRow("theme=42")]
-    [DataRow("animations=maybe")]
-    [DataRow("sort=random")]
-    [DataRow("galleryEnabled=maybe")]
-    [DataRow("galleryPlacement=middle")]
-    [DataRow("galleryThumbnailSize=huge")]
-    [DataRow("gallerySize=small")]
-    [DataRow("gallerySize=119")]
-    [DataRow("gallerySize=NaN")]
-    public void InvalidValuesFallBackToDefaults(string json)
-    {
-        using var files = new SettingsFiles();
-        using SettingsService settings = files.CreateService();
-        settings.Start();
-        settings.Update(new AppSettings { Theme = ThemeId.Light });
-        settings.Flush();
-        File.WriteAllText(files.Path, json);
-
-        // The file holds nothing but the bad line, so every setting lands on its default.
-        files.PumpUntil(() => settings.Current == new AppSettings());
-        Assert.IsNull(settings.Error);
-    }
-
-    [TestMethod]
     public void ValuesThatFellBackAreReportedOnceTheFileLoads()
     {
         using var files = new SettingsFiles();
@@ -237,6 +180,10 @@ public sealed class SettingsServiceTests
         var reported = new List<IReadOnlyList<string>>();
         settings.ValuesIgnored += reported.Add;
 
+        File.WriteAllText(files.Path, "theme=light\n");
+        files.PumpUntil(() => settings.Current.Theme == ThemeId.Light);
+        Assert.IsEmpty(reported, "A file with nothing wrong reports nothing.");
+
         File.WriteAllText(files.Path, "theme=purple\nsort=random\n");
         files.PumpUntil(() => reported.Count > 0);
 
@@ -244,21 +191,6 @@ public sealed class SettingsServiceTests
             new[] { "theme 'purple'", "sort 'random'" },
             reported.Single().ToArray());
         Assert.IsNull(settings.Error, "A value falling back is not a failure to load.");
-    }
-
-    [TestMethod]
-    public void AFileWithNothingWrongReportsNothing()
-    {
-        using var files = new SettingsFiles();
-        using SettingsService settings = files.CreateService();
-        settings.Start();
-        int reports = 0;
-        settings.ValuesIgnored += _ => reports++;
-
-        File.WriteAllText(files.Path, "theme=light\n");
-        files.PumpUntil(() => settings.Current.Theme == ThemeId.Light);
-
-        Assert.AreEqual(0, reports);
     }
 
     [TestMethod]

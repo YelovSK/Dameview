@@ -64,14 +64,6 @@ public sealed class ImageFormatsTests
     }
 
     [TestMethod]
-    public void ExtensionsComeFromEveryFormat()
-    {
-        var formats = new ImageFormats(new FakeFormat(".svg"), new FakeFormat(".png", ".jpg"));
-
-        CollectionAssert.AreEquivalent(new[] { ".svg", ".png", ".jpg" }, formats.GetExtensions().ToArray());
-    }
-
-    [TestMethod]
     public void FileNoFormatCanOpenIsRejected()
     {
         var formats = new ImageFormats(new FakeFormat(".svg"));

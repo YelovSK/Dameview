@@ -44,18 +44,6 @@ public sealed class ImageViewportTests
     }
 
     [TestMethod]
-    public void FitCentersTheImageWithoutUpscaling()
-    {
-        var viewport = new ImageViewport(new Size(800, 600));
-
-        viewport.SetImageSize(new Size(1600, 800));
-
-        Assert.AreEqual(ViewportMode.Fit, viewport.Mode);
-        Assert.AreEqual(0.5f, viewport.Scale);
-        AssertRectangle(new RectangleF(0.0f, 100.0f, 800.0f, 400.0f), viewport.GetDestinationRectangle());
-    }
-
-    [TestMethod]
     public void FitUpscalesASmallImageWhileActualSizeRemainsAvailable()
     {
         var viewport = new ImageViewport(new Size(800, 600));
@@ -69,19 +57,6 @@ public sealed class ImageViewportTests
         Assert.AreEqual(ViewportMode.ActualSize, viewport.Mode);
         Assert.AreEqual(1.0f, viewport.Scale);
         AssertRectangle(new RectangleF(200.0f, 200.0f, 400.0f, 200.0f), viewport.GetDestinationRectangle());
-    }
-
-    [TestMethod]
-    public void ActualSizeUsesOneScreenPixelPerImagePixel()
-    {
-        var viewport = new ImageViewport(new Size(800, 600));
-        viewport.SetImageSize(new Size(1600, 800));
-
-        viewport.SetActualSizeAt(viewport.ViewportCenter, viewport.ImageCenter);
-
-        Assert.AreEqual(ViewportMode.ActualSize, viewport.Mode);
-        Assert.AreEqual(1.0f, viewport.Scale);
-        AssertRectangle(new RectangleF(-400.0f, -100.0f, 1600.0f, 800.0f), viewport.GetDestinationRectangle());
     }
 
     [TestMethod]

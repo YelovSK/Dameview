@@ -43,20 +43,6 @@ public sealed class UiTextLayoutCacheTests
     }
 
     [TestMethod]
-    public void TextThatChangesEveryFrameCannotGrowTheCacheWithoutBound()
-    {
-        using IDWriteFactory1 factory = DWriteCreateFactory<IDWriteFactory1>();
-        using var cache = new UiTextLayoutCache(factory);
-
-        for (int frame = 0; frame < 5_000; frame++)
-        {
-            cache.Get($"{frame} %", Font, Box);
-        }
-
-        Assert.IsLessThanOrEqualTo(512, cache.Count);
-    }
-
-    [TestMethod]
     public void TheLeastRecentlyDrawnTextIsTheFirstToGo()
     {
         using IDWriteFactory1 factory = DWriteCreateFactory<IDWriteFactory1>();

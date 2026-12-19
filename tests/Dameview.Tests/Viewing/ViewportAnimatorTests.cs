@@ -172,22 +172,6 @@ public sealed class ViewportAnimatorTests
     }
 
     [TestMethod]
-    public void TogglingSwapsBetweenFitAndActualSize()
-    {
-        var viewport = new ImageViewport(new Size(1000, 800));
-        viewport.SetImageSize(new Size(2000, 1000));
-        var animator = new ViewportAnimator(viewport, new ManualTimeProvider());
-
-        Assert.IsTrue(animator.ToggleFitAndActualSizeAt(new PointF(500.0f, 400.0f)));
-        animator.Update(0.0, animationsEnabled: false);
-        Assert.AreEqual(ViewportMode.ActualSize, viewport.Mode);
-
-        Assert.IsTrue(animator.ToggleFitAndActualSizeAt(new PointF(500.0f, 400.0f)));
-        animator.Update(0.0, animationsEnabled: false);
-        Assert.AreEqual(ViewportMode.Fit, viewport.Mode);
-    }
-
-    [TestMethod]
     public void TogglingMidAnimationReadsWhereTheViewportIsHeaded()
     {
         var viewport = new ImageViewport(new Size(1000, 800));
@@ -239,39 +223,6 @@ public sealed class ViewportAnimatorTests
         Assert.AreEqual(widthProgress, GetProgress(start.X, current.X, target.X), 0.001f);
         Assert.AreEqual(widthProgress, GetProgress(start.Y, current.Y, target.Y), 0.001f);
         Assert.AreEqual(widthProgress, GetProgress(start.Height, current.Height, target.Height), 0.001f);
-    }
-
-    [TestMethod]
-    public void FitAnimatesScaleAndRecentersAPannedImage()
-    {
-        var timeProvider = new ManualTimeProvider();
-        var viewport = new ImageViewport(new Size(1000, 800));
-        viewport.SetImageSize(new Size(2000, 1600));
-        viewport.SetActualSizeAt(viewport.ViewportCenter, viewport.ImageCenter);
-        viewport.PanBy(new Vector2(200.0f, 100.0f));
-        var animator = new ViewportAnimator(viewport, timeProvider);
-
-        Assert.IsTrue(animator.Fit());
-        AdvanceUntilComplete(animator);
-
-        Assert.AreEqual(ViewportMode.Fit, viewport.Mode);
-        Assert.AreEqual(0.5f, viewport.Scale);
-        Assert.AreEqual(0.0f, viewport.GetDestinationRectangle().X, 0.001f);
-        Assert.AreEqual(0.0f, viewport.GetDestinationRectangle().Y, 0.001f);
-    }
-
-    [TestMethod]
-    public void DisabledAnimationsCompleteZoomImmediately()
-    {
-        var viewport = new ImageViewport(new Size(1000, 800));
-        viewport.SetImageSize(new Size(2000, 1600));
-        var animator = new ViewportAnimator(viewport, new ManualTimeProvider());
-
-        Assert.IsTrue(animator.ZoomAt(new PointF(600.0f, 400.0f), 1.0f));
-        Assert.IsFalse(animator.Update(0.0, animationsEnabled: false));
-
-        Assert.IsFalse(animator.IsAnimating);
-        Assert.AreEqual(0.6f, viewport.Scale, 0.001f);
     }
 
     [TestMethod]

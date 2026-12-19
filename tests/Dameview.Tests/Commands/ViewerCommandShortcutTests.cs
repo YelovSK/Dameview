@@ -26,12 +26,48 @@ public sealed class ViewerCommandShortcutTests
     }
 
     [TestMethod]
-    public void SettingsKeepTheFormTheyCanParse()
+    public void TextThatNamesNoKeyOrModifierIsRejected()
     {
-        var shortcut = new ViewerCommandShortcut(WindowKey.NumpadAdd, Control: true);
+        Assert.IsTrue(ViewerCommandShortcut.TryParse("Ctrl+,", out ViewerCommandShortcut settings));
+        Assert.AreEqual(new ViewerCommandShortcut(WindowKey.Comma, Control: true), settings);
 
-        Assert.AreEqual("Ctrl+NumpadAdd", shortcut.Text);
-        Assert.IsTrue(ViewerCommandShortcut.TryParse(shortcut.Text, out ViewerCommandShortcut parsed));
-        Assert.AreEqual(shortcut, parsed);
+        Assert.IsFalse(ViewerCommandShortcut.TryParse("Ctrl+NotAKey", out _));
+        Assert.IsFalse(ViewerCommandShortcut.TryParse("Hyper+A", out _));
+    }
+
+    [TestMethod]
+    public void ShortcutLabelsAreDerivedFromTheirKeyChord()
+    {
+        // Modifier order, the named-key table, and a key that falls through to its enum name.
+        Assert.AreEqual("Ctrl+,", new ViewerCommandShortcut(WindowKey.Comma, Control: true).Text);
+        Assert.AreEqual(
+            "Ctrl+Shift+P",
+            new ViewerCommandShortcut(WindowKey.P, Control: true, Shift: true).Text);
+        Assert.AreEqual("1", new ViewerCommandShortcut(WindowKey.Number1).Text);
+        Assert.AreEqual("Numpad1", new ViewerCommandShortcut(WindowKey.Numpad1).Text);
+        Assert.AreEqual("F11", new ViewerCommandShortcut(WindowKey.F11).Text);
+    }
+
+    // 89 keys times four modifier combinations is small enough to check outright, so no
+    // shortcut can reach settings in a form that cannot be read back.
+    [TestMethod]
+    public void EveryKeyAndModifierCombinationRoundTripsThroughItsText()
+    {
+        foreach (WindowKey key in Enum.GetValues<WindowKey>())
+        {
+            foreach (bool control in new[] { false, true })
+            {
+                foreach (bool shift in new[] { false, true })
+                {
+                    var shortcut = new ViewerCommandShortcut(key, control, shift);
+                    string text = shortcut.Text;
+
+                    Assert.IsTrue(
+                        ViewerCommandShortcut.TryParse(text, out ViewerCommandShortcut parsed),
+                        $"{key} control={control} shift={shift} produced unparsable '{text}'.");
+                    Assert.AreEqual(shortcut, parsed, text);
+                }
+            }
+        }
     }
 }

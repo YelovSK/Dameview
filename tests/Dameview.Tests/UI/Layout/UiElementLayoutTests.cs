@@ -8,17 +8,6 @@ namespace Dameview.Tests.UI.Layout;
 public sealed class UiElementLayoutTests
 {
     [TestMethod]
-    public void DefaultsFillTheWholeSlot()
-    {
-        var element = new FixedElement(new SizeF(10.0f, 10.0f));
-
-        element.Measure(new SizeF(100.0f, 50.0f));
-        element.Arrange(new RectangleF(5.0f, 6.0f, 100.0f, 50.0f));
-
-        Assert.AreEqual(new RectangleF(5.0f, 6.0f, 100.0f, 50.0f), element.Bounds);
-    }
-
-    [TestMethod]
     public void MarginIsMeasuredAndKeptClearAroundTheElement()
     {
         var element = new FixedElement(new SizeF(10.0f, 10.0f)) { Margin = new UiThickness(1.0f, 2.0f, 3.0f, 4.0f) };

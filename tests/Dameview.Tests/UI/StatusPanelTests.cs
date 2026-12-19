@@ -24,20 +24,15 @@ public sealed class StatusPanelTests
     }
 
     [TestMethod]
-    public void StatusTextIncludesFolderPositionWhenKnown()
+    public void StatusTextIncludesFolderPositionAndFrameCountWhenKnown()
     {
         (_, string withPosition) = StatusPanel.GetText(new ViewerStatus("photo.png", 1920, 1080, 2048L, 100, null, false, FolderIndex: 11, FolderCount: 48));
         (_, string withoutPosition) = StatusPanel.GetText(new ViewerStatus("photo.png", 1920, 1080, 2048L, 100, null, false, null, 0));
 
         Assert.Contains("12 / 48", withPosition);
         Assert.DoesNotContain("/", withoutPosition);
-    }
 
-    [TestMethod]
-    public void StatusTextIncludesTheFrameCountOfAnAnimation()
-    {
         (_, string animated) = StatusPanel.GetText(new ViewerStatus("cat.gif", 480, 270, 2048L, 100, null, false, null, 0, FrameCount: 48));
-
         Assert.Contains("48 frames", animated);
     }
 

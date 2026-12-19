@@ -9,7 +9,7 @@ namespace Dameview.Tests.Platform;
 public sealed class DroppedFileTests
 {
     [TestMethod]
-    public void ReadsAllDroppedPathsInOrderIncludingUnicodeAndLongPaths()
+    public void ReadsAllDroppedPathsInOrderIncludingUnicodeLongAndNone()
     {
         string[] paths =
         [
@@ -19,10 +19,8 @@ public sealed class DroppedFileTests
         ];
 
         AssertDropPaths(paths);
+        AssertDropPaths([]);
     }
-
-    [TestMethod]
-    public void ReadsEmptyDrop() => AssertDropPaths([]);
 
     private static void AssertDropPaths(string[] paths)
     {

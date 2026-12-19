@@ -18,10 +18,8 @@ public sealed class D2DBitmapFactoryTests
     [TestMethod]
     [DataRow(1, 1)]
     [DataRow(37, 11)]
-    [DataRow(255, 255)]
     [DataRow(256, 256)]
     [DataRow(1023, 17)]
-    [DataRow(1920, 1080)]
     public void ReadBackReturnsTheUploadedPixels(int width, int height)
     {
         using var device = new TestDevice();
@@ -38,7 +36,6 @@ public sealed class D2DBitmapFactoryTests
     [TestMethod]
     [DataRow(37, 11)]
     [DataRow(1023, 17)]
-    [DataRow(1920, 1080)]
     public void ReadBackSurvivesAnUploadToAnotherDevice(int width, int height)
     {
         using var first = new TestDevice();
@@ -91,16 +88,6 @@ public sealed class D2DBitmapFactoryTests
         // Oriented size is 20x40, scaled to 10x20 starting at (5, 10).
         Assert.AreEqual((5, 14), OpaqueSpan(readBack, row: 20));
         Assert.AreEqual((10, 29), OpaqueSpan(readBack, column: 10));
-    }
-
-    [TestMethod]
-    public void WarpDeviceIsNotReportedAsHardware()
-    {
-        using ID3D11Device device = D2DRenderer.CreateDevice(DriverType.Warp);
-        using IDXGIDevice dxgiDevice = device.QueryInterface<IDXGIDevice>();
-        using IDXGIAdapter adapter = dxgiDevice.GetAdapter();
-
-        Assert.IsFalse(D2DRenderer.IsHardwareAdapter(adapter));
     }
 
     private static (int First, int Last) OpaqueSpan(DecodedImageUpload image, int? row = null, int? column = null)

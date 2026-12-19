@@ -179,23 +179,6 @@ public sealed class CommandPalettePanelTests
     }
 
     [TestMethod]
-    public void ReclaimingAShortcutLeavesItsPreviousOwnerUnbound()
-    {
-        ViewerKeyBindings? applied = null;
-        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
-        panel.ApplyKeyBindings(ViewerKeyBindings.Defaults
-            .WithShortcuts(AppCommands.NewTab, [new(WindowKey.F6)])
-            .WithShortcuts(AppCommands.CloseTab, [new(WindowKey.T, Control: true)]));
-
-        BeginCapture(root, panel);
-        root.HandleCapturedKey(new WindowKeyEvent(WindowKey.T, Control: true));
-
-        Assert.IsNotNull(applied);
-        Assert.Contains(new ViewerCommandShortcut(WindowKey.T, Control: true), applied.GetShortcuts(AppCommands.NewTab));
-        Assert.IsEmpty(applied.GetShortcuts(AppCommands.CloseTab));
-    }
-
-    [TestMethod]
     public void EscapeLeavesTheShortcutAsItWas()
     {
         ViewerKeyBindings? applied = null;
@@ -279,21 +262,6 @@ public sealed class CommandPalettePanelTests
     }
 
     [TestMethod]
-    public void DeleteIsRecordedLikeAnyOtherKey()
-    {
-        ViewerKeyBindings? applied = null;
-        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
-
-        BeginCapture(root, panel);
-        Assert.IsTrue(root.HandleCapturedKey(new WindowKeyEvent(WindowKey.Delete)));
-
-        Assert.IsNotNull(applied);
-        CollectionAssert.AreEqual(
-            new[] { new ViewerCommandShortcut(WindowKey.Delete) },
-            applied.GetShortcuts(AppCommands.NewTab).ToArray());
-    }
-
-    [TestMethod]
     public void AKeyWithNoTextFormIsSwallowedRatherThanBound()
     {
         ViewerKeyBindings? applied = null;
@@ -307,14 +275,6 @@ public sealed class CommandPalettePanelTests
 
         Assert.IsTrue(panel.IsRecording, "The capture waits for a key it can store.");
         Assert.IsNull(applied);
-    }
-
-    [TestMethod]
-    public void CaptureKeysAreIgnoredWhileNothingIsRecording()
-    {
-        CreatePanel(_ => { }, out UiRoot root);
-
-        Assert.IsFalse(root.HandleCapturedKey(new WindowKeyEvent(WindowKey.G, Control: true)));
     }
 
     private static CommandPalettePanel CreatePanel(

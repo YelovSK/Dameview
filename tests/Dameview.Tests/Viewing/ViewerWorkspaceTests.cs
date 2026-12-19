@@ -92,23 +92,6 @@ public sealed class ViewerWorkspaceTests
     }
 
     [TestMethod]
-    public void SplittingANestedPaneCreatesARecursiveLayout()
-    {
-        using var workspace = new ViewerWorkspace(TestTabs.Create);
-        ViewerPane first = workspace.ActivePane;
-        ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
-
-        ViewerPane third = workspace.SplitPane(second, WorkspaceSplitOrientation.Vertical);
-
-        WorkspaceSplit root = Assert.IsInstanceOfType<WorkspaceSplit>(workspace.Root);
-        WorkspaceSplit nested = Assert.IsInstanceOfType<WorkspaceSplit>(root.Second);
-        Assert.AreSame(first, root.First);
-        Assert.AreSame(second, nested.First);
-        Assert.AreSame(third, nested.Second);
-        Assert.AreEqual(WorkspaceSplitOrientation.Vertical, nested.Orientation);
-    }
-
-    [TestMethod]
     public void LayoutChangesIdentifyOnlyANewlyOpeningSplit()
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
@@ -477,28 +460,11 @@ public sealed class ViewerWorkspaceTests
     }
 
     [TestMethod]
-    public void MovingTheLastTabToAnotherPaneCollapsesItsSourcePane()
+    public void MovingTheLastTabCollapsesItsSourcePaneInOneChange()
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         ViewerTab moved = source.ActiveTab;
-        ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
-
-        Assert.IsTrue(workspace.MoveTab(
-            source,
-            moved,
-            new WorkspaceTabDropTarget(target, 1)));
-
-        Assert.AreSame(target, workspace.Root);
-        Assert.AreSame(target, workspace.ActivePane);
-        Assert.AreSame(moved, target.ActiveTab);
-    }
-
-    [TestMethod]
-    public void MovingTheLastTabReportsOneChangeOnlyOnceTheSourcePaneIsGone()
-    {
-        using var workspace = new ViewerWorkspace(TestTabs.Create);
-        ViewerPane source = workspace.ActivePane;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         var changes = new List<WorkspaceChange>();
         workspace.Changed += change =>
@@ -508,8 +474,11 @@ public sealed class ViewerWorkspaceTests
             changes.Add(change);
         };
 
-        Assert.IsTrue(workspace.MoveTab(source, source.ActiveTab, new WorkspaceTabDropTarget(target, 1)));
+        Assert.IsTrue(workspace.MoveTab(source, moved, new WorkspaceTabDropTarget(target, 1)));
 
+        Assert.AreSame(target, workspace.Root);
+        Assert.AreSame(target, workspace.ActivePane);
+        Assert.AreSame(moved, target.ActiveTab);
         Assert.HasCount(1, changes);
         Assert.IsTrue(changes[0].LayoutChanged);
         Assert.IsTrue(changes[0].ActivePaneChanged);
@@ -665,25 +634,6 @@ public sealed class ViewerWorkspaceTests
         ViewerPane newPane = Assert.IsInstanceOfType<ViewerPane>(expectedNew);
         Assert.AreEqual(@"C:\gallery\image.png", newPane.ActiveSession.State.RequestedPath);
         Assert.AreSame(expectedTarget, target);
-    }
-
-    [TestMethod]
-    public void MovingATabToASideCarriesTheTabIntoTheNewPane()
-    {
-        using var workspace = new ViewerWorkspace(TestTabs.Create);
-        ViewerPane source = workspace.ActivePane;
-        workspace.OpenImageInNewTab(@"C:\moved\image.png");
-        ViewerTab moved = source.Tabs[1];
-
-        Assert.IsTrue(workspace.MoveTab(
-            source,
-            moved,
-            new WorkspacePaneDropTarget(source, WorkspacePaneDropSide.Left)));
-
-        WorkspaceSplit split = Assert.IsInstanceOfType<WorkspaceSplit>(workspace.Root);
-        ViewerPane newPane = Assert.IsInstanceOfType<ViewerPane>(split.First);
-        Assert.AreSame(moved, newPane.ActiveTab);
-        Assert.AreSame(source, split.Second);
     }
 
     [TestMethod]

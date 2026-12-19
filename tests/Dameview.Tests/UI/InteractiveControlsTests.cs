@@ -194,7 +194,7 @@ public sealed class InteractiveControlsTests
     }
 
     [TestMethod]
-    public void SliderRangeChangesKeepTheValueWithoutReportingIt()
+    public void SliderRangeAndValueChangesSnapWithoutReportingIt()
     {
         var changes = new List<double>();
         var slider = new Slider(0.0, 10.0, 1.0, 5.0, changes.Add);
@@ -205,6 +205,8 @@ public sealed class InteractiveControlsTests
         Assert.AreEqual(3.0, slider.Value);
         slider.JumpTo(1.0);
         Assert.AreEqual(1.0, slider.Value);
+        slider.Value = 2.4;
+        Assert.AreEqual(2.0, slider.Value, "Set values snap to the step.");
 
         Assert.IsEmpty(changes);
     }
@@ -240,18 +242,6 @@ public sealed class InteractiveControlsTests
         root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Wheel, center, WheelNotches: -0.5f));
 
         CollectionAssert.AreEqual(new[] { 6.0, 5.0 }, changes);
-    }
-
-    [TestMethod]
-    public void SettingASliderValueSnapsWithoutReportingAChange()
-    {
-        int changes = 0;
-        var slider = new Slider(0.0, 1.0, 0.25, 0.0, _ => changes++);
-
-        slider.Value = 0.6;
-
-        Assert.AreEqual(0.5, slider.Value);
-        Assert.AreEqual(0, changes);
     }
 
     private static WindowPointerEvent Pointer(WindowPointerEventKind kind, PointF position)
