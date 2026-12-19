@@ -36,6 +36,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private readonly ViewerUi _ui;
     private readonly ImagePipeline _images;
     private readonly RenderBitmapCache _imageCache;
+    private readonly RenderBitmapCache _thumbnailCache;
     private readonly FolderSources _folderSources;
     private readonly FolderSortsFile _folderSorts;
     private readonly ViewerWorkspace _workspace;
@@ -60,9 +61,10 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             static () => D2DRenderer.CreateDevice(DriverType.Warp));
         var imageFormats = ImageFormats.CreateDefault();
         _imageCache = new RenderBitmapCache(ToBytes(startupSettings.ImageCacheMegabytes));
+        _thumbnailCache = new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes);
         _images = new ImagePipeline(
             (new FileImageSource(imageFormats), _imageCache),
-            (new ThumbnailSource(imageFormats), new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes)));
+            (new ThumbnailSource(imageFormats), _thumbnailCache));
         OpenTarget? initial = args.Length > 0 ? new OpenTarget(args[0]) : null;
         // The opening tab joins this request before we release it.
         using ImageRequest? preview = initial?.ImagePath is { } imagePath
@@ -622,7 +624,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             _ui.LastDrawTime,
             timing.SubmitTime,
             videoMemory,
-            memory));
+            memory,
+            sampleMemory ? _imageCache.Usage : null,
+            sampleMemory ? _thumbnailCache.Usage : null));
         _ui.EndFrame();
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Dameview.Diagnostics;
 using Dameview.Rendering;
 using Vortice.Direct2D1;
 
@@ -50,6 +51,8 @@ internal sealed class RenderBitmapCache : IDisposable
             Trim();
         }
     }
+
+    internal BitmapCacheUsage Usage => new(_entries.Count, _sizeBytes, CapacityBytes);
 
     internal bool Contains(string path) => _entries.ContainsKey(path);
 

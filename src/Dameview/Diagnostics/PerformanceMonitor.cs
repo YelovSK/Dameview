@@ -6,6 +6,8 @@ internal readonly record struct VideoMemoryUsage(long UsedBytes, long BudgetByte
 
 internal readonly record struct ProcessMemoryUsage(long WorkingSetBytes, long ManagedHeapBytes);
 
+internal readonly record struct BitmapCacheUsage(int Images, long UsedBytes, long CapacityBytes);
+
 internal readonly record struct PerformanceFrameTiming(
     long FrameStartedTimestamp,
     TimeSpan CpuTime,
@@ -19,7 +21,9 @@ internal readonly record struct PerformanceFrameTiming(
     TimeSpan DrawTime = default,
     TimeSpan SubmitTime = default,
     VideoMemoryUsage? VideoMemory = null,
-    ProcessMemoryUsage? Memory = null);
+    ProcessMemoryUsage? Memory = null,
+    BitmapCacheUsage? ImageCache = null,
+    BitmapCacheUsage? ThumbnailCache = null);
 
 /// <summary>An average over the sample window and the worst frame behind it.</summary>
 internal readonly record struct Reading(double AverageMilliseconds, double MaximumMilliseconds);
@@ -41,7 +45,9 @@ internal readonly record struct FrameWork(
 internal readonly record struct MemoryUsage(
     double AllocatedBytesPerSecond,
     VideoMemoryUsage? Video,
-    ProcessMemoryUsage? Process);
+    ProcessMemoryUsage? Process,
+    BitmapCacheUsage? ImageCache,
+    BitmapCacheUsage? ThumbnailCache);
 
 internal readonly record struct PerformanceSnapshot(
     int SampleCount,
@@ -64,6 +70,8 @@ internal sealed class PerformanceMonitor
     private int _sampleCount;
     private VideoMemoryUsage? _videoMemory;
     private ProcessMemoryUsage? _memory;
+    private BitmapCacheUsage? _imageCache;
+    private BitmapCacheUsage? _thumbnailCache;
     private long _previousFrameStarted;
     private bool _hasPreviousFrame;
 
@@ -95,6 +103,8 @@ internal sealed class PerformanceMonitor
         // Levels rather than rates, so the latest reading stands on its own.
         _videoMemory = timing.VideoMemory ?? _videoMemory;
         _memory = timing.Memory ?? _memory;
+        _imageCache = timing.ImageCache ?? _imageCache;
+        _thumbnailCache = timing.ThumbnailCache ?? _thumbnailCache;
 
         if (_hasPreviousFrame)
         {
@@ -223,7 +233,9 @@ internal sealed class PerformanceMonitor
             new MemoryUsage(
                 elapsedSeconds > 0.0 ? allocatedBytes / elapsedSeconds : 0.0,
                 _videoMemory,
-                _memory));
+                _memory,
+                _imageCache,
+                _thumbnailCache));
     }
 
     private void ClearSamples()

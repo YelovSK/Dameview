@@ -115,6 +115,8 @@ internal sealed class PerformanceOverlay : UiElement
             + FormatGpuTime(snapshot)
             + FormatVideoMemory(snapshot)
             + FormatMemory(snapshot)
+            + FormatCache("Images", snapshot.Memory.ImageCache)
+            + FormatCache("Thumbs", snapshot.Memory.ThumbnailCache)
             + $"Alloc\t{snapshot.Memory.AllocatedBytesPerSecond / (1024.0 * 1024.0):0.0} MB/s\n";
 
         _text = text;
@@ -128,6 +130,11 @@ internal sealed class PerformanceOverlay : UiElement
         snapshot.Memory.Process is not { } process
             ? string.Empty
             : $"RAM\t{process.WorkingSetBytes / (1024.0 * 1024.0):0} MB\theap {process.ManagedHeapBytes / (1024.0 * 1024.0):0} MB\n";
+
+    private static string FormatCache(string label, BitmapCacheUsage? cache) =>
+        cache is not { } usage
+            ? string.Empty
+            : $"{label}\t{usage.UsedBytes / (1024.0 * 1024.0):0} MB\tof {usage.CapacityBytes / (1024.0 * 1024.0):0} MB \u00b7 {usage.Images} cached\n";
 
     private static string FormatVideoMemory(PerformanceSnapshot snapshot) =>
         snapshot.Memory.Video is not { } video
