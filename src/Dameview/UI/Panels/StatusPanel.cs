@@ -18,6 +18,8 @@ internal sealed class StatusPanel : UiElement
     private const float MaximumWidth = 720.0f;
     private const float ExpandedMinimumWidth = 380.0f;
     private const float RowHeight = 24.0f;
+    // Longer than a row at the panel's widest, so cutting the text here is never visible.
+    private const int MaximumShownLength = 300;
     private const float HighlightInset = 4.0f;
     private const float ContentPadding = 12.0f - HighlightInset;
     private static readonly UiFont TextFont = new(13.0f, FontWeight.Medium);
@@ -140,6 +142,7 @@ internal sealed class StatusPanel : UiElement
         Add("Lens", info.Lens);
         Add("Exposure", JoinParts(info.FNumber, info.ExposureTime, info.Iso));
         Add("Focal length", info.FocalLength);
+        Add("Comment", info.Comment);
         return [.. rows];
     }
 
@@ -246,16 +249,19 @@ internal sealed class StatusPanel : UiElement
                 RemoveChild(row);
             }
 
-            _info = rows;
-            _rows = Array.ConvertAll(rows, row => new Pressable(
-                new InfoRow(this, row.Label, row.Value),
-                () => copyDetail(row.Label, row.Value))
+            _info = new (string Label, string Value)[rows.Length];
+            _rows = new Pressable[rows.Length];
+            for (int index = 0; index < rows.Length; index++)
             {
-                ToolTip = new("Click to copy"),
-            });
-            foreach (Pressable row in _rows)
-            {
-                AddChild(row);
+                (string label, string value) = rows[index];
+                // A row shows the start of one line, while copying it gives the whole value.
+                string line = value[..Math.Min(value.Length, MaximumShownLength)].ReplaceLineEndings(" ");
+                _info[index] = (label, line);
+                _rows[index] = new Pressable(new InfoRow(this, label, line), () => copyDetail(label, value))
+                {
+                    ToolTip = new("Click to copy"),
+                };
+                AddChild(_rows[index]);
             }
 
             InvalidateLayout();
