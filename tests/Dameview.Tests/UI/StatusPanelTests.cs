@@ -74,12 +74,53 @@ public sealed class StatusPanelTests
         root.Arrange(new SizeF(600.0f, 300.0f));
 
         bounds = panel.GetBoundsRelativeTo(host);
-        var onFirstRow = new PointF(bounds.X + (bounds.Width / 2.0f), bounds.Y + 20.0f);
+        var onFirstRow = new PointF(bounds.X + 40.0f, bounds.Y + 20.0f);
         Assert.IsTrue(root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Pressed, onFirstRow, PointerButton.Primary)));
         root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Released, onFirstRow, PointerButton.Primary));
 
         Assert.AreEqual(("Folder", @"C:\Photos"), copied);
         Assert.AreEqual(2, toggles);
+    }
+
+    [TestMethod]
+    public void ShortDetailsShareALineAndLongOnesTakeItWhole()
+    {
+        (string Label, string Value)? copied = null;
+        var panel = new StatusPanel(() => { }, "Toggle", (label, value) => copied = (label, value))
+        {
+            HorizontalAlignment = UiAlignment.Center,
+            VerticalAlignment = UiAlignment.End,
+            IsPresent = true,
+            IsExpanded = true,
+        };
+        var host = new Overlay(panel);
+        var root = new UiRoot(host, UiDpi.Default, TestTextLayouts.Shared)
+        {
+            AnimationsEnabled = false,
+        };
+        panel.SetStatus(new ViewerStatus("photo.png", 1920, 1080, 2048L, 100, null, false, 0, 5));
+        panel.SetInfo(new ImageDetails(
+            @"C:\Photos",
+            Type: "PNG image",
+            Modified: "1-Jan-26 10:00",
+            Comment: new string('x', 400)));
+        root.Arrange(new SizeF(1200.0f, 400.0f));
+        RectangleF bounds = panel.GetBoundsRelativeTo(host);
+
+        (string, string)? CopyAt(float x, int line)
+        {
+            var point = new PointF(bounds.X + x, bounds.Y + 4.0f + 6.0f + (line * 24.0f) + 12.0f);
+            copied = null;
+            root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Pressed, point, PointerButton.Primary));
+            root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Released, point, PointerButton.Primary));
+            return copied;
+        }
+
+        Assert.IsLessThan(500.0f, bounds.Width, "A long comment does not widen the panel.");
+        Assert.AreEqual(("Folder", @"C:\Photos"), CopyAt(40.0f, 0));
+        Assert.AreEqual(("Type", "PNG image"), CopyAt(bounds.Width - 40.0f, 0));
+        Assert.AreEqual(("Modified", "1-Jan-26 10:00"), CopyAt(bounds.Width - 40.0f, 1));
+        Assert.AreEqual("Comment", CopyAt(bounds.Width - 40.0f, 2)?.Item1);
     }
 
     // Any pane invalidating layout re-measures every other pane, so a status that has not

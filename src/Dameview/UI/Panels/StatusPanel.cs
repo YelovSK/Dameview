@@ -29,6 +29,7 @@ internal sealed class StatusPanel : UiElement
     private const float Spacing = 10.0f;
 
     private readonly SummaryLine _summaryLine;
+    private readonly Pressable _summary;
     private readonly InfoRows _rows;
     private readonly UiElement? _controls;
 
@@ -46,7 +47,7 @@ internal sealed class StatusPanel : UiElement
             Transition = new UiTransition(Motion.Snappy, Fade: true, Collapse: true),
             IsPresent = false,
         };
-        var summary = new Pressable(_summaryLine, toggleExpanded)
+        _summary = new Pressable(_summaryLine, toggleExpanded)
         {
             ToolTip = new(toggleLabel),
             HorizontalAlignment = UiAlignment.Center,
@@ -61,7 +62,7 @@ internal sealed class StatusPanel : UiElement
             stack.Add(controls);
         }
 
-        stack.Add(summary);
+        stack.Add(_summary);
         AddChild(new Surface(stack)
         {
             CornerRadius = 10.0f,
@@ -69,7 +70,7 @@ internal sealed class StatusPanel : UiElement
         });
     }
 
-    internal void SetInfo(ImageDetails info) => _rows.SetRows(GetInfoRows(info));
+    internal void SetInfo(ImageDetails info) => _rows.SetItems(GetInfoItems(info));
 
     internal bool IsExpanded
     {
@@ -115,15 +116,24 @@ internal sealed class StatusPanel : UiElement
         };
     }
 
-    // Leaves out what the file does not have, such as camera details on a screenshot.
-    private static (string Label, string Value)[] GetInfoRows(ImageDetails info)
+    // The info rows wrap to the width the summary needs, so a long value cannot widen the panel.
+    protected override SizeF MeasureCore(SizeF availableSize)
     {
-        var rows = new List<(string Label, string Value)>();
-        void Add(string label, string? value)
+        float stackWidth = MathF.Max(0.0f, availableSize.Width - (2.0f * HighlightInset));
+        float summaryWidth = _summary.Measure(new SizeF(stackWidth, float.PositiveInfinity)).Width;
+        _rows.LayoutWidth = MathF.Max(summaryWidth, ExpandedMinimumWidth - (2.0f * HighlightInset));
+        return base.MeasureCore(availableSize);
+    }
+
+    // Leaves out what the file does not have, such as camera details on a screenshot.
+    private static InfoItem[] GetInfoItems(ImageDetails info)
+    {
+        var items = new List<InfoItem>();
+        void Add(string label, string? value, UiTextTrimming trimming = UiTextTrimming.End)
         {
             if (!string.IsNullOrEmpty(value))
             {
-                rows.Add((label, value));
+                items.Add(new InfoItem(label, value, trimming));
             }
         }
 
@@ -133,7 +143,8 @@ internal sealed class StatusPanel : UiElement
             ? $"{maker} {info.CameraModel}".TrimEnd()
             : info.CameraModel;
 
-        Add("Folder", info.Folder);
+        // A path's end names the folder, so it is cut from the middle.
+        Add("Folder", info.Folder, UiTextTrimming.Middle);
         Add("Type", JoinParts(info.Type, info.BitDepth is { } bitDepth ? $"{bitDepth}-bit" : null));
         Add("Modified", info.Modified);
         Add("Created", info.Created);
@@ -143,7 +154,7 @@ internal sealed class StatusPanel : UiElement
         Add("Exposure", JoinParts(info.FNumber, info.ExposureTime, info.Iso));
         Add("Focal length", info.FocalLength);
         Add("Comment", info.Comment);
-        return [.. rows];
+        return [.. items];
     }
 
     private static string JoinParts(params string?[] parts) =>
@@ -235,33 +246,35 @@ internal sealed class StatusPanel : UiElement
             : TextLayouts.Get(text, TextFont, new SizeF(MaximumWidth, HeightDips)).Metrics.WidthIncludingTrailingWhitespace;
     }
 
+    /// <summary>Lays the details out in two columns, where two short values share a line and a long one takes it whole.</summary>
     private sealed class InfoRows(Action<string, string> copyDetail) : UiElement
     {
-        private (string Label, string Value)[] _info = [];
-        private Pressable[] _rows = [];
+        private InfoRow[] _rows = [];
+        private Pressable[] _cells = [];
+        // Column 0 or 1, or -1 for a value that spans both.
+        private (int Line, int Column)[] _placements = [];
+        private int _lineCount;
+
+        internal float LayoutWidth { get; set; }
 
         internal float LabelWidth { get; private set; }
 
-        internal void SetRows((string Label, string Value)[] rows)
+        internal void SetItems(InfoItem[] items)
         {
-            foreach (Pressable row in _rows)
+            foreach (Pressable cell in _cells)
             {
-                RemoveChild(row);
+                RemoveChild(cell);
             }
 
-            _info = new (string Label, string Value)[rows.Length];
-            _rows = new Pressable[rows.Length];
-            for (int index = 0; index < rows.Length; index++)
+            _rows = Array.ConvertAll(items, item => new InfoRow(this, item));
+            _cells = Array.ConvertAll(_rows, row => new Pressable(row, () => copyDetail(row.Item.Label, row.Item.Value))
             {
-                (string label, string value) = rows[index];
-                // A row shows the start of one line, while copying it gives the whole value.
-                string line = value[..Math.Min(value.Length, MaximumShownLength)].ReplaceLineEndings(" ");
-                _info[index] = (label, line);
-                _rows[index] = new Pressable(new InfoRow(this, label, line), () => copyDetail(label, value))
-                {
-                    ToolTip = new("Click to copy"),
-                };
-                AddChild(_rows[index]);
+                ToolTip = new("Click to copy"),
+            });
+            _placements = new (int, int)[items.Length];
+            foreach (Pressable cell in _cells)
+            {
+                AddChild(cell);
             }
 
             InvalidateLayout();
@@ -269,36 +282,53 @@ internal sealed class StatusPanel : UiElement
 
         protected override SizeF MeasureCore(SizeF availableSize)
         {
+            float width = MathF.Min(availableSize.Width, LayoutWidth);
             LabelWidth = 0.0f;
-            float valueWidth = 0.0f;
-            foreach ((string label, string value) in _info)
+            foreach (InfoRow row in _rows)
             {
-                LabelWidth = MathF.Max(LabelWidth, MeasureText(label));
-                valueWidth = MathF.Max(valueWidth, MeasureText(value));
+                LabelWidth = MathF.Max(LabelWidth, MeasureText(row.Item.Label));
             }
 
-            float width = MathF.Min(
-                availableSize.Width,
-                MathF.Max(
-                    ExpandedMinimumWidth - (2.0f * HighlightInset),
-                    (2.0f * ContentPadding) + LabelWidth + TextGap + valueWidth));
-            foreach (Pressable row in _rows)
+            float halfValueWidth = (width / 2.0f) - (2.0f * ContentPadding) - LabelWidth - TextGap;
+            bool FitsHalf(int index) => MeasureText(_rows[index].ShownValue) <= halfValueWidth;
+
+            int line = 0;
+            for (int index = 0; index < _rows.Length; index++, line++)
             {
-                row.Measure(new SizeF(width, RowHeight));
+                if (index + 1 < _rows.Length && FitsHalf(index) && FitsHalf(index + 1))
+                {
+                    _placements[index] = (line, 0);
+                    _placements[++index] = (line, 1);
+                }
+                else
+                {
+                    _placements[index] = (line, -1);
+                }
             }
 
-            return new SizeF(width, _rows.Length * RowHeight);
+            _lineCount = line;
+            for (int index = 0; index < _cells.Length; index++)
+            {
+                float cellWidth = _placements[index].Column < 0 ? width : width / 2.0f;
+                _cells[index].Measure(new SizeF(cellWidth, RowHeight));
+            }
+
+            return new SizeF(width, _lineCount * RowHeight);
         }
 
         // Anchored to the bottom, so the opening panel uncovers the rows instead of sliding them up.
         protected override void ArrangeCore(SizeF finalSize)
         {
-            for (int index = 0; index < _rows.Length; index++)
+            float half = finalSize.Width / 2.0f;
+            for (int index = 0; index < _cells.Length; index++)
             {
-                _rows[index].Arrange(new RectangleF(
-                    0.0f,
-                    finalSize.Height - ((_rows.Length - index) * RowHeight),
-                    finalSize.Width,
+                (int line, int column) = _placements[index];
+                float x = column == 1 ? half : 0.0f;
+                float width = column < 0 ? finalSize.Width : column == 0 ? half : finalSize.Width - half;
+                _cells[index].Arrange(new RectangleF(
+                    x,
+                    finalSize.Height - ((_lineCount - line) * RowHeight),
+                    width,
                     RowHeight));
             }
         }
@@ -310,8 +340,15 @@ internal sealed class StatusPanel : UiElement
             : TextLayouts.Get(text, RowFont, new SizeF(MaximumWidth, RowHeight)).Metrics.WidthIncludingTrailingWhitespace;
     }
 
-    private sealed class InfoRow(InfoRows rows, string label, string value) : UiElement
+    private sealed class InfoRow(InfoRows rows, InfoItem item) : UiElement
     {
+        private readonly UiFont _valueFont = RowFont with { Trimming = item.Trimming };
+
+        internal InfoItem Item => item;
+
+        // A row shows the start of one line, while copying it gives the whole value.
+        internal string ShownValue { get; } = item.Value[..Math.Min(item.Value.Length, MaximumShownLength)].ReplaceLineEndings(" ");
+
         protected override SizeF MeasureCore(SizeF availableSize) => availableSize;
 
         protected override bool HitTestCore(PointF position) => false;
@@ -319,10 +356,12 @@ internal sealed class StatusPanel : UiElement
         protected override void DrawCore(in UiDrawContext context)
         {
             float valueX = ContentPadding + rows.LabelWidth + TextGap;
-            context.DrawText(label, RowFont, new Rect(ContentPadding, 0.0f, rows.LabelWidth, Bounds.Height), context.Palette.SecondaryText, DrawTextOptions.Clip);
-            context.DrawText(value, RowFont, new Rect(valueX, 0.0f, MathF.Max(0.0f, Bounds.Width - valueX - ContentPadding), Bounds.Height), context.Palette.PrimaryText, DrawTextOptions.Clip);
+            context.DrawText(item.Label, RowFont, new Rect(ContentPadding, 0.0f, rows.LabelWidth, Bounds.Height), context.Palette.SecondaryText, DrawTextOptions.Clip);
+            context.DrawText(ShownValue, _valueFont, new Rect(valueX, 0.0f, MathF.Max(0.0f, Bounds.Width - valueX - ContentPadding), Bounds.Height), context.Palette.PrimaryText, DrawTextOptions.Clip);
         }
     }
+
+    private readonly record struct InfoItem(string Label, string Value, UiTextTrimming Trimming);
 }
 
 internal readonly record struct ViewerStatus(
