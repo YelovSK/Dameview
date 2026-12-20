@@ -21,6 +21,19 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Read release notes from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $version = [regex]::Escape(($env:GITHUB_REF_NAME -replace '^v', ''))
+          $changelog = (Get-Content CHANGELOG.md -Raw) -replace '\r\n', "`n"
+          $section = [regex]::Match($changelog, "(?ms)^## $version(?: |$)[^\n]*\n(.*?)(?=^## |\z)")
+          if (-not $section.Success) {
+            Write-Error "CHANGELOG.md has no section for $env:GITHUB_REF_NAME."
+            exit 1
+          }
+          # Release pages use one heading level less than the changelog.
+          $section.Groups[1].Value.Trim() -replace '(?m)^###', '##' | Set-Content release-notes.md
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -88,7 +101,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME .\publish\Dameview.exe --verify-tag --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME .\publish\Dameview.exe --verify-tag --notes-file release-notes.md --generate-notes
 
       - name: Submit to winget
         uses: vedantmgoyal9/winget-releaser@v2
@@ -111,5 +124,30 @@ jobs:
             --clientId ${{ secrets.PARTNER_CENTER_CLIENT_ID }} `
             --clientSecret ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msstore publish "Dameview-$version.msix" -id 9NK0CD6F9MH6
+          $appId = '9NK0CD6F9MH6'
+          msstore publish "Dameview-$version.msix" -id $appId --noCommit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # The Store's "What's new" field is plain text with a 1500 character limit.
+          $notes = (Get-Content release-notes.md -Raw).Trim() `
+            -replace '\[([^\]]+)\]\([^)]+\)', '$1' `
+            -replace '`|\*\*', ''
+          $limit = 1500
+          if ($notes.Length -gt $limit) {
+            $more = "`n`nFull notes: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:GITHUB_REF_NAME"
+            $cut = $notes.Substring(0, $limit - $more.Length)
+            $cut = $cut.Substring(0, $cut.LastIndexOf("`n")) -replace '\n#+ [^\n]*\s*$', ''
+            $notes = $cut.TrimEnd() + $more
+          }
+          $notes = $notes -replace '(?m)^#+\s*', ''
+
+          $submission = msstore submission get $appId | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($listing in $submission.Listings.PSObject.Properties.Value) {
+            $listing.BaseListing.ReleaseNotes = $notes
+          }
+          $submission | ConvertTo-Json -Depth 20 | Set-Content submission.json
+          msstore submission update $appId submission.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msstore submission publish $appId
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
