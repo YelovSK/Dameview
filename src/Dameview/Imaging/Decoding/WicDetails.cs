@@ -4,31 +4,75 @@ using Vortice.WIC;
 
 namespace Dameview.Imaging.Decoding;
 
-/// <summary>Reads the text comments that editors and image generators leave in a file.</summary>
-internal static class WicComments
+/// <summary>What WIC reads from an image file for the info panel.</summary>
+/// <param name="Comments">The text comments that editors and image generators leave, in file order and untrimmed.</param>
+/// <param name="ColorProfile">The embedded colour profile's name, or else the colour space EXIF names.</param>
+internal sealed record WicDetails(List<string> Comments, string? ColorProfile)
 {
+    private const uint SrgbExifColorSpace = 1;
+    private const uint AdobeRgbExifColorSpace = 2;
+
     // PNG text chunks also hold the software name, raw EXIF and so on. The format names its comment "Comment".
     private const string PngCommentKeyword = "Comment";
 
-    /// <returns>The comments in file order, untrimmed; empty when WIC cannot read the file.</returns>
-    internal static List<string> Read(IWICImagingFactory2 factory, string path)
+    /// <returns>Nothing when WIC cannot read the file, such as an SVG.</returns>
+    internal static WicDetails Read(IWICImagingFactory2 factory, string path)
     {
-        var comments = new List<string>();
         try
         {
             using IWICBitmapDecoder decoder = factory.CreateDecoderFromFileName(
                 path, null, FileAccess.Read, DecodeOptions.CacheOnDemand);
+            var comments = new List<string>();
             // GIF keeps its comments on the container, JPEG and PNG on the frame.
             AddComments(() => decoder.MetadataQueryReader, comments);
             using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
             AddComments(() => frame.MetadataQueryReader, comments);
+            return new WicDetails(comments, ReadColorProfile(factory, frame));
         }
         catch (SharpGenException)
         {
-            // Not a format WIC decodes, such as SVG.
+            return new WicDetails([], null);
+        }
+    }
+
+    private static string? ReadColorProfile(IWICImagingFactory factory, IWICBitmapFrameDecode frame)
+    {
+        if (frame.TryGetColorContexts(factory, out IWICColorContext[]? contexts).Failure || contexts is null)
+        {
+            return null;
         }
 
-        return comments;
+        try
+        {
+            string? exifName = null;
+            foreach (IWICColorContext context in contexts)
+            {
+                if (context.Type == ColorContextType.Profile
+                    && IccProfile.ReadDescription(WicColorConversion.GetProfileBytes(context)) is { } name)
+                {
+                    return name;
+                }
+
+                if (context.Type == ColorContextType.ExifColorSpace)
+                {
+                    exifName = context.ExifColorSpace switch
+                    {
+                        SrgbExifColorSpace => "sRGB",
+                        AdobeRgbExifColorSpace => "Adobe RGB",
+                        _ => null,
+                    };
+                }
+            }
+
+            return exifName;
+        }
+        finally
+        {
+            foreach (IWICColorContext context in contexts)
+            {
+                context.Dispose();
+            }
+        }
     }
 
     private static void AddComments(Func<IWICMetadataQueryReader> getReader, List<string> comments)

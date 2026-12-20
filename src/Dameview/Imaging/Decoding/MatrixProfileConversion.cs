@@ -15,15 +15,10 @@ internal sealed record MatrixProfile(float[][] Curves, Matrix4x4 ToSrgb, bool Is
 /// </summary>
 internal sealed class MatrixProfileConversion
 {
-    private const int HeaderSize = 128;
     // Where the header names the space the pixels are in and the space the profile converts them through.
     private const int ColorSpaceOffset = 16;
     private const int ConnectionSpaceOffset = 20;
-    // The tag list follows the header: a count, then a signature, offset and size for each tag.
-    private const int TagEntriesOffset = HeaderSize + 4;
-    private const int TagEntrySize = 12;
-    // Every tag starts with its type's name and four reserved bytes.
-    private const int TagDataStart = 8;
+    private const int TagDataStart = IccProfile.TagDataStart;
     // Curve tags hold a count or function number before their values.
     private const int CurveValuesStart = TagDataStart + 4;
     private const int Levels = 256;
@@ -63,11 +58,11 @@ internal sealed class MatrixProfileConversion
     /// <returns>Null when the profile isn't this simple kind.</returns>
     internal static MatrixProfile? TryParse(ReadOnlySpan<byte> profile)
     {
-        if (profile.Length < TagEntriesOffset
+        if (profile.Length < IccProfile.HeaderSize
             || !profile.Slice(ColorSpaceOffset, 4).SequenceEqual("RGB "u8)
             || !profile.Slice(ConnectionSpaceOffset, 4).SequenceEqual("XYZ "u8)
             // A profile may carry both, and then its lookup table is the one that counts.
-            || TryFindTag(profile, "A2B0"u8, out _))
+            || IccProfile.TryFindTag(profile, "A2B0"u8, out _))
         {
             return null;
         }
@@ -220,42 +215,10 @@ internal sealed class MatrixProfileConversion
         }
     }
 
-    private static bool TryFindTag(ReadOnlySpan<byte> profile, ReadOnlySpan<byte> signature, out ReadOnlySpan<byte> data)
-    {
-        data = default;
-        uint count = BinaryPrimitives.ReadUInt32BigEndian(profile[HeaderSize..]);
-        for (uint index = 0; index < count; index++)
-        {
-            long entry = TagEntriesOffset + (index * (long)TagEntrySize);
-            if (entry + TagEntrySize > profile.Length)
-            {
-                return false;
-            }
-
-            ReadOnlySpan<byte> tag = profile.Slice((int)entry, TagEntrySize);
-            if (!tag[..4].SequenceEqual(signature))
-            {
-                continue;
-            }
-
-            uint offset = BinaryPrimitives.ReadUInt32BigEndian(tag[4..]);
-            uint size = BinaryPrimitives.ReadUInt32BigEndian(tag[8..]);
-            if ((ulong)offset + size > (ulong)profile.Length)
-            {
-                return false;
-            }
-
-            data = profile.Slice((int)offset, (int)size);
-            return true;
-        }
-
-        return false;
-    }
-
     private static bool TryReadXyz(ReadOnlySpan<byte> profile, ReadOnlySpan<byte> signature, out Vector3 value)
     {
         value = default;
-        if (!TryFindTag(profile, signature, out ReadOnlySpan<byte> tag) || tag.Length < TagDataStart + 12 || !tag[..4].SequenceEqual("XYZ "u8))
+        if (!IccProfile.TryFindTag(profile, signature, out ReadOnlySpan<byte> tag) || tag.Length < TagDataStart + 12 || !tag[..4].SequenceEqual("XYZ "u8))
         {
             return false;
         }
@@ -267,7 +230,7 @@ internal sealed class MatrixProfileConversion
     // Tabulated for each input level, giving linear light.
     private static float[]? TryReadCurve(ReadOnlySpan<byte> profile, ReadOnlySpan<byte> signature)
     {
-        if (!TryFindTag(profile, signature, out ReadOnlySpan<byte> tag) || tag.Length < CurveValuesStart)
+        if (!IccProfile.TryFindTag(profile, signature, out ReadOnlySpan<byte> tag) || tag.Length < CurveValuesStart)
         {
             return null;
         }

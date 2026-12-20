@@ -20,7 +20,8 @@ internal sealed record ImageDetails(
     string? ExposureTime = null,
     string? Iso = null,
     string? FocalLength = null,
-    string? Comment = null);
+    string? Comment = null,
+    string? ColorProfile = null);
 
 /// <summary>Reads <see cref="ImageDetails"/> off the window thread.</summary>
 internal sealed class ImageDetailsReader : IDisposable
@@ -36,21 +37,26 @@ internal sealed class ImageDetailsReader : IDisposable
         try
         {
             return await _worker.Enqueue(
-                (factory, _) => ShellProperties.Read(path, properties => new ImageDetails(
-                    folder,
-                    Type: properties.Get("System.ItemTypeText"),
-                    BitDepth: properties.Get("System.Image.BitDepth"),
-                    Modified: properties.Get("System.DateModified"),
-                    Created: properties.Get("System.DateCreated"),
-                    Taken: properties.Get("System.Photo.DateTaken"),
-                    CameraMaker: properties.Get("System.Photo.CameraManufacturer"),
-                    CameraModel: properties.Get("System.Photo.CameraModel"),
-                    Lens: properties.Get("System.Photo.LensModel"),
-                    FNumber: properties.Get("System.Photo.FNumber"),
-                    ExposureTime: properties.Get("System.Photo.ExposureTime"),
-                    Iso: properties.Get("System.Photo.ISOSpeed"),
-                    FocalLength: properties.Get("System.Photo.FocalLength"),
-                    Comment: ReadComment(factory, path, properties.Get("System.Comment")))),
+                (factory, _) => ShellProperties.Read(path, properties =>
+                {
+                    var wic = WicDetails.Read(factory, path);
+                    return new ImageDetails(
+                        folder,
+                        Type: properties.Get("System.ItemTypeText"),
+                        BitDepth: properties.Get("System.Image.BitDepth"),
+                        Modified: properties.Get("System.DateModified"),
+                        Created: properties.Get("System.DateCreated"),
+                        Taken: properties.Get("System.Photo.DateTaken"),
+                        CameraMaker: properties.Get("System.Photo.CameraManufacturer"),
+                        CameraModel: properties.Get("System.Photo.CameraModel"),
+                        Lens: properties.Get("System.Photo.LensModel"),
+                        FNumber: properties.Get("System.Photo.FNumber"),
+                        ExposureTime: properties.Get("System.Photo.ExposureTime"),
+                        Iso: properties.Get("System.Photo.ISOSpeed"),
+                        FocalLength: properties.Get("System.Photo.FocalLength"),
+                        Comment: JoinComments(properties.Get("System.Comment"), wic.Comments),
+                        ColorProfile: wic.ColorProfile);
+                }),
                 cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -62,9 +68,9 @@ internal sealed class ImageDetailsReader : IDisposable
 
     // The shell's comment is the one Explorer edits, kept in EXIF or XMP. Editors and image generators
     // write theirs into the format's own comment blocks, which only WIC reads.
-    private static string? ReadComment(IWICImagingFactory2 factory, string path, string? shellComment)
+    private static string? JoinComments(string? shellComment, List<string> wicComments)
     {
-        string[] comments = [.. WicComments.Read(factory, path)
+        string[] comments = [.. wicComments
             .Prepend(shellComment)
             .Select(comment => comment?.Trim())
             .OfType<string>()

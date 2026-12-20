@@ -146,6 +146,7 @@ internal sealed class StatusPanel : UiElement
         // A path's end names the folder, so it is cut from the middle.
         Add("Folder", info.Folder, UiTextTrimming.Middle);
         Add("Type", JoinParts(info.Type, info.BitDepth is { } bitDepth ? $"{bitDepth}-bit" : null));
+        Add("Color", info.ColorProfile);
         Add("Modified", info.Modified);
         Add("Created", info.Created);
         Add("Taken", info.Taken);

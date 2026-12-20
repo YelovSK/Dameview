@@ -84,7 +84,19 @@ internal sealed class WicColorConversion
         }
     }
 
-    private static unsafe byte[]? ReadProfile(IWICImagingFactory factory, IWICBitmapFrameDecode frame)
+    internal static unsafe byte[] GetProfileBytes(IWICColorContext profile)
+    {
+        profile.GetProfileBytes(0, null, out uint length).CheckError();
+        byte[] bytes = new byte[length];
+        fixed (byte* pointer = bytes)
+        {
+            profile.GetProfileBytes(length, pointer, out _).CheckError();
+        }
+
+        return bytes;
+    }
+
+    private static byte[]? ReadProfile(IWICImagingFactory factory, IWICBitmapFrameDecode frame)
     {
         if (frame.TryGetColorContexts(factory, out IWICColorContext[]? contexts).Failure || contexts is null)
         {
@@ -94,19 +106,7 @@ internal sealed class WicColorConversion
         try
         {
             IWICColorContext? profile = Array.Find(contexts, static context => context.Type == ColorContextType.Profile);
-            if (profile is null)
-            {
-                return null;
-            }
-
-            profile.GetProfileBytes(0, null, out uint length).CheckError();
-            byte[] bytes = new byte[length];
-            fixed (byte* pointer = bytes)
-            {
-                profile.GetProfileBytes(length, pointer, out _).CheckError();
-            }
-
-            return bytes;
+            return profile is null ? null : GetProfileBytes(profile);
         }
         finally
         {
