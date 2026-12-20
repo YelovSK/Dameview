@@ -197,6 +197,26 @@ public sealed class UiRootTests
     }
 
     [TestMethod]
+    public void TabIsLeftToTheCallerInAScopeThatDoesNotHoldFocus()
+    {
+        var first = new FocusableElement();
+        var second = new FocusableElement();
+        var content = new FocusContainer(first, second);
+        var root = new UiRoot(content, UiDpi.Default, TestTextLayouts.Shared);
+        root.Arrange(new SizeF(800, 600));
+        Assert.IsTrue(root.MoveFocus(content, 1, wrap: false));
+
+        Assert.IsFalse(root.HandleKey(new WindowKeyEvent(WindowKey.Tab), content, wrapFocus: false,
+            directionalNavigation: false));
+        Assert.AreSame(first, root.FocusedElement);
+
+        Assert.IsTrue(root.MoveFocus(content, 1, wrap: false));
+        Assert.AreSame(second, root.FocusedElement);
+        Assert.IsFalse(root.MoveFocus(content, 1, wrap: false));
+        Assert.IsNull(root.FocusedElement);
+    }
+
+    [TestMethod]
     public void HidingASubtreeClearsItsCaptureHoverAndFocus()
     {
         var child = new FocusableElement();

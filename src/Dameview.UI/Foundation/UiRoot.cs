@@ -321,6 +321,10 @@ internal sealed class UiRoot
     }
 
     /// <summary>Routes a key event and optionally performs focus navigation.</summary>
+    /// <param name="wrapFocus">
+    /// True for a scope that keeps focus inside it, such as a dialog. Only there does Tab move focus.
+    /// Elsewhere Tab is left unhandled, so the caller can use it as a shortcut first.
+    /// </param>
     /// <returns><see langword="true"/> when the key was handled or used for navigation.</returns>
     internal bool HandleKey(
         WindowKeyEvent input,
@@ -335,9 +339,9 @@ internal sealed class UiRoot
             return true;
         }
 
-        if (input.Key == WindowKey.Tab)
+        if (input.Key == WindowKey.Tab && wrapFocus)
         {
-            MoveFocus(scope, input.Shift ? -1 : 1, wrapFocus);
+            MoveFocus(scope, input.Shift ? -1 : 1, wrap: true);
             return true;
         }
 
@@ -625,14 +629,16 @@ internal sealed class UiRoot
         return false;
     }
 
-    private void MoveFocus(UiElement scope, int direction, bool wrap)
+    /// <summary>Moves focus to the next element in the scope, or into it from outside.</summary>
+    /// <returns><see langword="true"/> when an element in the scope ends up focused.</returns>
+    internal bool MoveFocus(UiElement scope, int direction, bool wrap)
     {
         List<UiElement> focusable = [];
         CollectFocusable(scope, focusable);
         if (focusable.Count == 0)
         {
             SetFocus(null);
-            return;
+            return false;
         }
 
         int current = focusable.IndexOf(FocusedElement!);
@@ -645,6 +651,7 @@ internal sealed class UiRoot
         }
 
         SetFocus(next >= 0 && next < focusable.Count ? focusable[next] : null);
+        return FocusedElement is not null;
     }
 
     private static void CollectFocusable(UiElement element, List<UiElement> result)

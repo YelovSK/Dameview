@@ -393,6 +393,12 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             return false;
         }
 
+        // A dialog holds focus, so Tab moves through it even when a window shortcut uses Tab.
+        if (_modalHost.IsOpen && input.Key == WindowKey.Tab && !input.Control)
+        {
+            return HandleUiKey(input);
+        }
+
         if (_keyBindings.TryGetCommand(CommandScope.Window, input, out Command? command))
         {
             ExecuteShortcut(command, input, _app.ActiveContext);
@@ -422,7 +428,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             return true;
         }
 
-        return false;
+        // A Tab no binding took moves focus through the pane's controls.
+        return input.Key == WindowKey.Tab
+            && _host.Root.MoveFocus(ActivePaneView.FocusScope, input.Shift ? -1 : 1, wrap: false);
     }
 
     private void ExecuteShortcut(Command command, WindowKeyEvent input, CommandContext context)
