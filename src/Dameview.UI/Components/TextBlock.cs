@@ -41,7 +41,8 @@ internal sealed class TextBlock : UiElement
         UiTextStyle style,
         UiTextTone tone,
         UiTextWrapping wrapping,
-        TextAlignment alignment = TextAlignment.Leading)
+        TextAlignment alignment = TextAlignment.Leading,
+        UiTextTrimming trimming = UiTextTrimming.None)
     {
         _text = text;
         _tone = tone;
@@ -60,7 +61,8 @@ internal sealed class TextBlock : UiElement
             weight,
             alignment,
             VerticalAlignment: ParagraphAlignment.Near,
-            Wrapping: wrapping == UiTextWrapping.Wrap ? WordWrapping.Wrap : WordWrapping.NoWrap);
+            Wrapping: wrapping == UiTextWrapping.Wrap ? WordWrapping.Wrap : WordWrapping.NoWrap,
+            Trimming: trimming);
     }
 
     internal string Text

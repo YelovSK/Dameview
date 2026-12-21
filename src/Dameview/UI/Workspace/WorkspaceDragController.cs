@@ -1,6 +1,5 @@
 using System.Drawing;
 using Dameview.UI.Foundation;
-using Dameview.UI.Panels;
 using Dameview.Viewing;
 
 namespace Dameview.UI.Workspace;
@@ -68,8 +67,9 @@ internal sealed class WorkspaceDragController
         Continue(input.Kind, point);
     }
 
+    /// <param name="gallery">What the input's position is relative to.</param>
     internal void HandleGalleryPointer(
-        GalleryPanel gallery,
+        UiElement gallery,
         string path,
         UiDragEvent input)
     {

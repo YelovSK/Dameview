@@ -73,7 +73,6 @@ internal readonly struct GalleryLayout
     /// <summary>How far one item reaches along the scroll direction, whichever way that runs.</summary>
     internal float ItemScrollExtent => LayoutItemSize.Height;
 
-    /// <summary>The width a label is laid out at, which no amount of scrolling changes.</summary>
     internal RectangleF ScrollbarBounds => Transpose(new RectangleF(
         MathF.Max(0.0f, _size.Width - ScrollbarThickness),
         0.0f,

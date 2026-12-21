@@ -85,6 +85,9 @@ internal abstract class UiElement
         }
     } = true;
 
+    /// <summary>Whether the element and everything it is in are visible.</summary>
+    internal bool IsEffectivelyVisible => IsVisible && Parent?.IsEffectivelyVisible != false;
+
     /// <summary>How the element animates as <see cref="IsPresent"/> changes; without one it switches at once.</summary>
     internal UiTransition? Transition
     {

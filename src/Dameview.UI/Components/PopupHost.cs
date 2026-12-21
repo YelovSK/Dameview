@@ -83,7 +83,7 @@ internal sealed class PopupHost : UiElement
             return;
         }
 
-        if (!IsEffectivelyVisible(_anchor))
+        if (!_anchor.IsEffectivelyVisible)
         {
             RemoveContent(invokeClosed: true);
             return;
@@ -181,19 +181,6 @@ internal sealed class PopupHost : UiElement
         _presenter.SetContent(null);
         IsVisible = false;
         closed?.Invoke();
-    }
-
-    private static bool IsEffectivelyVisible(UiElement element)
-    {
-        for (UiElement? current = element; current is not null; current = current.Parent)
-        {
-            if (!current.IsVisible)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private sealed class PopupPresenter : UiElement

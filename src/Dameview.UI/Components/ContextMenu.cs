@@ -25,7 +25,7 @@ internal sealed record ContextMenuItem(
 internal sealed class ContextMenu : UiElement
 {
     private const float Padding = 4.0f;
-    private const float SeparatorHeight = 9.0f;
+    private static readonly UiThickness SeparatorMargin = new(UiDesign.Spacing, UiDesign.SmallSpacing);
     private const float MinimumWidth = 200.0f;
     private const float TextPadding = 12.0f;
 
@@ -50,7 +50,7 @@ internal sealed class ContextMenu : UiElement
 
             if (rows.Count > 0)
             {
-                AddChild(new Separator());
+                AddChild(new Separator { Margin = SeparatorMargin });
             }
 
             foreach (ContextMenuItem item in group)
@@ -64,7 +64,7 @@ internal sealed class ContextMenu : UiElement
         _rows = [.. rows];
         if (footer is not null)
         {
-            AddChild(new Separator());
+            AddChild(new Separator { Margin = SeparatorMargin });
             AddChild(new TextBlock(footer, UiTextStyle.Caption, UiTextTone.Secondary, UiTextWrapping.NoWrap)
             {
                 Margin = new UiThickness(TextPadding, 6.0f),
@@ -329,22 +329,5 @@ internal sealed class ContextMenu : UiElement
         private float MeasureText(string text, UiFont font) => MathF.Ceiling(TextLayouts
             .Get(text, font, new SizeF(10_000.0f, Height))
             .Metrics.WidthIncludingTrailingWhitespace);
-    }
-
-    private sealed class Separator : UiElement
-    {
-        internal override bool IsHitTestVisible => false;
-
-        protected override SizeF MeasureCore(SizeF availableSize) => new(0.0f, SeparatorHeight);
-
-        protected override void DrawCore(in UiDrawContext context)
-        {
-            context.FillRoundedRectangle(
-                new RoundedRectangle(
-                    new RectangleF(UiDesign.Spacing, MathF.Floor(Bounds.Height / 2.0f), Bounds.Width - 2.0f * UiDesign.Spacing, 1.0f),
-                    0.0f,
-                    0.0f),
-                context.Palette.SurfaceBorder);
-        }
     }
 }

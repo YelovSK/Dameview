@@ -121,8 +121,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             () => app.Execute(AppCommands.ToggleFlattenFolder, app.ActiveContext),
             button => _contextMenus.ShowSortMenu(workspace.ActiveTab, button),
             filter => workspace.ActiveTab.Session.SetNameFilter(filter),
-            (path, input) => _dragController.HandleGalleryPointer(_galleryPanel!, path, input),
-            (path, point) => _contextMenus.ShowForGalleryItem(path, _galleryPanel!, point));
+            _dragController.HandleGalleryPointer,
+            (grid, path, point) => _contextMenus.ShowForGalleryItem(path, grid, point));
         _splitView = new SplitView(
             _workspaceView,
             _galleryPanel,
