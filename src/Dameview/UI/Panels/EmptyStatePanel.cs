@@ -20,8 +20,7 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
     internal EmptyStatePanel(
         ID2D1DeviceContext deviceContext,
         ICommandRunner commands,
-        ViewerPane pane,
-        ViewerKeyBindings keyBindings)
+        ViewerPane pane)
     {
         CommandRow Row(Command command) =>
             new(command, () => commands.Execute(command, CommandContext.For(pane.ActiveTab)));
@@ -75,8 +74,6 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
             MaxWidth = 560.0f,
             Margin = new UiThickness(24.0f),
         });
-
-        ApplyKeyBindings(keyBindings);
     }
 
     internal void ApplyKeyBindings(ViewerKeyBindings keyBindings)

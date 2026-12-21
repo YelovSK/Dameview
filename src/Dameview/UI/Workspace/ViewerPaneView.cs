@@ -33,6 +33,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     private string? _infoPath;
     private CancellationTokenSource? _infoCancellation;
     private ViewerSessionState _state;
+    private ViewerPaneOptions _options;
     private string _fileName;
     private bool _pointerNearToolbar;
     private bool _pointerNearStatus;
@@ -46,13 +47,14 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         ViewerContextMenus contextMenus,
         Action<int> selectTab,
         Action<ViewerPane, TabGrab, UiDragEvent> tabDragPointer,
-        ViewerKeyBindings keyBindings,
+        ViewerPaneOptions options,
         ImageDetailsReader detailsReader,
         Action<string, string> copyDetail)
     {
         void Run(Command command, ViewerTab target) => commands.Execute(command, CommandContext.For(target));
 
         Pane = pane;
+        _options = options;
         _detailsReader = detailsReader;
         ViewerTab tab = pane.ActiveTab;
         ViewerSession session = tab.Session;
@@ -77,7 +79,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         {
             Margin = TabStripMargin,
         };
-        _emptyStatePanel = new EmptyStatePanel(deviceContext, commands, pane, keyBindings);
+        _emptyStatePanel = new EmptyStatePanel(deviceContext, commands, pane);
         _toolbarPanel = new ToolbarPanel(commands, pane)
         {
             HorizontalAlignment = UiAlignment.Center,
@@ -103,7 +105,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             Fill = _contentOverlay,
         });
 
-        UpdateChromeVisibility();
+        ApplyOptions(options);
         if (_state.DisplayedImage is { } displayed)
         {
             ApplyDisplayedImage(displayed);
@@ -121,38 +123,20 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal override bool ObservePointerMoves => true;
 
-    internal bool ChromeVisible
+    internal void ApplyOptions(ViewerPaneOptions options)
     {
-        get;
-        set
-        {
-            if (field == value)
-            {
-                return;
-            }
-
-            field = value;
-            UpdateChromeVisibility();
-        }
-    } = true;
+        _options = options;
+        _imagePanel.SharpPixels = options.SharpPixels;
+        _imagePanel.WheelNavigates = options.WheelNavigates;
+        _emptyStatePanel.ApplyKeyBindings(options.KeyBindings);
+        UpdateChromeVisibility();
+    }
 
     internal void ToggleInfo()
     {
         _statusPanel.IsExpanded = !_statusPanel.IsExpanded;
         UpdateChromeVisibility();
         RefreshInfo();
-    }
-
-    internal bool SharpPixels
-    {
-        get => _imagePanel.SharpPixels;
-        set => _imagePanel.SharpPixels = value;
-    }
-
-    internal bool WheelNavigates
-    {
-        get => _imagePanel.WheelNavigates;
-        set => _imagePanel.WheelNavigates = value;
     }
 
     /// <summary>Puts the tab row in the window's title bar, keeping clear of the window buttons at its end.</summary>
@@ -167,9 +151,6 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal void SetPaneButtons(bool split, bool synced, bool maximized) =>
         _toolbarPanel.SetPaneButtons(split, synced, maximized);
 
-    internal void ApplyKeyBindings(ViewerKeyBindings keyBindings) =>
-        _emptyStatePanel.ApplyKeyBindings(keyBindings);
-
     internal bool IsActivePane
     {
         set => TabStrip.IsActive = value;
@@ -177,15 +158,16 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     private void UpdateChromeVisibility()
     {
+        bool chromeVisible = _options.ChromeVisible;
         bool hasImage = HasImage;
         _imagePanel.IsVisible = hasImage;
         _emptyStatePanel.IsVisible = !hasImage && _state.Status is not LoadStatus.Loading;
         // A single tab that holds nothing is not worth a strip to switch between.
-        TabStrip.IsVisible = ChromeVisible && (Pane.Count > 1 || hasImage);
+        TabStrip.IsVisible = chromeVisible && (Pane.Count > 1 || hasImage);
         // The title bar stays to drag the window by even with no tabs to show.
         _tabRow.IsVisible = TabStrip.IsVisible || _tabRow.InTitleBar;
-        _toolbarPanel.IsPresent = ChromeVisible && hasImage && _pointerNearToolbar;
-        _statusPanel.IsPresent = ChromeVisible && HasStatus && (_pointerNearStatus || _statusPanel.HasMessage || _statusPanel.IsExpanded);
+        _toolbarPanel.IsPresent = chromeVisible && hasImage && _pointerNearToolbar;
+        _statusPanel.IsPresent = chromeVisible && HasStatus && (_pointerNearStatus || _statusPanel.HasMessage || _statusPanel.IsExpanded);
     }
 
     internal RectangleF GetImageBoundsRelativeTo(UiElement ancestor) => _imagePanel.GetBoundsRelativeTo(ancestor);

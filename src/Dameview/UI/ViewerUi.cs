@@ -51,11 +51,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private readonly IAppActions _app;
     private readonly ToastService _toasts;
     private bool _galleryEnabled = true;
-    private bool _chromeVisible = true;
-    // Read when a pane view is created, so panes opened later show the current bindings.
-    private ViewerKeyBindings _keyBindings = ViewerKeyBindings.Defaults;
-    private bool _sharpPixels;
-    private bool _wheelNavigates;
+    // Read when a pane view is created, so panes opened later match the others.
+    private ViewerPaneOptions _paneOptions = new(ViewerKeyBindings.Defaults);
     private bool _escapeClosesWindow;
     // In DIPs.
     private PointF? _pointer;
@@ -97,14 +94,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
                 _contextMenus,
                 index => workspace.SelectTab(pane, index),
                 (tabPane, grab, input) => _dragController!.HandleTabPointer(tabPane, grab, input),
-                _keyBindings,
+                _paneOptions,
                 detailsReader,
-                CopyImageDetail)
-            {
-                SharpPixels = _sharpPixels,
-                WheelNavigates = _wheelNavigates,
-                ChromeVisible = _chromeVisible,
-            },
+                CopyImageDetail),
             _host.CreateSnapshot);
         _workspaceView.SetActivePane(workspace.ActivePane);
         _dragOverlay = new WorkspaceDragOverlay(images);
@@ -210,8 +202,11 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         MathF.Max(1.0f, _host.Root.DipsToPixels(_workspaceView.Bounds.Width)),
         MathF.Max(1.0f, _host.Root.DipsToPixels(_workspaceView.Bounds.Height)),
         _host.Root.DipsToPixels(SplitPanel.SplitterSizeDips),
-        _chromeVisible ? _host.Root.DipsToPixels(ViewerPaneView.TabRowHeightDips) : 0.0f,
+        ChromeVisible ? _host.Root.DipsToPixels(ViewerPaneView.TabRowHeightDips) : 0.0f,
         _host.Root.DipsToPixels(SplitPanel.MinimumPaneSizeDips));
+
+    private ViewerKeyBindings KeyBindings => _paneOptions.KeyBindings;
+    private bool ChromeVisible => _paneOptions.ChromeVisible;
 
     private ViewerPaneView ActivePaneView => PaneView(_workspace.ActivePane);
 
@@ -301,17 +296,18 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void ApplySettings(AppSettings settings)
     {
-        if (!settings.KeyBindings.Equals(_keyBindings))
+        if (!settings.KeyBindings.Equals(KeyBindings))
         {
-            _keyBindings = settings.KeyBindings;
-            _commandPalettePanel.ApplyKeyBindings(_keyBindings);
-            _contextMenus.KeyBindings = _keyBindings;
-            foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
-            {
-                paneView.ApplyKeyBindings(_keyBindings);
-            }
+            _commandPalettePanel.ApplyKeyBindings(settings.KeyBindings);
+            _contextMenus.KeyBindings = settings.KeyBindings;
         }
 
+        ApplyPaneOptions(_paneOptions with
+        {
+            KeyBindings = settings.KeyBindings,
+            SharpPixels = settings.SharpPixelsWhenZoomed,
+            WheelNavigates = settings.WheelNavigates,
+        });
         _contextMenus.DefaultSort = settings.Sort;
         _galleryEnabled = settings.GalleryEnabled;
         _splitView.SetEdge(GetGalleryEdge(settings.GalleryPlacement));
@@ -321,15 +317,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _splitView.SetDividerOffset(settings.GallerySizeDips);
         _galleryPanel.SetThumbnailSize(settings.GalleryThumbnailSize);
         _settingsPanel.ApplySettings(settings);
-        _sharpPixels = settings.SharpPixelsWhenZoomed;
-        _wheelNavigates = settings.WheelNavigates;
         _escapeClosesWindow = settings.EscapeClosesWindow;
-        foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
-        {
-            paneView.SharpPixels = _sharpPixels;
-            paneView.WheelNavigates = _wheelNavigates;
-        }
-
         ApplyActivePaneState();
         _host.AnimationsEnabled = settings.AnimationsEnabled;
     }
@@ -338,18 +326,22 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal void SetFullscreen(bool fullscreen)
     {
-        _chromeVisible = !fullscreen;
+        ApplyPaneOptions(_paneOptions with { ChromeVisible = !fullscreen });
+        ApplyActivePaneState();
+    }
+
+    private void ApplyPaneOptions(ViewerPaneOptions options)
+    {
+        _paneOptions = options;
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
-            paneView.ChromeVisible = _chromeVisible;
+            paneView.ApplyOptions(options);
         }
-
-        ApplyActivePaneState();
     }
 
     /// <summary>Whether a point in window pixels is title bar background, which drags the window.</summary>
     internal bool IsWindowDragAreaAt(PointF pixelPosition) =>
-        _chromeVisible
+        ChromeVisible
         && pixelPosition.Y < _host.Root.DipsToPixels(Margin.Top + TitleBarHeightDips)
         && _host.Root.IsWindowDragArea(pixelPosition);
 
@@ -359,7 +351,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     internal void CenterGallerySelection() => _galleryPanel.CenterSelection();
 
     internal bool CanFocusGalleryFilter =>
-        _chromeVisible && ShouldShowGallery(_workspace.ActiveSession.State);
+        ChromeVisible && ShouldShowGallery(_workspace.ActiveSession.State);
 
     internal void FocusGalleryFilter()
     {
@@ -399,7 +391,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             return HandleUiKey(input);
         }
 
-        if (_keyBindings.TryGetCommand(CommandScope.Window, input, out Command? command))
+        if (KeyBindings.TryGetCommand(CommandScope.Window, input, out Command? command))
         {
             ExecuteShortcut(command, input, _app.ActiveContext);
             return true;
@@ -410,13 +402,13 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             return true;
         }
 
-        if (input.Key == WindowKey.Escape && !_chromeVisible)
+        if (input.Key == WindowKey.Escape && !ChromeVisible)
         {
             _app.Execute(AppCommands.ToggleFullscreen, _app.ActiveContext);
             return true;
         }
 
-        if (_keyBindings.TryGetCommand(CommandScope.Viewer, input, out command))
+        if (KeyBindings.TryGetCommand(CommandScope.Viewer, input, out command))
         {
             ExecuteShortcut(command, input, CommandContext.For(_workspace.ActiveTab, GetPointerImagePoint()));
             return true;
@@ -628,7 +620,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private void ApplyActivePaneState()
     {
         ViewerSessionState state = _workspace.ActiveSession.State;
-        _splitView.SecondPaneVisible = _chromeVisible && _galleryEnabled && ShouldShowGallery(state);
+        _splitView.SecondPaneVisible = ChromeVisible && _galleryEnabled && ShouldShowGallery(state);
         _galleryPanel.ApplyState(_workspace.ActiveTab, state);
         ApplyTitleBar();
     }
@@ -658,9 +650,9 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     // the gallery sits under them.
     private void ApplyTitleBar()
     {
-        _windowButtons.IsVisible = _chromeVisible;
-        _menuButton.IsVisible = _chromeVisible;
-        bool galleryBelowTitleBar = _chromeVisible && _splitView.Edge != SplitViewEdge.Bottom;
+        _windowButtons.IsVisible = ChromeVisible;
+        _menuButton.IsVisible = ChromeVisible;
+        bool galleryBelowTitleBar = ChromeVisible && _splitView.Edge != SplitViewEdge.Bottom;
         _galleryPanel.Margin = new UiThickness(
             0.0f,
             galleryBelowTitleBar ? TitleBarHeightDips - UiDesign.WindowMargin : 0.0f,
@@ -668,7 +660,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             0.0f);
 
         bool galleryShown = _splitView.SecondPaneVisible;
-        bool workspaceAtTop = _chromeVisible && !(galleryShown && _splitView.Edge == SplitViewEdge.Top);
+        bool workspaceAtTop = ChromeVisible && !(galleryShown && _splitView.Edge == SplitViewEdge.Top);
         bool workspaceAtLeft = !(galleryShown && _splitView.Edge == SplitViewEdge.Left);
         bool workspaceAtRight = !(galleryShown && _splitView.Edge == SplitViewEdge.Right);
         _workspaceView.SetTitleBar(workspaceAtTop
