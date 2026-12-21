@@ -156,20 +156,8 @@ internal sealed class ShortcutChip : InteractiveControl
 
     protected override void DrawCore(in UiDrawContext context)
     {
-        var background = new RoundedRectangle(
-            new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-            UiDesign.ControlCornerRadius,
-            UiDesign.ControlCornerRadius);
-        context.FillRoundedRectangle(background, context.Palette.ControlSurface);
-        if (HoverAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlHover, HoverAmount);
-        }
-
-        if (PressedAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlPressed, PressedAmount);
-        }
+        context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
+        DrawHoverAndPress(context);
 
         float labelWidth = Bounds.Width - (CanRemove ? RemoveWidth : 0.0f);
         context.DrawText(

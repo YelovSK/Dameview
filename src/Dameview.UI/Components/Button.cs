@@ -79,13 +79,9 @@ internal sealed class Button : InteractiveControl
     {
         float width = Bounds.Width;
         float height = Bounds.Height;
-        var background = new RoundedRectangle(
-            new RectangleF(0.0f, 0.0f, width, height),
-            UiDesign.ControlCornerRadius,
-            UiDesign.ControlCornerRadius);
         if (_filled)
         {
-            context.FillRoundedRectangle(background, context.Palette.ControlSurface);
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
         }
 
         Color4 textColor = _tone switch
@@ -100,23 +96,15 @@ internal sealed class Button : InteractiveControl
             Color4 selectionColor = _tone == UiButtonTone.Danger
                 ? context.Palette.ErrorText
                 : context.Palette.Accent;
-            context.FillRoundedRectangle(background, selectionColor, 0.22f);
+            context.FillRoundedRectangle(BackgroundShape, selectionColor, 0.22f);
         }
 
         if (HasVisualState(UiVisualState.Open))
         {
-            context.FillRoundedRectangle(background, context.Palette.Accent, 0.14f);
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.Accent, 0.14f);
         }
 
-        if (HoverAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlHover, HoverAmount);
-        }
-
-        if (PressedAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlPressed, PressedAmount);
-        }
+        DrawHoverAndPress(context);
 
         context.DrawText(
             Label,

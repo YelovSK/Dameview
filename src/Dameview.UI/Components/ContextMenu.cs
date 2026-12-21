@@ -296,11 +296,7 @@ internal sealed class ContextMenu : UiElement
         {
             if (PressedAmount > 0.0f)
             {
-                var background = new RoundedRectangle(
-                    new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-                    UiDesign.ControlCornerRadius,
-                    UiDesign.ControlCornerRadius);
-                context.FillRoundedRectangle(background, context.Palette.ControlPressed, PressedAmount);
+                context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlPressed, PressedAmount);
             }
 
             var text = new Rect(TextPadding, 0.0f, MathF.Max(0.0f, Bounds.Width - 2.0f * TextPadding), Bounds.Height);

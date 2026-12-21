@@ -2,6 +2,7 @@ using System.Drawing;
 using Dameview.UI.Animation;
 using Dameview.UI.Foundation;
 using Dameview.Win32.Input;
+using Vortice.Direct2D1;
 
 namespace Dameview.UI.Components;
 
@@ -39,6 +40,12 @@ internal abstract class InteractiveControl : UiElement
     internal override WindowCursor Cursor => IsEnabled ? WindowCursor.Pointer : WindowCursor.Default;
     protected float HoverAmount => _hoverAmount.Current;
     protected float PressedAmount => _pressedAmount.Current;
+
+    /// <summary>The rounded shape most controls fill as their background.</summary>
+    protected RoundedRectangle BackgroundShape => new(
+        new RectangleF(PointF.Empty, Bounds.Size),
+        UiDesign.ControlCornerRadius,
+        UiDesign.ControlCornerRadius);
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
     {
@@ -92,6 +99,20 @@ internal abstract class InteractiveControl : UiElement
                 ? 1.0f
                 : 0.0f);
         InvalidateVisual();
+    }
+
+    /// <summary>Draws hover and press over whatever background the control has drawn already.</summary>
+    protected void DrawHoverAndPress(in UiDrawContext context)
+    {
+        if (HoverAmount > 0.0f)
+        {
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlHover, HoverAmount);
+        }
+
+        if (PressedAmount > 0.0f)
+        {
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlPressed, PressedAmount);
+        }
     }
 
     protected abstract void Activate();

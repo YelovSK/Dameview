@@ -1,6 +1,5 @@
 using System.Drawing;
 using Dameview.UI.Foundation;
-using Vortice.Direct2D1;
 
 namespace Dameview.UI.Components;
 
@@ -26,22 +25,7 @@ internal sealed class Pressable : InteractiveControl
     protected override void ArrangeCore(SizeF finalSize) =>
         _content.Arrange(new RectangleF(PointF.Empty, finalSize));
 
-    protected override void DrawCore(in UiDrawContext context)
-    {
-        var background = new RoundedRectangle(
-            new RectangleF(0.0f, 0.0f, Bounds.Width, Bounds.Height),
-            UiDesign.ControlCornerRadius,
-            UiDesign.ControlCornerRadius);
-        if (HoverAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlHover, HoverAmount);
-        }
-
-        if (PressedAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(background, context.Palette.ControlPressed, PressedAmount);
-        }
-    }
+    protected override void DrawCore(in UiDrawContext context) => DrawHoverAndPress(context);
 
     protected override void Activate() => _activated();
 }

@@ -56,20 +56,8 @@ internal sealed class Toggle : InteractiveControl
     {
         float width = Bounds.Width;
         float height = Bounds.Height;
-        var controlBounds = new RoundedRectangle(
-            new RectangleF(0.0f, 0.0f, width, height),
-            UiDesign.ControlCornerRadius,
-            UiDesign.ControlCornerRadius);
-        context.FillRoundedRectangle(controlBounds, context.Palette.ControlSurface);
-        if (HoverAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(controlBounds, context.Palette.ControlHover, HoverAmount);
-        }
-
-        if (PressedAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(controlBounds, context.Palette.ControlPressed, PressedAmount);
-        }
+        context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
+        DrawHoverAndPress(context);
 
         context.DrawText(
             Label,

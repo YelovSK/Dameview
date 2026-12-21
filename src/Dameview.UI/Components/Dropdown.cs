@@ -67,25 +67,13 @@ internal sealed class Dropdown<T> : InteractiveControl
     {
         float width = Bounds.Width;
         float height = Bounds.Height;
-        var bounds = new RoundedRectangle(
-            new RectangleF(0.0f, 0.0f, width, height),
-            UiDesign.ControlCornerRadius,
-            UiDesign.ControlCornerRadius);
-        context.FillRoundedRectangle(bounds, context.Palette.ControlSurface);
+        context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
         if (IsOpen)
         {
-            context.FillRoundedRectangle(bounds, context.Palette.Accent, 0.14f);
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.Accent, 0.14f);
         }
 
-        if (HoverAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(bounds, context.Palette.ControlHover, HoverAmount);
-        }
-
-        if (PressedAmount > 0.0f)
-        {
-            context.FillRoundedRectangle(bounds, context.Palette.ControlPressed, PressedAmount);
-        }
+        DrawHoverAndPress(context);
 
         context.DrawText(
             _options[SelectedIndex].Label,
