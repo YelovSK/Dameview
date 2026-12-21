@@ -46,7 +46,8 @@ internal sealed class ViewerSession : IDisposable
     }
 
     internal event Action? StateChanged;
-    internal ViewerSessionState State { get; private set; } = new(null, null, false, null, false, []);
+    internal ViewerSessionState State { get; private set; } =
+        new(null, null, new LoadStatus.Idle(), FolderListing.Empty);
     internal ImageViewport Viewport { get; }
     internal ViewportAnimator Animator { get; }
 
@@ -65,7 +66,7 @@ internal sealed class ViewerSession : IDisposable
         if (_folderNavigator.Sort != GetEffectiveSort())
         {
             _folderNavigator.SetSort(GetEffectiveSort());
-            RefreshFolderEntries();
+            AnnounceNewListing();
         }
         else if (preloadChanged)
         {
@@ -96,7 +97,7 @@ internal sealed class ViewerSession : IDisposable
         }
 
         StoreNameFilter(filter);
-        RefreshFolderEntries();
+        AnnounceNewListing();
     }
 
     private void HandleFolderSortsChanged()
@@ -104,7 +105,7 @@ internal sealed class ViewerSession : IDisposable
         // Most changes are to folders this tab is not in, which then cost no refresh.
         if (_folderMonitor.Scope is { } scope && ResolveSort(scope.DirectoryPath))
         {
-            RefreshFolderEntries();
+            AnnounceNewListing();
         }
     }
 
@@ -122,16 +123,16 @@ internal sealed class ViewerSession : IDisposable
         return true;
     }
 
-    private void RefreshFolderEntries()
+    private void AnnounceNewListing()
     {
-        State = State with
-        {
-            FolderEntries = _folderNavigator.GetFiles(),
-            CurrentEntry = _folderNavigator.CurrentEntry,
-            CurrentPosition = _folderNavigator.CurrentPosition,
-        };
         PreloadNeighbours();
+        AnnounceState();
+    }
 
+    // The navigator owns the listing, so taking it here keeps what is shown and what is navigated the same.
+    private void AnnounceState()
+    {
+        State = State with { Folder = _folderNavigator.Listing };
         StateChanged?.Invoke();
     }
 
@@ -163,15 +164,10 @@ internal sealed class ViewerSession : IDisposable
             State = State with
             {
                 RequestedPath = target.OriginalPath,
-                IsLoading = false,
-                Message = $"Could not open image: {target.Error}",
-                IsError = true,
-                FolderEntries = [],
-                CurrentEntry = null,
-                CurrentPosition = null,
+                Status = new LoadStatus.Failed($"Could not open image: {target.Error}"),
                 FolderError = null,
             };
-            StateChanged?.Invoke();
+            AnnounceState();
             return;
         }
 
@@ -197,11 +193,9 @@ internal sealed class ViewerSession : IDisposable
         State = State with
         {
             RequestedPath = null,
-            IsLoading = true,
-            Message = $"Scanning {directoryPath}…",
-            IsError = false,
+            Status = new LoadStatus.Loading($"Scanning {directoryPath}…"),
         };
-        StateChanged?.Invoke();
+        AnnounceState();
     }
 
     /// <summary>
@@ -219,7 +213,7 @@ internal sealed class ViewerSession : IDisposable
             OpenFolder(new FolderScope(directory, State.FlattensFolder), path);
         }
 
-        StateChanged?.Invoke();
+        AnnounceState();
     }
 
     /// <summary>Turns the displayed image, animated, until another image is shown.</summary>
@@ -229,7 +223,7 @@ internal sealed class ViewerSession : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (State.DisplayedImage is not null && Animator.Rotate(quarterTurns))
         {
-            StateChanged?.Invoke();
+            AnnounceState();
         }
     }
 
@@ -244,7 +238,7 @@ internal sealed class ViewerSession : IDisposable
 
         Animator.Reset();
         Viewport.SetOrientation(change(Viewport.Orientation));
-        StateChanged?.Invoke();
+        AnnounceState();
     }
 
     /// <summary>For when the graphics device the displayed bitmap lived on was replaced.</summary>
@@ -261,7 +255,7 @@ internal sealed class ViewerSession : IDisposable
             return;
         }
 
-        StateChanged?.Invoke();
+        AnnounceState();
     }
 
     internal void SelectImage(string path)
@@ -299,27 +293,16 @@ internal sealed class ViewerSession : IDisposable
         }
 
         string? imageToOpen = null;
-        if (update.Error is null)
+        if (update.Appended)
         {
-            if (update.Appended)
-            {
-                _folderNavigator.AddFiles(update.Entries);
-            }
-            else
-            {
-                imageToOpen = _folderNavigator.ReplaceFiles(update.Entries);
-            }
+            _folderNavigator.AddFiles(update.Entries);
+        }
+        else
+        {
+            imageToOpen = _folderNavigator.ReplaceFiles(update.Entries);
         }
 
-        State = update.Error is null
-            ? State with
-            {
-                FolderEntries = _folderNavigator.GetFiles(),
-                CurrentEntry = _folderNavigator.CurrentEntry,
-                CurrentPosition = _folderNavigator.CurrentPosition,
-                FolderError = null,
-            }
-            : State with { FolderEntries = [], CurrentEntry = null, CurrentPosition = null, FolderError = update.Error };
+        State = State with { FolderError = update.Error };
 
         // Rescans after a change finish too, but only the scan that opened the folder is timed.
         if (update.ScanFinished && State.IsScanning)
@@ -328,9 +311,9 @@ internal sealed class ViewerSession : IDisposable
         }
 
         // A folder opened on its own shows the first image found, or says why there is none.
-        if (State.RequestedPath is null && State.FolderEntries.Length > 0)
+        if (State.RequestedPath is null && _folderNavigator.Entries is [var first, ..])
         {
-            imageToOpen = State.FolderEntries[0].FullName;
+            imageToOpen = first.FullName;
             _folderNavigator.SetCurrent(imageToOpen);
         }
 
@@ -344,15 +327,12 @@ internal sealed class ViewerSession : IDisposable
         {
             State = State with
             {
-                IsLoading = false,
-                Message = update.Error ?? $"No images found in {_folderMonitor.Scope?.DirectoryPath}.",
-                IsError = true,
+                Status = new LoadStatus.Failed(
+                    update.Error ?? $"No images found in {_folderMonitor.Scope?.DirectoryPath}."),
             };
         }
 
-        PreloadNeighbours();
-
-        StateChanged?.Invoke();
+        AnnounceNewListing();
     }
 
     private void StoreNameFilter(string filter)
@@ -369,9 +349,6 @@ internal sealed class ViewerSession : IDisposable
         _browseDirection = BrowseDirection.Forward;
         State = State with
         {
-            FolderEntries = [],
-            CurrentEntry = null,
-            CurrentPosition = null,
             FolderError = null,
             IsScanning = true,
         };
@@ -381,7 +358,7 @@ internal sealed class ViewerSession : IDisposable
 
     private void PreloadNeighbours()
     {
-        if (!State.IsError && State.FolderError is null)
+        if (State.Status is not LoadStatus.Failed)
         {
             _imageLoader.Preload(_folderNavigator.GetRelativePaths(GetPreloadOffsets(_browseDirection, _options.PreloadAhead)));
         }
@@ -410,13 +387,9 @@ internal sealed class ViewerSession : IDisposable
         State = State with
         {
             RequestedPath = path,
-            CurrentEntry = _folderNavigator.CurrentEntry,
-            CurrentPosition = _folderNavigator.CurrentPosition,
-            IsLoading = true,
-            Message = $"Loading {Path.GetFileName(path)}…",
-            IsError = false,
+            Status = new LoadStatus.Loading($"Loading {Path.GetFileName(path)}…"),
         };
-        StateChanged?.Invoke();
+        AnnounceState();
         _imageLoader.Load(path, CompleteImageLoad);
         PreloadNeighbours();
     }
@@ -456,9 +429,7 @@ internal sealed class ViewerSession : IDisposable
                     {
                         RequestedPath = loaded.Path,
                         DisplayedImage = loaded,
-                        IsLoading = false,
-                        Message = null,
-                        IsError = false,
+                        Status = new LoadStatus.Idle(),
                     };
 
                     break;
@@ -466,14 +437,13 @@ internal sealed class ViewerSession : IDisposable
                 case ImageLoadFailed failed:
                     State = State with
                     {
-                        IsLoading = false,
-                        Message = $"Could not open {Path.GetFileName(failed.Path)}: {failed.Exception.Message}",
-                        IsError = true,
+                        Status = new LoadStatus.Failed(
+                            $"Could not open {Path.GetFileName(failed.Path)}: {failed.Exception.Message}"),
                     };
                     break;
             }
 
-            StateChanged?.Invoke();
+            AnnounceState();
         }
         finally
         {
@@ -492,12 +462,8 @@ internal sealed class ViewerSession : IDisposable
 internal sealed record ViewerSessionState(
     string? RequestedPath,
     ImageLoaded? DisplayedImage,
-    bool IsLoading,
-    string? Message,
-    bool IsError,
-    FolderEntry[] FolderEntries,
-    FolderEntry? CurrentEntry = null,
-    int? CurrentPosition = null,
+    LoadStatus Status,
+    FolderListing Folder,
     string? FolderError = null,
     bool FlattensFolder = false,
     FolderSortChoice SortChoice = default,

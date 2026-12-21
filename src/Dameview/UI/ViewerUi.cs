@@ -681,7 +681,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private static bool ShouldShowGallery(ViewerSessionState state)
     {
         return state.RequestedPath is not null
-            && !state.IsError
+            && state.Status is not LoadStatus.Failed
             && state.FolderError is null;
     }
 

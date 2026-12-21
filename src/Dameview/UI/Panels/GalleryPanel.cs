@@ -136,7 +136,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         _searchInput.Text = session.NameFilter;
 
         bool stateChanged = !ReferenceEquals(_state, state);
-        bool entriesChanged = !ReferenceEquals(state.Entries, session.FolderEntries);
+        bool entriesChanged = !ReferenceEquals(state.Entries, session.Folder.Entries);
         bool selectionChanged = !SamePath(_selectedPath, session.RequestedPath);
         if (!stateChanged && !entriesChanged && !selectionChanged)
         {
@@ -162,7 +162,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
             // A selection that was already listed keeps the place the user scrolled to. One that
             // just appeared, as in a newly opened folder, has no place yet, so it starts centered.
             bool wasListed = IndexOfSelection() >= 0;
-            _state.Entries = session.FolderEntries;
+            _state.Entries = session.Folder.Entries;
             _pendingSelectionScroll = new(
                 wasListed ? SelectionScrollAlignment.Nearest : SelectionScrollAlignment.Center,
                 Animated: false);
@@ -305,13 +305,13 @@ internal sealed class GalleryPanel : UiElement, IDisposable
 
     private static string GetFooterText(ViewerSessionState session)
     {
-        int count = session.FolderEntries.Length;
+        int count = session.Folder.Entries.Length;
         string images = session.NameFilter.Length > 0
             ? count switch { 0 => "No matches", 1 => "1 match", _ => $"{count:N0} matches" }
             : count == 1 ? "1 image" : $"{count:N0} images";
         return session.IsScanning
             ? $"{images} · Scanning…"
-            : $"{images} · {StatusPanel.FormatFileSize(session.FolderEntries.Sum(entry => entry.Length))}";
+            : $"{images} · {StatusPanel.FormatFileSize(session.Folder.Entries.Sum(entry => entry.Length))}";
     }
 
     // Enter keeps the filter and hands the keys back to the viewer; Escape clears it first.

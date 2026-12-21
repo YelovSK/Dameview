@@ -113,7 +113,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal ViewerPane Pane { get; }
     internal bool HasImage => _state.DisplayedImage is not null;
     internal bool HasStatus => HasImage
-        || _state.Message is not null
+        || _state.Status.Message is not null
         || _state.FolderError is not null;
     internal ViewerTabStrip TabStrip { get; }
     internal RectangleF ContentBounds => _contentOverlay.GetBoundsRelativeTo(this);
@@ -179,7 +179,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     {
         bool hasImage = HasImage;
         _imagePanel.IsVisible = hasImage;
-        _emptyStatePanel.IsVisible = !hasImage && !_state.IsLoading;
+        _emptyStatePanel.IsVisible = !hasImage && _state.Status is not LoadStatus.Loading;
         // A single tab that holds nothing is not worth a strip to switch between.
         TabStrip.IsVisible = ChromeVisible && (Pane.Count > 1 || hasImage);
         // The title bar stays to drag the window by even with no tabs to show.
@@ -290,7 +290,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         }
 
         string? presentationError = _imagePanel.PresentationError;
-        string? message = presentationError ?? _state.Message;
+        string? message = presentationError ?? _state.Status.Message;
         if (message is null && _state.FolderError is { } folderError)
         {
             message = $"Image opened, but its folder could not be read: {folderError}";
@@ -302,12 +302,12 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
             _fileName,
             (int)imageSize.Width,
             (int)imageSize.Height,
-            _state.CurrentEntry?.Length,
+            _state.Folder.CurrentEntry?.Length,
             (int)MathF.Round(_imagePanel.ZoomPercentage, MidpointRounding.AwayFromZero),
             message,
-            presentationError is not null || _state.IsError || _state.FolderError is not null,
-            _state.CurrentPosition,
-            _state.FolderEntries.Length,
+            presentationError is not null || _state.Status is LoadStatus.Failed || _state.FolderError is not null,
+            _state.Folder.CurrentPosition,
+            _state.Folder.Entries.Length,
             animation?.FrameCount));
         _playbackPanel.Show(animation);
     }

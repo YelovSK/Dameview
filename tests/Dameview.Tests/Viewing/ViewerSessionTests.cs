@@ -34,7 +34,7 @@ public sealed class ViewerSessionTests
         Assert.AreEqual(ViewportMode.ActualSize, session.Viewport.Mode);
         CollectionAssert.AreEqual(
             new[] { files.Third, files.Second, files.First },
-            session.State.FolderEntries.Select(entry => entry.FullName).ToArray());
+            session.State.Folder.Entries.Select(entry => entry.FullName).ToArray());
         CollectionAssert.AreEqual(new[] { files.Third, files.Second }, loader.Preloads);
         session.ShowNextImage();
         Assert.AreEqual(files.Third, session.State.RequestedPath);
@@ -49,13 +49,13 @@ public sealed class ViewerSessionTests
         DeliverFolder(session);
 
         session.SetFolderSort(FolderSort.NameDescending);
-        FolderEntry[] entries = session.State.FolderEntries;
+        FolderEntry[] entries = session.State.Folder.Entries;
         session.ApplyOptions(new ViewerSessionOptions(DefaultSort: FolderSort.TypeAscending));
-        Assert.AreSame(entries, session.State.FolderEntries);
-        Assert.AreEqual(files.Third, session.State.FolderEntries[0].FullName);
+        Assert.AreSame(entries, session.State.Folder.Entries);
+        Assert.AreEqual(files.Third, session.State.Folder.Entries[0].FullName);
 
         session.SetFolderSort(null);
-        Assert.AreEqual(files.First, session.State.FolderEntries[0].FullName);
+        Assert.AreEqual(files.First, session.State.Folder.Entries[0].FullName);
     }
 
     [TestMethod]
@@ -73,7 +73,7 @@ public sealed class ViewerSessionTests
         first.SetFolderSort(FolderSort.NameDescending);
 
         Assert.AreEqual(FolderSort.NameDescending, second.State.SortChoice.Own);
-        Assert.AreEqual(files.Third, second.State.FolderEntries[0].FullName);
+        Assert.AreEqual(files.Third, second.State.Folder.Entries[0].FullName);
     }
 
     [TestMethod]
@@ -107,7 +107,7 @@ public sealed class ViewerSessionTests
 
         session.OpenImage(files.First);
         DeliverFolder(session);
-        Assert.IsTrue(session.State.IsLoading);
+        Assert.IsInstanceOfType<LoadStatus.Loading>(session.State.Status);
         Assert.IsNull(session.State.DisplayedImage);
         var image = new DecodedImage(1600, 1200, 6400, new byte[6400 * 1200]);
         loader.Complete(image);
@@ -122,8 +122,7 @@ public sealed class ViewerSessionTests
         Assert.AreSame(displayed, session.State.DisplayedImage);
         loader.Fail(new InvalidDataException("Broken image"));
 
-        Assert.IsFalse(session.State.IsLoading);
-        Assert.IsTrue(session.State.IsError);
+        Assert.IsInstanceOfType<LoadStatus.Failed>(session.State.Status);
         var representation = (FakeRepresentation)session.State.DisplayedImage!.Representation;
         Assert.AreSame(image, representation.Image);
         Assert.AreEqual(files.First, session.State.DisplayedImage.Path);
@@ -132,9 +131,9 @@ public sealed class ViewerSessionTests
         Assert.AreEqual(1.0f, session.Viewport.Scale);
 
         // Every step was announced, in order. The exact number of notifications is not the contract.
-        Assert.IsTrue(states[0].IsLoading, "Opening announces the load.");
-        Assert.IsTrue(states.Any(state => !state.IsLoading && state.DisplayedImage is not null));
-        Assert.IsTrue(states[^1].IsError, "The failure is the last thing announced.");
+        Assert.IsInstanceOfType<LoadStatus.Loading>(states[0].Status, "Opening announces the load.");
+        Assert.IsTrue(states.Any(state => state.Status is not LoadStatus.Loading && state.DisplayedImage is not null));
+        Assert.IsInstanceOfType<LoadStatus.Failed>(states[^1].Status, "The failure is the last thing announced.");
     }
 
     [TestMethod]
@@ -206,12 +205,10 @@ public sealed class ViewerSessionTests
         DeliverFolder(session);
         loader.Fail(new InvalidDataException("Broken image"));
         session.ShowNextImage();
-        Assert.IsFalse(session.State.IsError);
+        Assert.IsNotInstanceOfType<LoadStatus.Failed>(session.State.Status);
         loader.Complete(CreateImage());
 
-        Assert.IsNull(session.State.Message);
-        Assert.IsFalse(session.State.IsLoading);
-        Assert.IsFalse(session.State.IsError);
+        Assert.IsInstanceOfType<LoadStatus.Idle>(session.State.Status);
         Assert.AreEqual(files.Second, session.State.DisplayedImage!.Path);
         Assert.AreEqual(ViewportMode.Fit, session.Viewport.Mode);
     }
@@ -224,13 +221,13 @@ public sealed class ViewerSessionTests
         using ViewerSession session = CreateSession(loader);
         session.OpenImage(files.First);
         loader.Preview(CreateImage());
-        Assert.IsTrue(session.State.IsLoading);
+        Assert.IsInstanceOfType<LoadStatus.Loading>(session.State.Status);
         Assert.IsTrue(session.State.DisplayedImage!.IsPreview);
         Assert.HasCount(0, loader.Preloads);
         loader.Complete(CreateImage());
-        Assert.IsFalse(session.State.IsLoading);
+        Assert.IsNotInstanceOfType<LoadStatus.Loading>(session.State.Status);
         Assert.IsFalse(session.State.DisplayedImage!.IsPreview);
-        Assert.IsNull(session.State.Message);
+        Assert.IsNull(session.State.Status.Message);
         Assert.AreEqual(ViewportMode.Fit, session.Viewport.Mode);
     }
 
@@ -326,11 +323,11 @@ public sealed class ViewerSessionTests
                     action();
                 }
 
-                return session.State.FolderEntries.Length > 0;
+                return session.State.Folder.Entries.Length > 0;
             },
             TimeSpan.FromSeconds(5));
 
-        Assert.HasCount(3, session.State.FolderEntries);
+        Assert.HasCount(3, session.State.Folder.Entries);
     }
 
     private sealed class ImmediateScanner : IFolderScanner

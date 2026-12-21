@@ -25,11 +25,11 @@ public sealed class FolderScanSessionTests
 
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
-        Assert.AreEqual(Fixture.First, fixture.Session.State.CurrentEntry!.FullName);
+        Assert.AreEqual(Fixture.First, fixture.Session.State.Folder.CurrentEntry!.FullName);
         Assert.AreEqual(Fixture.Second, fixture.Loader.Preloads[0]);
         fixture.Session.ShowNextImage();
         Assert.AreEqual(Fixture.Second, fixture.Loader.Path);
-        Assert.AreEqual(Fixture.Second, fixture.Session.State.CurrentEntry!.FullName);
+        Assert.AreEqual(Fixture.Second, fixture.Session.State.Folder.CurrentEntry!.FullName);
     }
 
     [TestMethod]
@@ -39,10 +39,10 @@ public sealed class FolderScanSessionTests
         fixture.Session.OpenImage(Fixture.First);
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
-        Assert.IsTrue(fixture.Session.State.IsLoading);
+        Assert.IsInstanceOfType<LoadStatus.Loading>(fixture.Session.State.Status);
         Assert.AreEqual(Fixture.Second, fixture.Loader.Preloads[0]);
         fixture.Loader.Complete();
-        Assert.IsFalse(fixture.Session.State.IsLoading);
+        Assert.IsNotInstanceOfType<LoadStatus.Loading>(fixture.Session.State.Status);
     }
 
     [TestMethod]
@@ -87,11 +87,39 @@ public sealed class FolderScanSessionTests
         }
 
         Assert.AreEqual(Fixture.First, fixture.Session.State.DisplayedImage!.Path);
-        Assert.IsFalse(fixture.Session.State.IsError);
+        Assert.IsNotInstanceOfType<LoadStatus.Failed>(fixture.Session.State.Status);
         Assert.IsNotNull(fixture.Session.State.FolderError);
         StringAssert.Contains(fixture.Session.State.FolderError!, "Folder unavailable");
         fixture.Session.ShowNextImage();
         Assert.AreEqual(1, fixture.Loader.LoadCount);
+    }
+
+    [TestMethod]
+    public void FolderThatStopsBeingReadableCannotBeBrowsedUntilItIsReadAgain()
+    {
+        using var fixture = new Fixture();
+        fixture.Session.OpenImage(Fixture.First);
+        fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
+        fixture.DeliverScan();
+        fixture.Loader.Complete();
+
+        fixture.Watcher.RaiseChanged();
+        fixture.Scanner.WaitForRequest(1);
+        fixture.Scanner.Requests[1].Completion.SetException(new IOException("Folder unavailable"));
+        fixture.DeliverScan();
+        Assert.IsNotNull(fixture.Session.State.FolderError);
+        Assert.HasCount(0, fixture.Session.State.Folder.Entries);
+        Assert.IsFalse(fixture.Session.HasOtherImages);
+        fixture.Session.ShowNextImage();
+        Assert.AreEqual(1, fixture.Loader.LoadCount);
+
+        fixture.Watcher.RaiseChanged();
+        fixture.Scanner.Complete(2, Fixture.First, Fixture.Second);
+        fixture.DeliverScan();
+        Assert.IsNull(fixture.Session.State.FolderError);
+        Assert.AreEqual(0, fixture.Session.State.Folder.CurrentPosition);
+        fixture.Session.ShowNextImage();
+        Assert.AreEqual(Fixture.Second, fixture.Loader.Path);
     }
 
     [TestMethod]
@@ -100,11 +128,11 @@ public sealed class FolderScanSessionTests
         using var fixture = new Fixture();
         fixture.Session.OpenImage(Fixture.First);
         fixture.Loader.Fail();
-        string? error = fixture.Session.State.Message;
+        string? error = fixture.Session.State.Status.Message;
         fixture.Scanner.WaitForRequest(0);
         fixture.Scanner.Requests[0].Completion.SetException(new IOException("Folder unavailable"));
         fixture.DeliverScan();
-        Assert.AreEqual(error, fixture.Session.State.Message);
+        Assert.AreEqual(error, fixture.Session.State.Status.Message);
     }
 
     [TestMethod]
@@ -128,14 +156,14 @@ public sealed class FolderScanSessionTests
         fixture.Session.OpenImage(Fixture.First);
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
-        Assert.HasCount(2, fixture.Session.State.FolderEntries);
+        Assert.HasCount(2, fixture.Session.State.Folder.Entries);
 
         fixture.Session.OpenImage(string.Empty);
-        Assert.IsTrue(fixture.Session.State.IsError);
-        Assert.HasCount(0, fixture.Session.State.FolderEntries);
+        Assert.IsInstanceOfType<LoadStatus.Failed>(fixture.Session.State.Status);
+        Assert.HasCount(0, fixture.Session.State.Folder.Entries);
 
         fixture.Session.OpenImage(Fixture.First);
-        Assert.IsFalse(fixture.Session.State.IsError);
+        Assert.IsNotInstanceOfType<LoadStatus.Failed>(fixture.Session.State.Status);
         fixture.Scanner.WaitForRequest(1);
         Assert.IsFalse(fixture.Scanner.Requests[1].Token.IsCancellationRequested);
     }
@@ -154,7 +182,7 @@ public sealed class FolderScanSessionTests
 
         Assert.AreEqual(Fixture.Third, fixture.Loader.Path);
         Assert.AreEqual(Fixture.Third, fixture.Session.State.RequestedPath);
-        Assert.HasCount(2, fixture.Session.State.FolderEntries);
+        Assert.HasCount(2, fixture.Session.State.Folder.Entries);
     }
 
     [TestMethod]
@@ -182,7 +210,7 @@ public sealed class FolderScanSessionTests
 
         fixture.Session.OpenImage(Fixture.Second);
         Assert.HasCount(1, fixture.Scanner.Requests);
-        Assert.HasCount(2, fixture.Session.State.FolderEntries);
+        Assert.HasCount(2, fixture.Session.State.Folder.Entries);
         Assert.AreEqual(Fixture.Second, fixture.Loader.Path);
         Assert.AreEqual(Fixture.Second, fixture.Session.State.RequestedPath);
     }
@@ -198,10 +226,10 @@ public sealed class FolderScanSessionTests
         fixture.Session.ToggleFlattenFolder();
         fixture.Scanner.WaitForRequest(1);
         Assert.AreEqual(new FolderScope(@"C:\images", Recursive: true), fixture.Scanner.Requests[1].Scope);
-        Assert.HasCount(0, fixture.Session.State.FolderEntries);
+        Assert.HasCount(0, fixture.Session.State.Folder.Entries);
         fixture.Scanner.Complete(1, Fixture.First, Fixture.Nested);
         fixture.DeliverScan();
-        Assert.HasCount(2, fixture.Session.State.FolderEntries);
+        Assert.HasCount(2, fixture.Session.State.Folder.Entries);
 
         fixture.Session.OpenImage(Fixture.Nested);
         Assert.HasCount(2, fixture.Scanner.Requests);
@@ -219,12 +247,12 @@ public sealed class FolderScanSessionTests
         string folder = Path.GetTempPath();
         fixture.Session.OpenImage(folder);
         Assert.IsNull(fixture.Session.State.RequestedPath);
-        Assert.IsTrue(fixture.Session.State.IsLoading);
+        Assert.IsInstanceOfType<LoadStatus.Loading>(fixture.Session.State.Status);
 
         fixture.Scanner.Complete(0, Fixture.Second, Fixture.First);
         fixture.DeliverScan();
         Assert.AreEqual(Fixture.First, fixture.Loader.Path);
-        Assert.AreEqual(Fixture.First, fixture.Session.State.CurrentEntry!.FullName);
+        Assert.AreEqual(Fixture.First, fixture.Session.State.Folder.CurrentEntry!.FullName);
     }
 
     [TestMethod]
@@ -235,9 +263,8 @@ public sealed class FolderScanSessionTests
         fixture.Scanner.Complete(0);
         fixture.DeliverScan();
 
-        Assert.IsFalse(fixture.Session.State.IsLoading);
-        Assert.IsTrue(fixture.Session.State.IsError);
-        StringAssert.Contains(fixture.Session.State.Message!, "No images");
+        Assert.IsInstanceOfType<LoadStatus.Failed>(fixture.Session.State.Status);
+        StringAssert.Contains(fixture.Session.State.Status.Message!, "No images");
         Assert.AreEqual(0, fixture.Loader.LoadCount);
     }
 
@@ -271,8 +298,8 @@ public sealed class FolderScanSessionTests
         fixture.DeliverScan();
 
         Assert.HasCount(1, fixture.Scanner.Requests);
-        Assert.HasCount(2, second.State.FolderEntries);
-        Assert.AreEqual(Fixture.Second, second.State.CurrentEntry!.FullName);
+        Assert.HasCount(2, second.State.Folder.Entries);
+        Assert.AreEqual(Fixture.Second, second.State.Folder.CurrentEntry!.FullName);
         Assert.IsFalse(second.State.IsScanning);
     }
 
@@ -288,8 +315,8 @@ public sealed class FolderScanSessionTests
         fixture.DeliverScan();
 
         Assert.HasCount(1, fixture.Scanner.Requests);
-        Assert.HasCount(2, fixture.Session.State.FolderEntries);
-        Assert.HasCount(2, second.State.FolderEntries);
+        Assert.HasCount(2, fixture.Session.State.Folder.Entries);
+        Assert.HasCount(2, second.State.Folder.Entries);
     }
 
     [TestMethod]

@@ -1,5 +1,11 @@
 namespace Dameview.Navigation;
 
+/// <param name="CurrentPosition">Where the current file is in the entries, or null when it is not listed there.</param>
+internal sealed record FolderListing(FolderEntry[] Entries, FolderEntry? CurrentEntry, int? CurrentPosition)
+{
+    internal static FolderListing Empty { get; } = new([], null, null);
+}
+
 internal sealed class FolderNavigator
 {
     private static readonly StringComparer _pathComparer = StringComparer.OrdinalIgnoreCase;
@@ -25,10 +31,15 @@ internal sealed class FolderNavigator
         }
     } = string.Empty;
 
+    /// <summary>The scanned files that match the filter, in order. Stays the same array until they change.</summary>
+    internal FolderEntry[] Entries { get; private set; } = [];
+
+    internal FolderListing Listing => new(Entries, CurrentEntry, CurrentPosition);
+
     private string? CurrentPath => _currentIndex >= 0 ? _files[_currentIndex].Path : null;
     internal FolderEntry? CurrentEntry => _currentIndex >= 0 ? _files[_currentIndex].Metadata : null;
 
-    /// <summary>Where the current file is in <see cref="GetFiles"/>, or null when it is not listed there.</summary>
+    /// <summary>Where the current file is in <see cref="Entries"/>, or null when it is not listed there.</summary>
     internal int? CurrentPosition
     {
         get
@@ -129,22 +140,19 @@ internal sealed class FolderNavigator
             ? null
             : [.. Enumerable.Range(0, _files.Length)
                 .Where(index => _files[index].Name.Contains(NameFilter, StringComparison.OrdinalIgnoreCase))];
-    }
 
-    internal FolderEntry[] GetFiles()
-    {
-        var files = new FolderEntry[MatchCount];
+        var entries = new FolderEntry[MatchCount];
         int count = 0;
-        for (int position = 0; position < files.Length; position++)
+        for (int position = 0; position < entries.Length; position++)
         {
             if (_files[FileIndex(position)].Metadata is { } entry)
             {
-                files[count++] = entry;
+                entries[count++] = entry;
             }
         }
 
-        Array.Resize(ref files, count);
-        return files;
+        Array.Resize(ref entries, count);
+        Entries = entries;
     }
 
     /// <summary>Offsets count matching files and wrap around, omitting the current path and repeats.</summary>

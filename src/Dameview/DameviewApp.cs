@@ -493,7 +493,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     }
 
     private bool WaitingForImage =>
-        _workspace.ActiveSession.State is { IsLoading: true, DisplayedImage: null };
+        _workspace.ActiveSession.State is { Status: LoadStatus.Loading, DisplayedImage: null };
 
     private void EndHardwareDelay()
     {

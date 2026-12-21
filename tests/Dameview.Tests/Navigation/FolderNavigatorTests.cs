@@ -36,7 +36,7 @@ public sealed class FolderNavigatorTests
         navigator.NameFilter = "cat";
 
         Assert.AreEqual(dog, navigator.CurrentEntry!.FullName);
-        CollectionAssert.AreEqual(new[] { catA, catB }, navigator.GetFiles().Select(file => file.FullName).ToArray());
+        CollectionAssert.AreEqual(new[] { catA, catB }, navigator.Entries.Select(file => file.FullName).ToArray());
         CollectionAssert.AreEqual(new[] { catA, catB }, navigator.GetRelativePaths([1, -1, 2]));
         Assert.AreEqual(catA, navigator.MoveToNextPath());
         Assert.AreEqual(catB, navigator.MoveToNextPath());
@@ -151,7 +151,7 @@ public sealed class FolderNavigatorTests
         navigator.ReplaceFiles(directory.Files);
 
         Assert.IsNull(navigator.CurrentEntry);
-        CollectionAssert.AreEqual(new[] { predicted }, navigator.GetFiles().Select(file => file.FullName).ToArray());
+        CollectionAssert.AreEqual(new[] { predicted }, navigator.Entries.Select(file => file.FullName).ToArray());
         Assert.AreEqual(predicted, navigator.MoveToNextPath());
         Assert.AreEqual(predicted, navigator.CurrentEntry!.FullName);
         Assert.AreEqual(loaded, navigator.MoveToNextPath());
@@ -191,7 +191,7 @@ public sealed class FolderNavigatorTests
 
         CollectionAssert.AreEqual(
             new[] { first, current, nested, last },
-            navigator.GetFiles().Select(file => file.FullName).ToArray());
+            navigator.Entries.Select(file => file.FullName).ToArray());
         Assert.AreEqual(current, navigator.CurrentEntry!.FullName);
         Assert.AreEqual(nested, navigator.GetRelativePaths([1]).Single());
         Assert.AreEqual(first, navigator.GetRelativePaths([-1]).Single());
@@ -206,7 +206,7 @@ public sealed class FolderNavigatorTests
         navigator.SetCurrent(opened);
         navigator.AddFiles([Entry(next)]);
         Assert.AreEqual(next, navigator.MoveToNextPath());
-        Assert.AreEqual(1, navigator.GetFiles().Length);
+        Assert.AreEqual(1, navigator.Entries.Length);
 
         navigator.AddFiles([Entry(opened)]);
         Assert.AreEqual(opened, navigator.MoveToNextPath());
