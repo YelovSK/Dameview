@@ -68,6 +68,27 @@ jobs:
             --output publish `
             -p:Version=$version
 
+      # The tests don't cover the Native AOT build, and one that can't start can't update itself either.
+      - name: Check that the executable installs and starts
+        shell: pwsh
+        run: |
+          function Stop-WithLog($message) {
+            Get-ChildItem "$env:LOCALAPPDATA\Dameview" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content
+            Write-Error $message
+            exit 1
+          }
+
+          $install = Start-Process publish\Dameview.exe '--install', '--silent' -PassThru
+          if (-not $install.WaitForExit(60000)) { Stop-WithLog 'The install did not finish.' }
+          if ($install.ExitCode -ne 0) { Stop-WithLog "The install failed with exit code $($install.ExitCode)." }
+
+          $image = Resolve-Path .github\logo.png
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\Dameview\Dameview.exe" "`"$image`"" -PassThru
+          if ($app.WaitForExit(10000)) { Stop-WithLog "Dameview exited with code $($app.ExitCode)." }
+          $app.Refresh()
+          if ($app.MainWindowHandle -eq 0) { Stop-WithLog 'Dameview is running without a window.' }
+          $app.Kill()
+
       - name: Package MSIX
         shell: pwsh
         run: |
