@@ -32,11 +32,11 @@ public sealed class ImageFormatsTests
         var vector = new FakeFormat(".svg");
         var raster = new FakeFormat();
         var source = new ThumbnailSource(new ImageFormats(vector, raster));
-        using (var worker = (IImageFormatDecoder)source.CreateWorkerState()!)
+        using (IImageFormatDecoder decoder = source.CreateDecoder())
         {
-            using LoadedImage? first = source.Load(worker, "a.SVG", new FakeLoadContext());
-            using LoadedImage? second = source.Load(worker, "b.svg", new FakeLoadContext());
-            using LoadedImage? third = source.Load(worker, "c.png", new FakeLoadContext());
+            using LoadedImage? first = source.Load(decoder, "a.SVG", new FakeLoadContext());
+            using LoadedImage? second = source.Load(decoder, "b.svg", new FakeLoadContext());
+            using LoadedImage? third = source.Load(decoder, "c.png", new FakeLoadContext());
             Assert.IsTrue(first is DecodedImageUpload { Width: 512 });
             Assert.IsTrue(second is DecodedImageUpload);
             Assert.IsTrue(third is DecodedImageUpload);

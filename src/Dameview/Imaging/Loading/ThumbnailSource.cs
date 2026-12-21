@@ -7,8 +7,8 @@ internal sealed class ThumbnailSource(IImageFormat format) : IImageSource
     public string WorkerName => "Dameview thumbnails";
     public int WorkerCount => 4;
 
-    public object? CreateWorkerState() => format.CreateDecoder();
+    public IImageFormatDecoder CreateDecoder() => format.CreateDecoder();
 
-    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context) =>
-        ((IImageFormatDecoder)workerState!).DecodeThumbnail(path, MaximumDimension, context.CancellationToken);
+    public LoadedImage? Load(IImageFormatDecoder decoder, string path, ImageLoadContext context) =>
+        decoder.DecodeThumbnail(path, MaximumDimension, context.CancellationToken);
 }

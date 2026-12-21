@@ -14,15 +14,15 @@ internal interface IImageSource
     /// <summary>Workers for preloads, started lazily on the first preload.</summary>
     public int PreloadWorkerCount => 2;
 
-    /// <summary>Called once on each worker, which disposes it if it is disposable.</summary>
-    public object? CreateWorkerState();
+    /// <summary>Called once on each worker, which disposes the decoder when it ends.</summary>
+    public IImageFormatDecoder CreateDecoder();
 
     /// <summary>Runs on one of the source's workers.</summary>
     /// <returns>
     /// The image, or <see langword="null"/> when <see cref="ImageLoadContext.ShouldLoad"/>
     /// said to skip it.
     /// </returns>
-    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context);
+    public LoadedImage? Load(IImageFormatDecoder decoder, string path, ImageLoadContext context);
 }
 
 internal abstract class ImageLoadContext

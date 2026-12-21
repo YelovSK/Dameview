@@ -84,9 +84,10 @@ internal sealed class FakeSource(
     public int WorkerCount => workerCount;
     public int PreloadWorkerCount => PreloadWorkers;
 
-    public object? CreateWorkerState() => null;
+    // Never used, since the load callbacks make the images.
+    public IImageFormatDecoder CreateDecoder() => null!;
 
-    public LoadedImage? Load(object? workerState, string path, ImageLoadContext context)
+    public LoadedImage? Load(IImageFormatDecoder decoder, string path, ImageLoadContext context)
     {
         _loaded.Enqueue(path);
         return LoadWithContext is { } loadWithContext ? loadWithContext(path, context) : load(path);

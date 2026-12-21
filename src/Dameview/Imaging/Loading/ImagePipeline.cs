@@ -112,7 +112,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         job.Attempt = attempt;
         // The work posts its own result. Only a queue that failed to start never runs it.
         job.Store.QueueFor(attempt.QueuedPriority)
-            .Enqueue((state, _) => Run(job, attempt, state), (int)attempt.QueuedPriority, attempt.CancellationToken)
+            .Enqueue((decoder, _) => Run(job, attempt, decoder), (int)attempt.QueuedPriority, attempt.CancellationToken)
             .ContinueWith(
                 task => Post(job, attempt, task.Exception!.GetBaseException()),
                 CancellationToken.None,
@@ -121,7 +121,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     }
 
     // On a worker.
-    private void Run(Job job, Attempt attempt, object? workerState)
+    private void Run(Job job, Attempt attempt, IImageFormatDecoder decoder)
     {
         if (!attempt.TryStart())
         {
@@ -133,7 +133,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         {
             image = attempt.TakeLoaded() is { } loaded
                 ? loaded
-                : job.Store.Source.Load(workerState, job.Key.Path, attempt);
+                : job.Store.Source.Load(decoder, job.Key.Path, attempt);
             attempt.EndLoad();
             if (image is DecodedImageUpload pixels && attempt.ShouldUpload(pixels)
                 && WaitForOutput() is { } output)
@@ -363,26 +363,26 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // jump between files.
         private const int MaxPreloadReads = 2;
 
-        private readonly ComWorkerQueue<object?> _queue =
-            new(source.WorkerName, source.WorkerCount, source.CreateWorkerState);
+        private readonly ComWorkerQueue<IImageFormatDecoder> _queue =
+            new(source.WorkerName, source.WorkerCount, source.CreateDecoder);
         private readonly object _reads = new();
         // Workers of their own, so preloads never hold up an image on display. Started on the
         // first preload, which some sources never get.
-        private ComWorkerQueue<object?>? _preloadQueue;
+        private ComWorkerQueue<IImageFormatDecoder>? _preloadQueue;
         private int _displayReads;
         private int _preloadReads;
 
         internal IImageSource Source { get; } = source;
         internal RenderBitmapCache Cache { get; } = cache;
 
-        internal ComWorkerQueue<object?> QueueFor(ImagePriority priority)
+        internal ComWorkerQueue<IImageFormatDecoder> QueueFor(ImagePriority priority)
         {
             if (priority != ImagePriority.Preload)
             {
                 return _queue;
             }
 
-            return _preloadQueue ??= new($"{Source.WorkerName} preloads", Source.PreloadWorkerCount, Source.CreateWorkerState);
+            return _preloadQueue ??= new($"{Source.WorkerName} preloads", Source.PreloadWorkerCount, Source.CreateDecoder);
         }
 
         // Any thread. While a wanted image reads its file, preloads don't start reading theirs.
