@@ -12,7 +12,7 @@ public sealed class UpdateServiceTests
     public void PortableCopyDoesNotCheckForUpdates()
     {
         var client = new FakeUpdateClient(new AppRelease("v2.0.0", new Version(2, 0, 0, 0)));
-        var service = new UpdateService(client, new WindowSynchronizationContext(_ => { }), AppInstallKind.Portable, currentVersion: null);
+        var service = new UpdateService(client, new WindowSynchronizationContext(_ => { }), AppInstallKind.Portable, currentVersion: null, NeverInstalls);
 
         service.Activate();
 
@@ -28,7 +28,8 @@ public sealed class UpdateServiceTests
             client,
             new WindowSynchronizationContext(_ => { }),
             AppInstallKind.Package,
-            new Version(1, 0, 0, 0));
+            new Version(1, 0, 0, 0),
+            NeverInstalls);
 
         service.Activate();
         service.CheckInBackgroundIfDue(DateTimeOffset.MinValue, DateTimeOffset.UtcNow);
@@ -38,14 +39,24 @@ public sealed class UpdateServiceTests
     }
 
     [TestMethod]
-    public void NewerReleaseCanBeDownloadedAndApplied()
+    public void NewerReleaseIsDownloadedAndInstalled()
     {
         var release = new AppRelease("v2.0.0", new Version(2, 0, 0, 0));
         var client = new FakeUpdateClient(release);
         var queue = new ConcurrentQueue<Action>();
-        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0));
-        string? downloadedPath = null;
-        service.UpdateDownloaded += path => downloadedPath = path;
+        string? installedPath = null;
+        var service = new UpdateService(
+            client,
+            new WindowSynchronizationContext(queue.Enqueue),
+            AppInstallKind.Installed,
+            new Version(1, 0, 0, 0),
+            path =>
+            {
+                installedPath = path;
+                return null;
+            });
+        bool installed = false;
+        service.Installed += () => installed = true;
 
         service.Activate();
         DispatchNext(queue);
@@ -54,10 +65,45 @@ public sealed class UpdateServiceTests
         service.Activate();
         DispatchNext(queue);
 
-        Assert.IsInstanceOfType<UpdateState.Applying>(service.State);
-        Assert.AreEqual(client.DownloadPath, downloadedPath);
+        Assert.IsInstanceOfType<UpdateState.Installing>(service.State);
+        Assert.IsFalse(installed);
+        DispatchNext(queue);
+
+        Assert.IsTrue(installed);
+        Assert.AreEqual(client.DownloadPath, installedPath);
         Assert.AreEqual(1, client.CheckCount);
         Assert.AreEqual(1, client.DownloadCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FailedInstallKeepsRunningAndCanBeRetried(bool throws)
+    {
+        var release = new AppRelease("v2.0.0", new Version(2, 0, 0, 0));
+        var client = new FakeUpdateClient(release);
+        var queue = new ConcurrentQueue<Action>();
+        var service = new UpdateService(
+            client,
+            new WindowSynchronizationContext(queue.Enqueue),
+            AppInstallKind.Installed,
+            new Version(1, 0, 0, 0),
+            _ => throws ? throw new InvalidOperationException("Broken.") : new UpdateFailure("Broken."));
+        bool installed = false;
+        service.Installed += () => installed = true;
+
+        service.Activate();
+        DispatchNext(queue);
+        service.Activate();
+        DispatchNext(queue);
+        DispatchNext(queue);
+
+        Assert.IsFalse(installed);
+        Assert.IsTrue(service.State is UpdateState.Failed { Release: not null } failed && failed.Error.Contains("Broken.", StringComparison.Ordinal));
+
+        service.Activate();
+        DispatchNext(queue);
+        Assert.AreEqual(2, client.DownloadCount);
     }
 
     [TestMethod]
@@ -66,7 +112,7 @@ public sealed class UpdateServiceTests
         var release = new AppRelease("v1.0.0", new Version(1, 0, 0, 0));
         var client = new FakeUpdateClient(release);
         var queue = new ConcurrentQueue<Action>();
-        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0));
+        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
 
         service.Activate();
         DispatchNext(queue);
@@ -81,7 +127,7 @@ public sealed class UpdateServiceTests
         var release = new AppRelease("v2.0.0", new Version(2, 0, 0, 0));
         var client = new FakeUpdateClient(release);
         var queue = new ConcurrentQueue<Action>();
-        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0));
+        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
         AppRelease? found = null;
         service.FoundInBackground += newer => found = newer;
         var now = new DateTimeOffset(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);
@@ -104,13 +150,16 @@ public sealed class UpdateServiceTests
             new FailingUpdateClient(),
             new WindowSynchronizationContext(queue.Enqueue),
             AppInstallKind.Installed,
-            new Version(1, 0, 0, 0));
+            new Version(1, 0, 0, 0),
+            NeverInstalls);
 
         service.CheckInBackgroundIfDue(DateTimeOffset.MinValue, DateTimeOffset.UtcNow);
         DispatchNext(queue);
 
         Assert.IsInstanceOfType<UpdateState.Idle>(service.State);
     }
+
+    private static UpdateFailure? NeverInstalls(string path) => throw new NotSupportedException();
 
     private static void DispatchNext(ConcurrentQueue<Action> queue)
     {

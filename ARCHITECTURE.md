@@ -27,7 +27,7 @@ Within a project, folders and namespaces group related responsibilities; they ar
 
 ## Runtime flow
 
-`Dameview` is a multi-mode executable. `Program` selects viewer, installer/uninstaller, or update-helper mode. In viewer mode, `DameviewApp` is the composition root: it creates the window, renderer, workspace, services, and UI, then connects them.
+`Dameview` is a multi-mode executable. `Program` selects viewer or installer/uninstaller mode. In viewer mode, `DameviewApp` is the composition root: it creates the window, renderer, workspace, services, and UI, then connects them.
 
 The main interaction flow is:
 
@@ -218,4 +218,4 @@ The window first renders on WARP, Direct3D's software rasterizer. To avoid compe
 
 Installation is per-user. It copies the executable to its installed location and creates the shortcut, installed-program entry, and image-viewer registration through mechanisms provided by `Dameview.Win32`. Running a portable copy does not create or modify that installed state unless installation is requested.
 
-`UpdateService` checks releases and downloads an update while the viewer is running. Applying it launches a temporary copy of the current executable and closes the viewer. The helper waits for the old process, delegates replacement and registration to `AppInstallation`, relaunches the installed copy, and schedules its temporary files for deletion.
+`UpdateService` checks releases and downloads an update while the viewer is running. The downloaded executable then installs itself silently, the same way winget runs it, while the viewer stays open on its renamed file. If that succeeds, the viewer closes and starts the new version; if it fails or takes too long, the viewer reports it and keeps running, and the log has the reason. The replaced executable is deleted later by the installed viewer, once nothing runs it. Older versions run newer ones this way, so the silent install arguments and their exit code must stay compatible.

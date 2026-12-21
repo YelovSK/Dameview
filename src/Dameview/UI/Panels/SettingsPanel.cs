@@ -386,7 +386,7 @@ internal sealed class SettingsPanel : ModalContent
             UpdateState.Current(var release) => ($"Dameview {release.Tag} is up to date.", "Check again"),
             UpdateState.Available(var release) => ($"Dameview {release.Tag} is available.", $"Update to {release.Tag}"),
             UpdateState.Downloading(var release) => ($"Downloading Dameview {release.Tag}…", "Downloading…"),
-            UpdateState.Applying => ("Restarting Dameview to apply the update…", "Restarting…"),
+            UpdateState.Installing(var release) => ($"Installing Dameview {release.Tag}…", "Installing…"),
             UpdateState.Failed(var error, _) => (error, "Try again"),
         };
         InvalidateLayout();

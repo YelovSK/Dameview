@@ -44,7 +44,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private readonly UpdateService _updates;
     // Asks often whether an automatic update check is due; the update service decides that it
     // rarely is. The first ask waits until startup is long done.
-    private readonly Timer _updateCheckTimer;
+    private readonly Timer _updateTimer;
     private readonly Timer _backgroundTimer;
     private readonly PreloadPause _preloadPause = new();
     private readonly ToastService _toasts = new();
@@ -128,7 +128,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             new GitHubUpdateClient(),
             _uiContext,
             AppInstallation.CurrentKind,
-            AppInstallation.ReadVersion(Environment.ProcessPath));
+            AppInstallation.ReadVersion(Environment.ProcessPath),
+            UpdateInstaller.Install);
         StartupTrace.Mark("services");
         var windowButtons = new WindowButtons(
             _window.Minimize,
@@ -174,11 +175,19 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _settings.Failed += error => _toasts.Notify(error, ToastSeverity.Error);
         _settings.ValuesIgnored += ignored => _toasts.Notify(DescribeIgnored(ignored), ToastSeverity.Warning);
         _updates.Changed += HandleUpdateChanged;
-        _updates.UpdateDownloaded += HandleUpdateDownloaded;
+        _updates.Installed += HandleUpdateInstalled;
         _updates.FoundInBackground += HandleUpdateFoundInBackground;
         _ui.ApplyUpdateState(_updates.State);
-        _updateCheckTimer = new Timer(
-            _ => _uiContext.Post(_ => CheckForUpdatesIfDue(), null),
+        _updateTimer = new Timer(
+            _ =>
+            {
+                if (AppInstallation.CurrentKind == AppInstallKind.Installed)
+                {
+                    AppInstallation.CleanUpOldExecutables();
+                }
+
+                _uiContext.Post(_ => CheckForUpdatesIfDue(), null);
+            },
             null,
             TimeSpan.FromSeconds(10),
             TimeSpan.FromHours(1));
@@ -205,6 +214,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         StartupTrace.Mark("args");
     }
 
+    /// <summary>Whether the window closed so that a newly installed version can start.</summary>
+    internal bool RestartRequested { get; private set; }
+
     public void Run() => _window.Run(() => _renderer.FrameLatencyWaitHandle);
 
     private void HandleFileDragInput(WindowFileDragEvent input)
@@ -223,7 +235,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         // WINDOWPLACEMENT keeps rcNormalPosition up to date while maximized,
         // so this also remembers the size that will be restored after unmaximizing.
         _settings.Update(_settings.Current with { Window = _window.CapturePlacement() });
-        _updateCheckTimer.Dispose();
+        _updateTimer.Dispose();
         _backgroundTimer.Dispose();
         _hardwareDelay?.Dispose();
         _settings.Dispose();
@@ -376,9 +388,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private void HandleUpdateFoundInBackground(AppRelease release) =>
         _toasts.Notify($"Dameview {release.Tag} is available. Update it from Settings › Updates.", ToastSeverity.Success);
 
-    private void HandleUpdateDownloaded(string path)
+    private void HandleUpdateInstalled()
     {
-        AppUpdateApplier.Launch(path);
+        RestartRequested = true;
         _window.Close();
     }
 

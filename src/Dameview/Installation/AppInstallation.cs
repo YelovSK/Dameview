@@ -41,6 +41,13 @@ internal static class AppInstallation
     private const string InstallArgument = "--install";
     private const string SilentArgument = "--silent";
     private const string UninstallArgument = "--uninstall";
+
+    /// <summary>
+    /// Installed versions run newer ones with these to update, and so does winget, so they must keep
+    /// working and exit with 0 on success.
+    /// </summary>
+    internal const string SilentInstallArguments = $"{InstallArgument} {SilentArgument}";
+
     private const string OldExecutablePattern = "Dameview.old.*.exe";
 
     // Lets a script tell "close Dameview first" apart from other failures.
@@ -177,7 +184,6 @@ internal static class AppInstallation
             fileTypeDescription: "Image",
             executablePath: InstalledExecutablePath,
             supportedExtensions: supportedExtensions);
-        CleanUpOldExecutables();
     }
 
     internal static void ReplaceExecutable(string stagedPath, string installedPath)
@@ -216,6 +222,10 @@ internal static class AppInstallation
         }
     }
 
+    /// <summary>
+    /// Deletes versions that updates replaced. One that is still running can't be deleted yet, so
+    /// the installed app calls this now and then instead of the installer.
+    /// </summary>
     internal static void CleanUpOldExecutables()
     {
         foreach (string path in GetOldExecutablePaths())
@@ -287,12 +297,7 @@ internal static class AppInstallation
         DeleteAfterExit([InstalledExecutablePath, StagedExecutablePath, .. oldPaths], InstallDirectory);
     }
 
-    internal static void DeleteCurrentExecutableAfterExit(string additionalPath)
-    {
-        DeleteAfterExit([CurrentExecutablePath, additionalPath], directory: null);
-    }
-
-    private static void DeleteAfterExit(IReadOnlyList<string> paths, string? directory)
+    private static void DeleteAfterExit(IReadOnlyList<string> paths, string directory)
     {
         string command = "choice /C Y /N /D Y /T 1 > nul";
 
@@ -301,10 +306,7 @@ internal static class AppInstallation
             command += $" & del /F /Q \"{path}\"";
         }
 
-        if (directory is not null)
-        {
-            command += $" & rmdir \"{directory}\"";
-        }
+        command += $" & rmdir \"{directory}\"";
 
         var startInfo = new ProcessStartInfo
         {

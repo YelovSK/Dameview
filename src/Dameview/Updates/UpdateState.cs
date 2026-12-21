@@ -16,7 +16,7 @@ internal closed record UpdateState
 
     internal sealed record Downloading(AppRelease Release) : UpdateState;
 
-    internal sealed record Applying(AppRelease Release) : UpdateState;
+    internal sealed record Installing(AppRelease Release) : UpdateState;
 
     // A failed download keeps its release so that trying again downloads it again.
     internal sealed record Failed(string Error, AppRelease? Release = null) : UpdateState;

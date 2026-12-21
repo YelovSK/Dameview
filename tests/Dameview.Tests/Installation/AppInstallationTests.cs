@@ -20,6 +20,14 @@ public sealed class AppInstallationTests
     }
 
     [TestMethod]
+    public void ArgumentsPassedToAnUpdateInstallSilently()
+    {
+        string[] args = AppInstallation.SilentInstallArguments.Split(' ');
+
+        Assert.AreEqual(AppInstallationAction.Install, AppInstallation.GetSilentAction(args));
+    }
+
+    [TestMethod]
     public void ReplacingExecutablePreservesThePreviousVersionUnderAUniqueName()
     {
         string directory = CreateTestDirectory();

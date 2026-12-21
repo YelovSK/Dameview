@@ -11,13 +11,17 @@ internal sealed class UpdateService
     private readonly IUpdateClient _client;
     private readonly SynchronizationContext _uiContext;
     private readonly Version? _currentVersion;
+    private readonly Func<string, UpdateFailure?> _install;
 
+    /// <param name="install">Installs a downloaded executable. Blocks, so it runs on a worker.</param>
     internal UpdateService(
         IUpdateClient client,
         SynchronizationContext uiContext,
         AppInstallKind installKind,
-        Version? currentVersion)
+        Version? currentVersion,
+        Func<string, UpdateFailure?> install)
     {
+        _install = install;
         _client = client;
         _uiContext = uiContext;
         _currentVersion = currentVersion;
@@ -30,7 +34,8 @@ internal sealed class UpdateService
     }
 
     internal event Action<UpdateState>? Changed;
-    internal event Action<string>? UpdateDownloaded;
+    /// <summary>A newer version is installed, and only runs once this one is restarted.</summary>
+    internal event Action? Installed;
     /// <summary>A background check found a newer release, which nobody asked to hear about yet.</summary>
     internal event Action<AppRelease>? FoundInBackground;
 
@@ -76,21 +81,10 @@ internal sealed class UpdateService
 
         SetState(new UpdateState.Checking());
         Log.Debug("Updates", "Checking for updates.");
-        _ = Task.Run(() =>
-        {
-            ReleaseResult result;
-            try
-            {
-                result = _client.GetLatestRelease();
-            }
-            catch (Exception exception)
-            {
-                Log.Error("Updates", "Checking for updates threw.", exception);
-                result = new UpdateFailure(exception.Message);
-            }
-
-            PostToUi(() => FinishCheck(result, inBackground));
-        });
+        RunInBackground<ReleaseResult>(
+            _client.GetLatestRelease,
+            failure => failure,
+            result => FinishCheck(result, inBackground));
     }
 
     private void FinishCheck(ReleaseResult result, bool inBackground)
@@ -127,21 +121,10 @@ internal sealed class UpdateService
     {
         SetState(new UpdateState.Downloading(release));
         Log.Info("Updates", $"Downloading update {release.Version}.");
-        _ = Task.Run(() =>
-        {
-            DownloadResult result;
-            try
-            {
-                result = _client.Download(release);
-            }
-            catch (Exception exception)
-            {
-                Log.Error("Updates", "Downloading the update threw.", exception);
-                result = new UpdateFailure(exception.Message);
-            }
-
-            PostToUi(() => FinishDownload(result, release));
-        });
+        RunInBackground<DownloadResult>(
+            () => _client.Download(release),
+            failure => failure,
+            result => FinishDownload(result, release));
     }
 
     private void FinishDownload(DownloadResult result, AppRelease release)
@@ -150,7 +133,7 @@ internal sealed class UpdateService
         {
             case string path:
                 Log.Info("Updates", $"Update {release.Version} downloaded.");
-                Apply(path, release);
+                Install(path, release);
                 break;
 
             case UpdateFailure failure:
@@ -159,19 +142,44 @@ internal sealed class UpdateService
         }
     }
 
-    private void Apply(string path, AppRelease release)
+    private void Install(string path, AppRelease release)
     {
-        try
-        {
-            UpdateDownloaded?.Invoke(path);
-            SetState(new UpdateState.Applying(release));
-        }
-        catch (Exception exception)
-        {
-            Log.Error("Updates", "Could not start the update.", exception);
-            SetState(new UpdateState.Failed($"Could not start the update: {exception.Message}", release));
-        }
+        SetState(new UpdateState.Installing(release));
+        RunInBackground<UpdateFailure?>(
+            () => _install(path),
+            failure => failure,
+            failure => FinishInstall(failure, release));
     }
+
+    private void FinishInstall(UpdateFailure? failure, AppRelease release)
+    {
+        if (failure is not null)
+        {
+            Fail("Could not install the update", failure, release);
+            return;
+        }
+
+        Log.Info("Updates", $"Update {release.Version} installed.");
+        Installed?.Invoke();
+    }
+
+    /// <param name="fromFailure">Makes the result to finish with when the work throws.</param>
+    private void RunInBackground<T>(Func<T> work, Func<UpdateFailure, T> fromFailure, Action<T> finish) =>
+        _ = Task.Run(() =>
+        {
+            T result;
+            try
+            {
+                result = work();
+            }
+            catch (Exception exception)
+            {
+                Log.Error("Updates", "An update step threw.", exception);
+                result = fromFailure(new UpdateFailure(exception.Message));
+            }
+
+            _uiContext.Post(_ => finish(result), null);
+        });
 
     private void Fail(string operation, UpdateFailure failure, AppRelease? release = null)
     {
@@ -185,6 +193,4 @@ internal sealed class UpdateService
         State = state;
         Changed?.Invoke(state);
     }
-
-    private void PostToUi(Action action) => _uiContext.Post(_ => action(), null);
 }

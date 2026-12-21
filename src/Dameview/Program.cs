@@ -3,7 +3,6 @@ using Dameview.App;
 using Dameview.Diagnostics;
 using Dameview.Installation;
 using Dameview.Settings;
-using Dameview.Updates;
 using Dameview.Win32;
 
 namespace Dameview;
@@ -23,11 +22,6 @@ internal static class Program
 
         try
         {
-            if (AppUpdateApplier.TryApply(args))
-            {
-                return 0;
-            }
-
             if (AppInstallation.GetSilentAction(args) is { } silentAction)
             {
                 return AppInstallation.RunSilent(silentAction);
@@ -70,11 +64,19 @@ internal static class Program
                 }
             }
 
+            bool restart;
             using (instance)
             {
                 StartupTrace.Mark("instance");
                 using var app = new DameviewApp(startupSettings, args);
                 app.Run();
+                restart = app.RestartRequested;
+            }
+
+            // Only once the instance is released, or the new version would forward to this one.
+            if (restart)
+            {
+                AppInstallation.LaunchInstalled();
             }
 
             return 0;
