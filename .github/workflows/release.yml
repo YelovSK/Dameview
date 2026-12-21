@@ -147,7 +147,8 @@ jobs:
             $listing.BaseListing.ReleaseNotes = $notes
           }
           $submission | ConvertTo-Json -Depth 20 | Set-Content submission.json
-          msstore submission update $appId submission.json
+          # The output contains a signed upload URL, which must not end up in the public log.
+          msstore submission update $appId submission.json | Out-Null
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           msstore submission publish $appId
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
