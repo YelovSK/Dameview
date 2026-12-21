@@ -1,17 +1,34 @@
 namespace Dameview.Imaging.Loading;
 
-/// <summary>Lets every tab drop its preloads at once, and take them up again when it ends.</summary>
+internal enum PreloadPauseReason
+{
+    DeviceSwitch,
+    Background,
+}
+
+/// <summary>Lets every tab drop its preloads at once, and take them up again when no reason to pause is left.</summary>
 internal sealed class PreloadPause
 {
-    internal bool IsPaused { get; private set; }
+    private readonly HashSet<PreloadPauseReason> _reasons = [];
+
+    internal bool IsPaused => _reasons.Count > 0;
 
     internal event Action? Changed;
 
-    internal void Set(bool paused)
+    internal void Pause(PreloadPauseReason reason)
     {
-        if (paused != IsPaused)
+        bool wasPaused = IsPaused;
+        _reasons.Add(reason);
+        if (!wasPaused)
         {
-            IsPaused = paused;
+            Changed?.Invoke();
+        }
+    }
+
+    internal void Resume(PreloadPauseReason reason)
+    {
+        if (_reasons.Remove(reason) && !IsPaused)
+        {
             Changed?.Invoke();
         }
     }

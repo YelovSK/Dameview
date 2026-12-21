@@ -41,23 +41,6 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
     /// <summary>For moving the cached bitmaps to a new device.</summary>
     internal IEnumerable<RenderBitmapCache> Caches => _stores.Select(store => store.Cache);
 
-    /// <summary>Keeps preloads from starting until <see cref="ReleasePreloads"/>.</summary>
-    internal void HoldPreloads()
-    {
-        foreach (Store store in _stores)
-        {
-            store.HoldPreloads();
-        }
-    }
-
-    internal void ReleasePreloads()
-    {
-        foreach (Store store in _stores)
-        {
-            store.ReleasePreloads();
-        }
-    }
-
     public ImageRequest Request(ImageKey key, ImagePriority priority, Action<ImageRequest>? completed = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -386,7 +369,6 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // Workers of their own, so preloads never hold up an image on display. Started on the
         // first preload, which some sources never get.
         private ComWorkerQueue<object?>? _preloadQueue;
-        private bool _preloadsHeld;
         private int _displayReads;
         private int _preloadReads;
 
@@ -400,28 +382,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
                 return _queue;
             }
 
-            if (_preloadQueue is null)
-            {
-                _preloadQueue = new($"{Source.WorkerName} preloads", Source.PreloadWorkerCount, Source.CreateWorkerState);
-                if (_preloadsHeld)
-                {
-                    _preloadQueue.Pause();
-                }
-            }
-
-            return _preloadQueue;
-        }
-
-        internal void HoldPreloads()
-        {
-            _preloadsHeld = true;
-            _preloadQueue?.Pause();
-        }
-
-        internal void ReleasePreloads()
-        {
-            _preloadsHeld = false;
-            _preloadQueue?.Resume();
+            return _preloadQueue ??= new($"{Source.WorkerName} preloads", Source.PreloadWorkerCount, Source.CreateWorkerState);
         }
 
         // Any thread. While a wanted image reads its file, preloads don't start reading theirs.

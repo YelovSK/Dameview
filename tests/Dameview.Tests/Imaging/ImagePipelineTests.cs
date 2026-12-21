@@ -343,45 +343,44 @@ public sealed class ImagePipelineTests
     }
 
     [TestMethod]
-    public void HeldPreloadStartsWhenAMoreUrgentRequestWantsIt()
+    public void QueuedPreloadStartsWhenAMoreUrgentRequestWantsIt()
     {
-        var source = new FakeSource(_ => PipelineHarness.CreateImage());
+        using var blockerStarted = new ManualResetEventSlim();
+        using var releaseBlocker = new ManualResetEventSlim();
+        var source = new FakeSource(path =>
+        {
+            if (path == "blocker")
+            {
+                blockerStarted.Set();
+                releaseBlocker.Wait();
+            }
+
+            return PipelineHarness.CreateImage();
+        })
+        {
+            PreloadWorkers = 1,
+        };
         using var harness = new PipelineHarness(source);
-        harness.Pipeline.HoldPreloads();
-        var delivered = new List<ImageLoaded>();
+        var delivered = new List<ImageLoadResult>();
 
-        using ImageRequest preload = harness.Pipeline.Request(
-            Full("image"),
-            ImagePriority.Preload,
-            request => delivered.Add((ImageLoaded)request.TakeResult()));
-        using ImageRequest display = harness.Pipeline.Request(
-            Full("image"),
-            ImagePriority.Display,
-            request => delivered.Add((ImageLoaded)request.TakeResult()));
-        harness.PumpUntil(() => delivered.Count == 2);
+        try
+        {
+            using ImageRequest blocker = harness.Pipeline.Request(Full("blocker"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            Assert.IsTrue(blockerStarted.Wait(TimeSpan.FromSeconds(5)));
+            using ImageRequest preload = harness.Pipeline.Request(Full("image"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+            using ImageRequest display = harness.Pipeline.Request(Full("image"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+            harness.PumpUntil(() => delivered.Count == 2);
 
-        harness.Pipeline.ReleasePreloads();
-        harness.PumpPending();
+            releaseBlocker.Set();
+            harness.PumpUntil(() => delivered.Count == 3);
 
-        Assert.HasCount(1, source.Loaded);
-        delivered.ForEach(image => image.Dispose());
-    }
-
-    [TestMethod]
-    public void HeldPreloadThatIsNoLongerWantedNeverLoads()
-    {
-        var source = new FakeSource(_ => PipelineHarness.CreateImage());
-        using var harness = new PipelineHarness(source);
-        harness.Pipeline.HoldPreloads();
-
-        harness.Pipeline.Request(
-            Full("image"),
-            ImagePriority.Preload,
-            request => ((ImageLoaded)request.TakeResult()).Dispose()).Dispose();
-        harness.Pipeline.ReleasePreloads();
-        harness.PumpPending();
-
-        Assert.IsEmpty(source.Loaded);
+            CollectionAssert.AreEqual(new[] { "blocker", "image" }, source.Loaded);
+        }
+        finally
+        {
+            releaseBlocker.Set();
+            DisposeAll(delivered);
+        }
     }
 
     [TestMethod]
@@ -478,37 +477,6 @@ public sealed class ImagePipelineTests
             releaseDecode.Set();
             DisposeAll(delivered);
         }
-    }
-
-    [TestMethod]
-    public void ExplicitPreloadHoldSurvivesDisplayFileReadCompletion()
-    {
-        using var preloadStarted = new ManualResetEventSlim();
-        var source = new FakeSource((path, context) =>
-        {
-            if (path == "display")
-            {
-                context.EndFileRead();
-            }
-            else if (path == "neighbor")
-            {
-                preloadStarted.Set();
-            }
-
-            return PipelineHarness.CreateImage();
-        });
-        using var harness = new PipelineHarness(source);
-        harness.Pipeline.HoldPreloads();
-        var delivered = new List<ImageLoadResult>();
-
-        using ImageRequest display = harness.Pipeline.Request(Full("display"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
-        using ImageRequest preload = harness.Pipeline.Request(Full("neighbor"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
-        harness.PumpUntil(() => delivered.Count == 1);
-        Assert.IsFalse(preloadStarted.Wait(TimeSpan.FromMilliseconds(80)));
-
-        harness.Pipeline.ReleasePreloads();
-        harness.PumpUntil(() => delivered.Count == 2);
-        DisposeAll(delivered);
     }
 
     [TestMethod]

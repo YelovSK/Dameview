@@ -145,12 +145,12 @@ public sealed class ViewerImageLoaderTests
 
         loader.Preload(["next"]);
         harness.PumpUntil(() => cache.Contains("next"));
-        pause.Set(paused: true);
+        pause.Pause(PreloadPauseReason.Background);
         cache.EvictUnleased();
 
         Assert.IsFalse(cache.Contains("next"));
 
-        pause.Set(paused: false);
+        pause.Resume(PreloadPauseReason.Background);
         harness.PumpUntil(() => cache.Contains("next"));
 
         CollectionAssert.AreEqual(new[] { "next", "next" }, source.Loaded);
@@ -163,14 +163,33 @@ public sealed class ViewerImageLoaderTests
         using var harness = new PipelineHarness(source);
         var pause = new PreloadPause();
         using var loader = new ViewerImageLoader(harness.Pipeline, pause);
-        pause.Set(paused: true);
+        pause.Pause(PreloadPauseReason.Background);
 
         loader.Preload(["next"]);
         harness.PumpPending();
 
         Assert.IsEmpty(source.Loaded);
 
-        pause.Set(paused: false);
+        pause.Resume(PreloadPauseReason.Background);
+        harness.PumpUntil(() => harness.Pipeline.Caches.First().Contains("next"));
+    }
+
+    [TestMethod]
+    public void PreloadsStayPausedUntilEveryReasonHasEnded()
+    {
+        var source = new FakeSource(_ => PipelineHarness.CreateImage());
+        using var harness = new PipelineHarness(source);
+        var pause = new PreloadPause();
+        using var loader = new ViewerImageLoader(harness.Pipeline, pause);
+        pause.Pause(PreloadPauseReason.DeviceSwitch);
+        pause.Pause(PreloadPauseReason.Background);
+        loader.Preload(["next"]);
+
+        pause.Resume(PreloadPauseReason.Background);
+        harness.PumpPending();
+        Assert.IsEmpty(source.Loaded);
+
+        pause.Resume(PreloadPauseReason.DeviceSwitch);
         harness.PumpUntil(() => harness.Pipeline.Caches.First().Contains("next"));
     }
 }

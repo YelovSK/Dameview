@@ -104,7 +104,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _images.Connect(_uiContext, uploader);
         // What is cached when the hardware device arrives gets copied across on the window thread,
         // and nobody is looking at a preload yet.
-        _images.HoldPreloads();
+        _preloadPause.Pause(PreloadPauseReason.DeviceSwitch);
         HashSet<string> decodableExtensions = new(imageFormats.GetExtensions(), StringComparer.OrdinalIgnoreCase);
         StartupTrace.Mark("wic");
         _files = new FileActions(_window.Handle, imageFormats.CreateDecoder, _toasts, decodableExtensions);
@@ -409,7 +409,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         if (_window.IsActive)
         {
             _backgroundTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            _preloadPause.Set(paused: false);
+            _preloadPause.Resume(PreloadPauseReason.Background);
             return;
         }
 
@@ -421,7 +421,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     {
         if (input.Kind == WindowPointerEventKind.Wheel && !_window.IsActive)
         {
-            _preloadPause.Set(paused: false);
+            _preloadPause.Resume(PreloadPauseReason.Background);
             StartBackgroundTimer();
         }
     }
@@ -437,7 +437,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             return;
         }
 
-        _preloadPause.Set(paused: true);
+        _preloadPause.Pause(PreloadPauseReason.Background);
         foreach (RenderBitmapCache cache in _images.Caches)
         {
             cache.EvictUnleased();
@@ -534,7 +534,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             Log.Warning(
                 "Native",
                 $"Keeping the software rasterizer: {completed.Exception?.GetBaseException().Message}");
-            _images.ReleasePreloads();
+            _preloadPause.Resume(PreloadPauseReason.DeviceSwitch);
             return;
         }
 
@@ -557,7 +557,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         }
 
         _ui.RecreateDeviceResources(deviceContext, _renderer.IsHardware);
-        _images.ReleasePreloads();
+        _preloadPause.Resume(PreloadPauseReason.DeviceSwitch);
         _window.RequestRepaint();
         if (adopted)
         {
