@@ -98,17 +98,13 @@ internal sealed class FileActions : IDisposable
     internal void CopyImage(string path)
     {
         _copyImageCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource();
-        _copyImageCancellation = cancellation;
-        _ = CopyImageAsync(path, cancellation);
+        _copyImageCancellation = new CancellationTokenSource();
+        _ = CopyImageAsync(path, _copyImageCancellation.Token);
     }
 
-    // Owns the cancellation source, so a newer copy only cancels it and never disposes it
-    // while this one still uses its token.
-    private async Task CopyImageAsync(string path, CancellationTokenSource cancellation)
+    private async Task CopyImageAsync(string path, CancellationToken cancellationToken)
     {
         string name = Path.GetFileName(path);
-        CancellationToken token = cancellation.Token;
         try
         {
             ClipboardBitmap bitmap;
@@ -116,10 +112,10 @@ internal sealed class FileActions : IDisposable
             {
                 _clipboardDecoder ??= new ComWorkerQueue<IImageFormatDecoder>("Dameview clipboard decoder", 1, _createDecoder);
                 bitmap = await _clipboardDecoder.Enqueue(
-                    (decoder, cancellationToken) => DecodeClipboardBitmap(decoder, path, cancellationToken),
-                    cancellationToken: token);
+                    (decoder, token) => DecodeClipboardBitmap(decoder, path, token),
+                    cancellationToken: cancellationToken);
             }
-            catch (Exception error) when (!token.IsCancellationRequested)
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
             {
                 Log.Error("Clipboard", $"Could not decode '{name}' for clipboard copy.", error);
                 _toasts.Notify($"Could not read {name} to copy it.", ToastSeverity.Error);
@@ -128,7 +124,7 @@ internal sealed class FileActions : IDisposable
 
             using (bitmap)
             {
-                if (token.IsCancellationRequested)
+                if (cancellationToken.IsCancellationRequested)
                 {
                     return;
                 }
@@ -144,17 +140,8 @@ internal sealed class FileActions : IDisposable
                 }
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-        }
-        finally
-        {
-            if (ReferenceEquals(_copyImageCancellation, cancellation))
-            {
-                _copyImageCancellation = null;
-            }
-
-            cancellation.Dispose();
         }
     }
 

@@ -209,38 +209,26 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         }
 
         _infoCancellation?.Cancel();
-        _infoCancellation = null;
         _infoPath = path;
         if (path is not null)
         {
             _infoCancellation = new CancellationTokenSource();
-            _ = LoadInfoAsync(path, _infoCancellation);
+            _ = LoadInfoAsync(path, _infoCancellation.Token);
         }
     }
 
-    // Owns the cancellation source, so a newer read only cancels it and never disposes it while this one uses it.
-    private async Task LoadInfoAsync(string path, CancellationTokenSource cancellation)
+    private async Task LoadInfoAsync(string path, CancellationToken cancellationToken)
     {
-        CancellationToken token = cancellation.Token;
         try
         {
-            ImageDetails info = await _detailsReader.ReadAsync(path, token);
-            if (!token.IsCancellationRequested)
+            ImageDetails info = await _detailsReader.ReadAsync(path, cancellationToken);
+            if (!cancellationToken.IsCancellationRequested)
             {
                 _statusPanel.SetInfo(info);
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-        }
-        finally
-        {
-            if (ReferenceEquals(_infoCancellation, cancellation))
-            {
-                _infoCancellation = null;
-            }
-
-            cancellation.Dispose();
         }
     }
 
