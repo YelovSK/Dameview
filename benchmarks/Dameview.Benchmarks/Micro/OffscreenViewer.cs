@@ -34,7 +34,6 @@ internal sealed partial class OffscreenViewer : IDisposable
     private readonly BenchmarkViewer _viewer;
     private readonly IDWriteFactory _directWrite = DWrite.DWriteCreateFactory<IDWriteFactory1>();
     private readonly ID2D1Bitmap1 _target;
-    private readonly ID2D1Bitmap1 _probe;
 
     internal OffscreenViewer()
     {
@@ -53,8 +52,11 @@ internal sealed partial class OffscreenViewer : IDisposable
             new ViewerImageLoader(_viewer.Pipeline, preloadPause))));
 
         ID2D1DeviceContext context = _viewer.DeviceContext;
-        _target = context.CreateBitmap(new Vortice.Mathematics.SizeI(Window.Width, Window.Height), 0, 0, Properties(BitmapOptions.Target | BitmapOptions.CannotDraw));
-        _probe = context.CreateBitmap(new Vortice.Mathematics.SizeI(1, 1), 0, 0, Properties(BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+        _target = context.CreateBitmap(new Vortice.Mathematics.SizeI(Window.Width, Window.Height), 0, 0, new BitmapProperties1(
+            new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+            96.0f,
+            96.0f,
+            BitmapOptions.Target | BitmapOptions.CannotDraw));
         Ui = new ViewerUi(
             context,
             isHardware: true,
@@ -89,7 +91,6 @@ internal sealed partial class OffscreenViewer : IDisposable
         _viewer.Pump(Stopwatch.GetTimestamp());
 
         Ui.BeginFrame();
-        Workspace.SyncViewports();
         UiDirtyRegion changed = Ui.PrepareFrame(size);
         _drawn.Reset(size);
         if (redrawAll)
@@ -114,10 +115,7 @@ internal sealed partial class OffscreenViewer : IDisposable
         context.EndDraw().CheckError();
         Ui.EndFrame();
 
-        // Direct2D only queues the GPU work. Reading a pixel back waits for all of it.
-        _probe.CopyFromBitmap(new Point(0, 0), _target, new Rectangle(0, 0, 1, 1));
-        _ = _probe.Map(MapOptions.Read);
-        _probe.Unmap();
+        _viewer.WaitFor(_target);
     }
 
     /// <summary>
@@ -149,7 +147,6 @@ internal sealed partial class OffscreenViewer : IDisposable
     {
         Ui.Dispose();
         Workspace.Dispose();
-        _probe.Dispose();
         _target.Dispose();
         _viewer.Dispose();
         _directWrite.Dispose();
@@ -184,12 +181,6 @@ internal sealed partial class OffscreenViewer : IDisposable
     }
 
     private static string Name(int index, string extension) => $"{index:D4}{extension}";
-
-    private static BitmapProperties1 Properties(BitmapOptions options) => new(
-        new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-        96.0f,
-        96.0f,
-        options);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

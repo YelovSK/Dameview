@@ -1,6 +1,11 @@
 <Project>
 
   <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- IDE0005 only runs on build with a documentation file. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The file brings doc-completeness warnings along, which are not wanted. -->

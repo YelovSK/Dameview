@@ -49,8 +49,6 @@ GetClipboardData
 CloseClipboard
 BITMAPINFOHEADER
 
-// Gdi32
-
 // Shell32
 IFileOpenDialog
 FileOpenDialog
@@ -135,7 +133,6 @@ CREATESTRUCTW
 WINDOWPLACEMENT
 MONITORINFO
 TRACKMOUSEEVENT
-NCCALCSIZE_PARAMS
 IShellLinkW
 IPersistFile
 

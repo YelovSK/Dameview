@@ -1,13 +1,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using Dameview.Benchmarks.Micro;
 using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 using Vortice.Direct2D1;
-using Vortice.Direct3D;
 using Vortice.Direct3D11;
-using Vortice.DXGI;
 
 namespace Dameview.Benchmarks;
 
@@ -18,7 +17,7 @@ namespace Dameview.Benchmarks;
 internal sealed class BenchmarkViewer : IDisposable
 {
     private readonly PumpContext _pump = new();
-    private readonly GpuUploader _gpu = new();
+    private readonly GpuDevice _gpu = new(GpuKind.Hardware);
 
     internal BenchmarkViewer(long cacheBytes)
     {
@@ -26,7 +25,8 @@ internal sealed class BenchmarkViewer : IDisposable
         Pipeline = new ImagePipeline(
             (new FileImageSource(imageFormats), new RenderBitmapCache(cacheBytes)),
             (new ThumbnailSource(imageFormats), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
-        Pipeline.Connect(_pump, _gpu);
+        Uploader = new GpuUploader(_gpu);
+        Pipeline.Connect(_pump, Uploader);
     }
 
     internal ImagePipeline Pipeline { get; }
@@ -34,10 +34,12 @@ internal sealed class BenchmarkViewer : IDisposable
     /// <summary>Where the pipeline posts its results, standing in for the window thread.</summary>
     internal SynchronizationContext Context => _pump;
 
-    internal IBitmapUploader Uploader => _gpu;
+    internal IBitmapUploader Uploader { get; }
 
     /// <summary>The context bitmaps are created on, which anything drawing them has to use too.</summary>
     internal ID2D1DeviceContext DeviceContext => _gpu.Context;
+
+    internal void WaitFor(ID2D1Bitmap1 bitmap) => _gpu.WaitFor(bitmap);
 
     /// <summary>Runs the pipeline's posted work until <paramref name="until"/>, or until <paramref name="done"/> holds.</summary>
     internal void Pump(long until, Func<bool>? done = null)
@@ -81,32 +83,10 @@ internal sealed class BenchmarkViewer : IDisposable
     }
 
     // Uploads the way the app does, minus device switches, which a benchmark never makes.
-    private sealed class GpuUploader : IBitmapUploader, IDisposable
+    private sealed class GpuUploader(GpuDevice gpu) : IBitmapUploader
     {
-        private readonly ID3D11Device _d3dDevice = D2DRenderer.CreateDevice(DriverType.Hardware);
-        private readonly IDXGIDevice _dxgiDevice;
-        private readonly ID2D1Factory1 _factory = D2D1.D2D1CreateFactory<ID2D1Factory1>();
-        private readonly ID2D1Device _device;
-        internal GpuUploader()
-        {
-            _dxgiDevice = _d3dDevice.QueryInterface<IDXGIDevice>();
-            _device = _factory.CreateDevice(_dxgiDevice);
-            Context = _device.CreateDeviceContext();
-        }
-
-        internal ID2D1DeviceContext Context { get; }
-
         public IUploadedBitmap Upload(DecodedImageUpload image) =>
-            new Uploaded(Context, D2DBitmapFactory.CreateTexture(_d3dDevice, image));
-
-        public void Dispose()
-        {
-            Context.Dispose();
-            _device.Dispose();
-            _factory.Dispose();
-            _dxgiDevice.Dispose();
-            _d3dDevice.Dispose();
-        }
+            new Uploaded(gpu.Context, D2DBitmapFactory.CreateTexture(gpu.D3DDevice, image));
 
         private sealed class Uploaded(ID2D1DeviceContext context, ID3D11Texture2D texture) : IUploadedBitmap
         {

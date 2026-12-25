@@ -62,8 +62,6 @@ jobs:
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           dotnet publish src/Dameview/Dameview.csproj `
             --configuration Release `
-            --runtime win-x64 `
-            --self-contained true `
             --no-restore `
             --output publish `
             -p:Version=$version

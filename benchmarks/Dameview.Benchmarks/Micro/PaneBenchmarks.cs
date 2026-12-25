@@ -30,10 +30,7 @@ public class PaneBenchmarks
         for (int pane = 1; pane < Panes; pane++)
         {
             Split();
-            for (int frame = 0; frame < FramesPerSplit; frame++)
-            {
-                _viewer.Render(Window);
-            }
+            RenderFrames();
         }
 
         _viewer.Settle();
