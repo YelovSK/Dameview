@@ -84,7 +84,7 @@ public sealed class ImageOrientationTests
     private static Shown Show(ImageOrientation orientation)
     {
         var storedSize = new SizeF(StoredWidth, StoredHeight);
-        Size size = orientation.Apply(new Size(StoredWidth, StoredHeight));
+        var size = orientation.Apply(storedSize).ToSize();
         Matrix3x2 transform = orientation.GetTransform(storedSize);
         byte[] ids = new byte[StoredWidth * StoredHeight];
         for (int y = 0; y < StoredHeight; y++)

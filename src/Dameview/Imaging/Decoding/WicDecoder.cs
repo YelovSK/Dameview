@@ -16,13 +16,6 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     private readonly IWICImagingFactory2 _factory = new();
     private readonly int _maxInMemoryFileBytes = maxInMemoryFileBytes;
 
-    internal DecodedImage Decode(string path)
-    {
-        using SafeFileHandle file = OpenFile(path);
-        using IWICBitmapDecoder decoder = CreateDecoder(file, DecodeOptions.CacheOnLoad);
-        return Decode(decoder);
-    }
-
     internal OpenedImage Open(string path) => new(this, OpenFile(path));
 
     private DecodedImageUpload DecodeUpload(
@@ -55,7 +48,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
             ?? throw new InvalidDataException("Windows has no thumbnail for this file.");
     }
 
-    internal IImageExport OpenExport(string path, CancellationToken cancellationToken = default)
+    public IImageExport OpenExport(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SafeFileHandle file = OpenFile(path);
@@ -99,7 +92,6 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
 
     internal DecodedImage Decode(Stream stream)
     {
-        ArgumentNullException.ThrowIfNull(stream);
         using IWICStream wicStream = _factory.CreateStream(stream);
         using IWICBitmapDecoder decoder = _factory.CreateDecoderFromStream(
             wicStream,
@@ -110,12 +102,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     private DecodedImage Decode(IWICBitmapDecoder decoder)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
-        int width = frame.Size.Width;
-        int height = frame.Size.Height;
-        int stride = DecodedImage.GetStride(width);
-        byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
-        WicColorConversion.ForFrame(_factory, frame).CopyPixels(_factory, frame, stride, pixels);
-        return new DecodedImage(width, height, stride, pixels);
+        return WicColorConversion.ForFrame(_factory, frame).Decode(_factory, frame);
     }
 
     private static SafeFileHandle OpenFile(string path) => File.OpenHandle(
@@ -218,9 +205,6 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
 
         return extensions;
     }
-
-    IImageExport IRasterDecoder.OpenExport(string path, CancellationToken cancellationToken) =>
-        OpenExport(path, cancellationToken);
 
     IOpenedImage IRasterDecoder.Open(string path) => Open(path);
 

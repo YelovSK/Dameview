@@ -1,7 +1,7 @@
 using System.Drawing;
 using BenchmarkDotNet.Attributes;
+using Dameview.Settings;
 using Dameview.UI;
-using Dameview.UI.Panels;
 using Dameview.Win32.Input;
 
 namespace Dameview.Benchmarks.Micro;
@@ -113,7 +113,7 @@ public class FrameBenchmarks
     }
 
     private static PointF ImageCenter => new(
-        (Window.Width - GalleryPanel.DefaultSizeDips) / 2.0f,
+        (Window.Width - AppSettings.DefaultGallerySizeDips) / 2.0f,
         (ViewerUi.TitleBarHeightDips + Window.Height) / 2.0f);
 
     // With Ctrl, the wheel zooms even where it would otherwise switch images.
@@ -129,6 +129,6 @@ public class FrameBenchmarks
     }
 
     private static PointF GalleryPoint(float along) => new(
-        Window.Width - GalleryPanel.DefaultSizeDips / 2.0f,
+        Window.Width - AppSettings.DefaultGallerySizeDips / 2.0f,
         ViewerUi.TitleBarHeightDips + (along * (Window.Height - ViewerUi.TitleBarHeightDips - 1)));
 }

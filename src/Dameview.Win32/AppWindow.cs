@@ -151,11 +151,11 @@ internal sealed unsafe class AppWindow : IDisposable
         NativeMethods.SetDwmWindowAttribute(
             (HWND)Handle,
             DWMWINDOWATTRIBUTE.DWMWA_CAPTION_COLOR,
-            ToColorRef(captionColor));
+            ColorTranslator.ToWin32(captionColor));
         NativeMethods.SetDwmWindowAttribute(
             (HWND)Handle,
             DWMWINDOWATTRIBUTE.DWMWA_TEXT_COLOR,
-            ToColorRef(textColor));
+            ColorTranslator.ToWin32(textColor));
     }
 
     internal void SetTitle(string title)
@@ -490,12 +490,8 @@ internal sealed unsafe class AppWindow : IDisposable
 
     public void Dispose()
     {
-        if (Handle != 0)
-        {
-            // Sends WM_DESTROY synchronously, which is where the drop target is revoked.
-            DestroyWindow((HWND)Handle);
-            Handle = 0;
-        }
+        // Sends WM_DESTROY synchronously, which is where the drop target is revoked.
+        Close();
 
         if (_oleInitialized)
         {
@@ -865,16 +861,13 @@ internal sealed unsafe class AppWindow : IDisposable
                 var data = (WindowCopyData.Data*)(nint)lParam;
                 if (data is null
                     || data->ByteCount % sizeof(char) != 0
-                    || data->ByteCount > (uint)int.MaxValue * sizeof(char)
                     || (data->ByteCount > 0 && data->DataPointer == 0))
                 {
                     return default;
                 }
 
                 int characterCount = checked((int)(data->ByteCount / sizeof(char)));
-                string copyDataText = characterCount == 0
-                    ? string.Empty
-                    : new string((char*)data->DataPointer, 0, characterCount);
+                string copyDataText = new string((char*)data->DataPointer, 0, characterCount);
                 CopyDataReceived?.Invoke(data->DataId, copyDataText);
                 return (LRESULT)1;
 
@@ -965,9 +958,4 @@ internal sealed unsafe class AppWindow : IDisposable
     private static int GetLowWord(nint value) => unchecked((short)(long)value);
 
     private static int GetHighWord(nint value) => unchecked((short)((long)value >> 16));
-
-    private static int ToColorRef(Color color)
-    {
-        return color.R | (color.G << 8) | (color.B << 16);
-    }
 }

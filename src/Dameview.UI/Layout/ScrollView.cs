@@ -23,7 +23,7 @@ internal sealed class ScrollView : UiElement
     }
 
     internal float ScrollOffset => _scrollOffset.Offset;
-    internal bool IsScrollbarVisible => HasOverflow;
+    internal bool IsScrollbarVisible => _scrollbar.HasOverflow;
     internal RectangleF ScrollbarThumbBounds => _scrollbar.ThumbBounds;
     internal float RevealMargin { get; init; }
     internal override bool PreservesFocusOnPointerPress => true;
@@ -119,7 +119,6 @@ internal sealed class ScrollView : UiElement
         return continues;
     }
 
-    private bool HasOverflow => MathF.Max(0.0f, _contentHeight - Bounds.Height) > 0.0f;
     private void ArrangeContent(SizeF viewportSize, float contentWidth)
     {
         _content.Arrange(new RectangleF(

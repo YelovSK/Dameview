@@ -23,7 +23,7 @@ public sealed class WicImageTileSourceTests
             using IImageTileSource tiles = WicImageTileSource.Open(path);
             using IImageTileDecoder tileDecoder = tiles.CreateTileDecoder();
             using var decoder = new WicDecoder();
-            DecodedImage fullImage = decoder.Decode(path);
+            DecodedImage fullImage = decoder.Decode(new MemoryStream(File.ReadAllBytes(path)));
             using WicDecoder.OpenedImage opened = decoder.Open(path);
             using DecodedImageUpload upload = opened.DecodeUpload();
             Assert.AreEqual(fullImage.Width, upload.Width);

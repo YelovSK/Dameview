@@ -168,20 +168,6 @@ internal sealed class StackPanel : UiElement
         return total;
     }
 
-    private int CountVisibleChildren()
-    {
-        int count = 0;
-        for (int index = 0; index < Children.Count; index++)
-        {
-            if (Children[index].IsVisible)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
     private float GetChildLength(UiElement child, float equalLength) =>
         Distribution == StackPanelDistribution.Equal
             ? equalLength

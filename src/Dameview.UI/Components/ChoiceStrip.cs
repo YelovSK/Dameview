@@ -12,8 +12,7 @@ namespace Dameview.UI.Components;
 /// <summary>
 /// A row of choices with exactly one selected. Like a radio group, only the selected segment
 /// takes focus, and the arrow keys move the selection. The selection highlight slides from
-/// one segment to the next. Subclasses draw the background and highlight, and may restyle the
-/// segments too.
+/// one segment to the next. Subclasses draw the background and highlight.
 /// </summary>
 internal abstract class ChoiceStrip<T> : UiElement
 {
@@ -88,25 +87,6 @@ internal abstract class ChoiceStrip<T> : UiElement
 
     /// <summary>Draws behind the segments, including the selection highlight at its current place.</summary>
     protected abstract void DrawBackground(in UiDrawContext context, RectangleF selection);
-
-    protected virtual void DrawSegment(
-        in UiDrawContext context,
-        RectangleF bounds,
-        string label,
-        bool selected,
-        float hoverAmount)
-    {
-        // Hover only brightens the label, so it never stacks with the selection highlight.
-        Color4 color = selected
-            ? context.Palette.PrimaryText
-            : Color4.Lerp(context.Palette.SecondaryText, context.Palette.PrimaryText, hoverAmount);
-        context.DrawText(
-            label,
-            LabelFont,
-            new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height),
-            color,
-            DrawTextOptions.Clip);
-    }
 
     private int FindIndex(T value)
     {
@@ -187,12 +167,19 @@ internal abstract class ChoiceStrip<T> : UiElement
 
         protected override SizeF MeasureCore(SizeF availableSize) => new(SegmentWidth, owner._segmentHeight);
 
-        protected override void DrawCore(in UiDrawContext context) => owner.DrawSegment(
-            context,
-            new RectangleF(PointF.Empty, Bounds.Size),
-            owner._choices[index].Label,
-            HasVisualState(UiVisualState.Selected),
-            HoverAmount);
+        protected override void DrawCore(in UiDrawContext context)
+        {
+            // Hover only brightens the label, so it never stacks with the selection highlight.
+            Color4 color = HasVisualState(UiVisualState.Selected)
+                ? context.Palette.PrimaryText
+                : Color4.Lerp(context.Palette.SecondaryText, context.Palette.PrimaryText, HoverAmount);
+            context.DrawText(
+                owner._choices[index].Label,
+                LabelFont,
+                new Rect(0.0f, 0.0f, Bounds.Width, Bounds.Height),
+                color,
+                DrawTextOptions.Clip);
+        }
 
         // A click lands on an unselected segment, which can't hold focus until it is selected.
         protected override void Activate() => owner.Select(index, notify: true, moveFocus: true);

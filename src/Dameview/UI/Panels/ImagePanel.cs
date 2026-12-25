@@ -319,11 +319,6 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
             case WindowPointerEventKind.Released when _pointerPressed:
                 _pointerPressed = false;
-                if (!_animator.IsPanning)
-                {
-                    return new UiPointerResult(Consumed: true);
-                }
-
                 _animator.EndPan();
                 return new UiPointerResult(Consumed: true);
 

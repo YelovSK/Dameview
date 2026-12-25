@@ -12,6 +12,7 @@ internal sealed class Toggle : InteractiveControl
     private static readonly Motion SwitchMotion = new(0.32, 0.5);
     private static readonly UiFont LabelFont = new(UiDesign.BodyFontSize);
 
+    private readonly string _label;
     private readonly Action<bool> _changed;
     // 0 when off and 1 when on; slides the thumb and blends the track color in between.
     private readonly AnimatedFloat _onAmount;
@@ -22,14 +23,13 @@ internal sealed class Toggle : InteractiveControl
         bool value,
         Action<bool> changed)
     {
-        Label = label;
+        _label = label;
         _value = value;
         _onAmount = Animate(value ? 1.0f : 0.0f, SwitchMotion);
         _changed = changed;
         SetVisualState(UiVisualState.Selected, value);
     }
 
-    internal string Label { get; set; }
     internal bool Value
     {
         get => _value;
@@ -60,7 +60,7 @@ internal sealed class Toggle : InteractiveControl
         DrawHoverAndPress(context);
 
         context.DrawText(
-            Label,
+            _label,
             LabelFont,
             new Rect(12.0f, 0.0f, MathF.Max(12.0f, width - 56.0f), height),
             IsEnabled ? context.Palette.PrimaryText : context.Palette.SecondaryText,

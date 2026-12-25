@@ -5,7 +5,6 @@ using Dameview.UI.Foundation;
 
 namespace Dameview.UI.Layout;
 
-// Symmetrically divides its bounds between two workspace children.
 internal sealed class SplitPanel : UiElement, ISplitResizerTarget
 {
     internal const float MinimumPaneSizeDips = 120.0f;

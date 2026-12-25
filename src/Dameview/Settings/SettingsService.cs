@@ -97,7 +97,7 @@ internal sealed class SettingsService : IDisposable
             _watcher.Created += ScheduleReload;
             _watcher.Deleted += ScheduleReload;
             _watcher.Renamed += ScheduleReload;
-            _watcher.Error += (_, _) => ScheduleReload();
+            _watcher.Error += (_, _) => ScheduleReload(_reloadDelay);
             _watcher.EnableRaisingEvents = true;
             if (!File.Exists(_path))
             {
@@ -202,7 +202,7 @@ internal sealed class SettingsService : IDisposable
             // Editors may briefly truncate, lock, or replace the file while saving.
             if (++_readAttempts < 4)
             {
-                ScheduleRetry();
+                ScheduleReload(_retryDelay);
                 return;
             }
 
@@ -239,17 +239,7 @@ internal sealed class SettingsService : IDisposable
 
     private void ScheduleReload(object sender, FileSystemEventArgs args)
     {
-        ScheduleReload();
-    }
-
-    private void ScheduleReload()
-    {
         ScheduleReload(_reloadDelay);
-    }
-
-    private void ScheduleRetry()
-    {
-        ScheduleReload(_retryDelay);
     }
 
     private void ScheduleReload(TimeSpan delay)

@@ -26,6 +26,5 @@ internal interface IOpenedImage : IDisposable
     /// </summary>
     public bool ReadIntoMemory(CancellationToken cancellationToken = default);
 
-    /// <summary>Decodes the pixels into a disposable upload buffer.</summary>
     public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default);
 }

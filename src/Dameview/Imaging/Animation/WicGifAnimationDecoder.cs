@@ -40,7 +40,7 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
         int height)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame((uint)index);
-        DecodedImage image = DecodePixels(factory, frame, color);
+        DecodedImage image = color.Decode(factory, frame);
         int frameWidth = image.Width;
         int frameHeight = image.Height;
 

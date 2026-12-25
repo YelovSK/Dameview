@@ -51,7 +51,6 @@ internal sealed class UiRoot
     /// <summary>Whether animations play or jump straight to their end.</summary>
     internal bool AnimationsEnabled { get; set; } = true;
 
-    /// <summary>Updates the root DPI and invalidates layout when it changes.</summary>
     internal void SetDpi(float dpi)
     {
         if (Dpi == dpi)
@@ -182,7 +181,7 @@ internal sealed class UiRoot
         if (input.Kind == WindowPointerEventKind.Pressed)
         {
             // Like a menu, a keyboard capture ends on a press anywhere else.
-            if (KeyboardCaptor is { } captor && !IsWithin(target, captor))
+            if (KeyboardCaptor is { } captor && !UiElement.IsWithin(target, captor))
             {
                 ReleaseKeyboard(captor);
             }
@@ -201,7 +200,7 @@ internal sealed class UiRoot
         }
 
         bool consumed = RoutePointer(target, input);
-        if (input.Kind is WindowPointerEventKind.Released or WindowPointerEventKind.Cancelled)
+        if (input.Kind == WindowPointerEventKind.Released)
         {
             target?.SetVisualState(UiVisualState.Pressed, false);
         }
@@ -221,7 +220,6 @@ internal sealed class UiRoot
         return _content.HitTest(position) is { } hit && hit.IsWindowDragArea(hit.ToLocal(position));
     }
 
-    /// <summary>Cancels the current pointer capture, if any.</summary>
     internal void CancelPointer()
     {
         UiElement? captured = CapturedElement;
@@ -247,12 +245,12 @@ internal sealed class UiRoot
     /// <summary>Ends pointer interaction with a subtree, such as one whose content was swapped under the pointer.</summary>
     internal void CancelPointerWithin(UiElement subtree)
     {
-        if (IsWithin(CapturedElement, subtree))
+        if (UiElement.IsWithin(CapturedElement, subtree))
         {
             CancelPointer();
         }
 
-        if (IsWithin(_hoveredElement, subtree))
+        if (UiElement.IsWithin(_hoveredElement, subtree))
         {
             SetHovered(null);
             UpdateCursor();
@@ -262,12 +260,12 @@ internal sealed class UiRoot
     internal void DisconnectSubtree(UiElement subtree)
     {
         CancelPointerWithin(subtree);
-        if (IsWithin(FocusedElement, subtree))
+        if (UiElement.IsWithin(FocusedElement, subtree))
         {
             SetFocus(null);
         }
 
-        if (KeyboardCaptor is { } captor && IsWithin(captor, subtree))
+        if (KeyboardCaptor is { } captor && UiElement.IsWithin(captor, subtree))
         {
             ReleaseKeyboard(captor);
         }
@@ -345,7 +343,7 @@ internal sealed class UiRoot
             return true;
         }
 
-        bool focusInScope = IsWithin(FocusedElement, scope);
+        bool focusInScope = UiElement.IsWithin(FocusedElement, scope);
         for (UiElement? element = FocusedElement; element is not null; element = element.Parent)
         {
             if (element.OnKeyEvent(input))
@@ -567,7 +565,7 @@ internal sealed class UiRoot
     /// <summary>For an element whose tooltip changed while the pointer may be resting on it.</summary>
     internal void RefreshToolTip(UiElement element)
     {
-        if (IsWithin(_hoveredElement, element))
+        if (UiElement.IsWithin(_hoveredElement, element))
         {
             ToolTipTargetChanged?.Invoke(_hoveredElement);
         }
@@ -614,19 +612,6 @@ internal sealed class UiRoot
         }
 
         return element;
-    }
-
-    private static bool IsWithin(UiElement? element, UiElement subtree)
-    {
-        for (; element is not null; element = element.Parent)
-        {
-            if (ReferenceEquals(element, subtree))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Moves focus to the next element in the scope, or into it from outside.</summary>

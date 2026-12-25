@@ -40,9 +40,6 @@ internal sealed class PopupHost : UiElement
 
     private void Show(UiElement anchor, PointF? anchorPoint, UiElement content, Action closed)
     {
-        ArgumentNullException.ThrowIfNull(anchor);
-        ArgumentNullException.ThrowIfNull(content);
-        ArgumentNullException.ThrowIfNull(closed);
         RemoveContent(invokeClosed: true);
         _anchor = anchor;
         _anchorPoint = anchorPoint;
@@ -216,11 +213,6 @@ internal sealed class PopupHost : UiElement
         {
             _content?.Measure(availableSize);
             return availableSize;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            _content?.Arrange(new RectangleF(PointF.Empty, finalSize));
         }
 
         protected override bool HitTestCore(PointF position) => false;

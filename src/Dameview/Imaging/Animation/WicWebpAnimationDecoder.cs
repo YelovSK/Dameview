@@ -9,18 +9,8 @@ internal sealed class WicWebpAnimationDecoder : WicAnimationDecoder
     public override bool CanDecode(string path) =>
         string.Equals(Path.GetExtension(path), ".webp", StringComparison.OrdinalIgnoreCase);
 
-    protected override int ReadLoopCount(IWICBitmapDecoder decoder)
-    {
-        try
-        {
-            using IWICMetadataQueryReader metadata = decoder.MetadataQueryReader;
-            return Convert.ToInt32(metadata.GetMetadataByName("/anim/{ushort=1}").Value, CultureInfo.InvariantCulture);
-        }
-        catch (Exception exception) when (IsMetadataError(exception))
-        {
-            return 1;
-        }
-    }
+    protected override int ReadLoopCount(IWICBitmapDecoder decoder) =>
+        ReadLoopCount(decoder, "/anim/{ushort=1}");
 
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
@@ -30,7 +20,7 @@ internal sealed class WicWebpAnimationDecoder : WicAnimationDecoder
         for (uint index = 0; index < decoder.FrameCount; index++)
         {
             using IWICBitmapFrameDecode frame = decoder.GetFrame(index);
-            DecodedImage image = DecodePixels(factory, frame, color);
+            DecodedImage image = color.Decode(factory, frame);
 
             int duration = 0;
             if (decoder.FrameCount > 1)

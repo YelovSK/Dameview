@@ -118,7 +118,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         _splitView = new SplitView(
             _workspaceView,
             _galleryPanel,
-            initialDividerOffsetDips: GalleryPanel.DefaultSizeDips);
+            initialDividerOffsetDips: AppSettings.DefaultGallerySizeDips);
         _splitView.ResizeCompleted += () => app.UpdateSettings(
             settings => settings with { GallerySizeDips = _splitView.DividerOffsetDips });
         _modalHost = new ModalHost();
@@ -227,7 +227,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         {
             // Rebuilding the layout also ends any maximize.
             _workspaceView.ApplyLayout(_workspace.Root, change.OpeningSplit);
-            ApplyTitleBar();
         }
         else if (change.RatiosChanged)
         {

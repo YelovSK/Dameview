@@ -12,18 +12,8 @@ internal sealed class WicJxlAnimationDecoder : WicAnimationDecoder
     public override bool CanDecode(string path) =>
         string.Equals(Path.GetExtension(path), ".jxl", StringComparison.OrdinalIgnoreCase);
 
-    protected override int ReadLoopCount(IWICBitmapDecoder decoder)
-    {
-        try
-        {
-            using IWICMetadataQueryReader metadata = decoder.MetadataQueryReader;
-            return Convert.ToInt32(metadata.GetMetadataByName(AnimationMetadata + "/{ushort=1}").Value, CultureInfo.InvariantCulture);
-        }
-        catch (Exception exception) when (IsMetadataError(exception))
-        {
-            return 1;
-        }
-    }
+    protected override int ReadLoopCount(IWICBitmapDecoder decoder) =>
+        ReadLoopCount(decoder, AnimationMetadata + "/{ushort=1}");
 
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
@@ -49,7 +39,7 @@ internal sealed class WicJxlAnimationDecoder : WicAnimationDecoder
         for (uint index = 0; index < decoder.FrameCount; index++)
         {
             using IWICBitmapFrameDecode frame = decoder.GetFrame(index);
-            DecodedImage image = DecodePixels(factory, frame, color);
+            DecodedImage image = color.Decode(factory, frame);
 
             var duration = TimeSpan.FromMilliseconds(100);
             if (numerator > 0 && denominator > 0)

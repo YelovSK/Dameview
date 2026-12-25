@@ -40,33 +40,8 @@ internal sealed class FolderNavigator
     internal FolderEntry? CurrentEntry => _currentIndex >= 0 ? _files[_currentIndex].Metadata : null;
 
     /// <summary>Where the current file is in <see cref="Entries"/>, or null when it is not listed there.</summary>
-    internal int? CurrentPosition
-    {
-        get
-        {
-            if (CurrentEntry is null)
-            {
-                return null;
-            }
-
-            int position = _matches is null ? _currentIndex : Array.BinarySearch(_matches, _currentIndex);
-            if (position < 0)
-            {
-                return null;
-            }
-
-            int unlisted = 0;
-            for (int earlier = 0; earlier < position; earlier++)
-            {
-                if (_files[FileIndex(earlier)].Metadata is null)
-                {
-                    unlisted++;
-                }
-            }
-
-            return position - unlisted;
-        }
-    }
+    internal int? CurrentPosition =>
+        CurrentEntry is { } current && Array.IndexOf(Entries, current) is >= 0 and int position ? position : null;
 
     internal void Clear() => SetFiles([], null);
 

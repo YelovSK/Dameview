@@ -67,9 +67,6 @@ internal readonly struct GalleryLayout
 
     internal float MaximumScrollOffset => MathF.Max(0.0f, ContentLength - ViewportLength);
 
-    /// <summary>An item's size in the caller's coordinates.</summary>
-    internal SizeF ItemSize => Transpose(LayoutItemSize);
-
     /// <summary>How far one item reaches along the scroll direction, whichever way that runs.</summary>
     internal float ItemScrollExtent => LayoutItemSize.Height;
 
@@ -202,10 +199,6 @@ internal readonly struct GalleryLayout
     private PointF Transpose(PointF point) => _orientation == UiOrientation.Vertical
         ? point
         : new PointF(point.Y, point.X);
-
-    private SizeF Transpose(SizeF size) => _orientation == UiOrientation.Vertical
-        ? size
-        : new SizeF(size.Height, size.Width);
 
     private RectangleF Transpose(RectangleF bounds) => _orientation == UiOrientation.Vertical
         ? bounds

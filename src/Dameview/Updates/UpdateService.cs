@@ -74,11 +74,6 @@ internal sealed class UpdateService
 
     private void Check(bool inBackground)
     {
-        if (_currentVersion is null)
-        {
-            return;
-        }
-
         SetState(new UpdateState.Checking());
         Log.Debug("Updates", "Checking for updates.");
         RunInBackground<ReleaseResult>(

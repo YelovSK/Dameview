@@ -575,10 +575,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
         WorkspaceSplit parent = FindParent(Root, node)
             ?? throw new InvalidOperationException("The node does not belong to this workspace.");
-        if (!parent.ReplaceChild(node, replacement))
-        {
-            throw new InvalidOperationException("The parent does not contain the node.");
-        }
+        parent.ReplaceChild(node, replacement);
     }
 
     private static WorkspaceSplit? FindParent(WorkspaceNode current, WorkspaceNode child)

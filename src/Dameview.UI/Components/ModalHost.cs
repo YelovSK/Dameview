@@ -46,8 +46,6 @@ internal sealed class ModalHost : UiElement
 
     internal void Show(ModalContent content, Action dismiss)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        ArgumentNullException.ThrowIfNull(dismiss);
         Root?.ClearPointer();
         if (Content is not null && !ReferenceEquals(Content, content))
         {
@@ -210,19 +208,7 @@ internal sealed class ModalHost : UiElement
                 MathF.Min(Content.PreferredSize.Width, availableSize.Width),
                 MathF.Min(Content.PreferredSize.Height, availableSize.Height));
             Content.Measure(contentSize);
-            return new SizeF(
-                MathF.Min(Content.PreferredSize.Width, availableSize.Width),
-                MathF.Min(Content.PreferredSize.Height, availableSize.Height));
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            if (Content is null)
-            {
-                return;
-            }
-
-            Content.Arrange(new RectangleF(PointF.Empty, finalSize));
+            return contentSize;
         }
 
         protected override void DrawCore(in UiDrawContext context)

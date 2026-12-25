@@ -91,7 +91,9 @@ public sealed class GalleryLayoutTests
 
         // The breadth a column grows to is shared; only the fixed extent differs, because
         // each orientation takes it from a different column of the thumbnail size table.
-        Assert.AreEqual(vertical.ItemSize.Width, horizontal.ItemSize.Height);
+        SizeF verticalSize = vertical.GetItemBounds(0, 0.0f).Size;
+        SizeF horizontalSize = horizontal.GetItemBounds(0, 0.0f).Size;
+        Assert.AreEqual(verticalSize.Width, horizontalSize.Height);
         Assert.AreEqual(
             vertical.HitTest(new PointF(20.0f, 30.0f), 0.0f),
             horizontal.HitTest(new PointF(30.0f, 20.0f), 0.0f));
@@ -99,10 +101,10 @@ public sealed class GalleryLayoutTests
         RectangleF item = horizontal.GetItemBounds(1, 0.0f);
         Assert.AreEqual(1, horizontal.HitTest(new PointF(item.X + 1.0f, item.Y + 1.0f), 0.0f));
 
-        Assert.AreEqual(vertical.ItemSize.Height, vertical.ItemScrollExtent);
-        Assert.AreEqual(horizontal.ItemSize.Width, horizontal.ItemScrollExtent);
+        Assert.AreEqual(verticalSize.Height, vertical.ItemScrollExtent);
+        Assert.AreEqual(horizontalSize.Width, horizontal.ItemScrollExtent);
         Assert.AreNotEqual(
-            horizontal.ItemSize.Height,
+            horizontalSize.Height,
             horizontal.ItemScrollExtent,
             "The across-the-strip size stretches with the panel and is not the scroll pitch.");
     }
@@ -113,7 +115,7 @@ public sealed class GalleryLayoutTests
         GalleryLayout layout = Create(10, width: 10.0f);
 
         Assert.AreEqual(1, layout.ColumnCount);
-        Assert.AreEqual(0.0f, layout.ItemSize.Width);
+        Assert.AreEqual(0.0f, layout.GetItemBounds(0, 0.0f).Size.Width);
     }
     // A sweep rather than a handful of sizes, because the arithmetic that places an item and
     // the arithmetic that hit-tests one are written separately and must agree everywhere.

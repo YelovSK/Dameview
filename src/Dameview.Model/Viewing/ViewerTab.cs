@@ -1,6 +1,5 @@
 namespace Dameview.Viewing;
 
-// Owns one viewing session.
 internal sealed class ViewerTab : IDisposable
 {
     private bool _disposed;

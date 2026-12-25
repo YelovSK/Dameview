@@ -17,7 +17,6 @@ internal interface IRasterCodec
     public IImageTileSource OpenTiledImage(string path);
 
     /// <summary>Determines whether an animation decoder is available for the path.</summary>
-    /// <returns><see langword="true"/> when <see cref="OpenAnimation"/> can be used.</returns>
     public bool SupportsAnimation(string path);
 
     /// <summary>Opens an animation session. The caller owns the returned session.</summary>

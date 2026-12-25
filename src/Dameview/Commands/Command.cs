@@ -59,9 +59,6 @@ internal sealed class Command
     internal string Label { get; }
     internal CommandScope Scope { get; }
     internal IReadOnlyList<ViewerCommandShortcut> DefaultShortcuts { get; }
-    /// <summary>
-    /// Whether holding its shortcut runs it again and again.
-    /// </summary>
     internal bool RepeatsWhileHeld { get; }
 
     internal bool CanExecute(ICommandHost host, CommandContext context) => _canExecute(host, context);

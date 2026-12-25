@@ -8,7 +8,6 @@ using Vortice.Mathematics;
 
 namespace Dameview.UI.Workspace;
 
-/// <summary>One tab in a <see cref="ViewerTabStrip"/>.</summary>
 internal sealed class ViewerTabView : UiElement
 {
     private const float AlwaysShowCloseWidthDips = 120.0f;
@@ -88,7 +87,6 @@ internal sealed class ViewerTabView : UiElement
         }
     }
 
-    /// <summary>Draws a tab's label and close button.</summary>
     internal static void Draw(
         in UiDrawContext context,
         string label,

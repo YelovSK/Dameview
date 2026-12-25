@@ -34,8 +34,6 @@ internal sealed class GalleryGrid : UiElement, IDisposable
     // A scratch buffer, empty between calls. It is a field only so that refreshing on every
     // scrolled frame reuses its capacity instead of allocating a set per frame.
     private readonly HashSet<string> _visiblePaths = [with(StringComparer.OrdinalIgnoreCase)];
-    // A ConditionalWeakTable could tie these states to tab reachability, but explicit
-    // disposal keeps this ownership visible and deterministic.
     private readonly Dictionary<ViewerTab, GalleryGridState> _tabStates = [];
     private GalleryGridState _state = new();
     private GalleryThumbnailSize _thumbnailSize = GalleryThumbnailSize.Medium;

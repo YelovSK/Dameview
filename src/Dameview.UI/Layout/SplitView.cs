@@ -14,14 +14,9 @@ internal enum SplitViewEdge
 
 internal sealed class SplitView : UiElement, ISplitResizerTarget
 {
-    internal const float MinimumPaneSizeDips = UiDesign.MinimumPaneSize;
-    private const float SplitterSize = 8.0f;
-
     private readonly UiElement _firstPane;
     private readonly UiElement _secondPane;
     private readonly SplitResizer _resizer;
-    private RectangleF _firstPaneBounds;
-    private RectangleF _secondPaneBounds;
 
     internal SplitView(
         UiElement firstPane,
@@ -47,8 +42,8 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
     internal event Action? ResizeCompleted;
 
     internal SplitViewEdge Edge { get; private set; }
-    internal RectangleF FirstPaneBounds => _firstPaneBounds;
-    internal RectangleF SecondPaneBounds => _secondPaneBounds;
+    internal RectangleF FirstPaneBounds { get; private set; }
+    internal RectangleF SecondPaneBounds { get; private set; }
     internal float DividerOffsetDips { get; private set; }
     internal bool IsHorizontal => Edge is SplitViewEdge.Left or SplitViewEdge.Right;
 
@@ -65,23 +60,23 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
     protected override SizeF MeasureCore(SizeF availableSize)
     {
         CalculateBounds(availableSize);
-        _firstPane.Measure(_firstPaneBounds.Size);
-        _secondPane.Measure(_secondPaneBounds.Size);
+        _firstPane.Measure(FirstPaneBounds.Size);
+        _secondPane.Measure(SecondPaneBounds.Size);
         return availableSize;
     }
 
     protected override void ArrangeCore(SizeF finalSize)
     {
         CalculateBounds(finalSize);
-        _firstPane.Arrange(_firstPaneBounds);
-        _secondPane.Arrange(_secondPaneBounds);
+        _firstPane.Arrange(FirstPaneBounds);
+        _secondPane.Arrange(SecondPaneBounds);
         _resizer.Arrange(GetResizerBounds());
     }
 
     internal void SetDividerOffset(float offset)
     {
         float previous = DividerOffsetDips;
-        DividerOffsetDips = MathF.Max(offset, MinimumPaneSizeDips);
+        DividerOffsetDips = MathF.Max(offset, SplitPanel.MinimumPaneSizeDips);
         if (DividerOffsetDips != previous)
         {
             InvalidateLayout();
@@ -103,8 +98,8 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
     {
         if (!_secondPane.IsVisible)
         {
-            _firstPaneBounds = new RectangleF(PointF.Empty, size);
-            _secondPaneBounds = RectangleF.Empty;
+            FirstPaneBounds = new RectangleF(PointF.Empty, size);
+            SecondPaneBounds = RectangleF.Empty;
             return;
         }
 
@@ -113,38 +108,38 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
         float paneMargin = IsHorizontal ? _secondPane.Margin.Horizontal : _secondPane.Margin.Vertical;
         float usableAxis = (IsHorizontal ? size.Width : size.Height)
             - 2.0f * margin
-            - SplitterSize
+            - SplitPanel.SplitterSizeDips
             - paneMargin;
-        float maximumSplitSize = MathF.Max(MinimumPaneSizeDips, usableAxis - MinimumPaneSizeDips);
-        float splitSize = Math.Clamp(DividerOffsetDips, MinimumPaneSizeDips, maximumSplitSize);
+        float maximumSplitSize = MathF.Max(SplitPanel.MinimumPaneSizeDips, usableAxis - SplitPanel.MinimumPaneSizeDips);
+        float splitSize = Math.Clamp(DividerOffsetDips, SplitPanel.MinimumPaneSizeDips, maximumSplitSize);
         float slotSize = splitSize + paneMargin;
         // How far from its edge the first pane ends. The second pane keeps its size and
         // sits just beyond that, so while collapsing it slides out past the window edge.
-        float reserved = (margin + slotSize + SplitterSize) * _secondPane.LayoutPresence;
-        float secondPaneStart = reserved - SplitterSize - slotSize;
+        float reserved = (margin + slotSize + SplitPanel.SplitterSizeDips) * _secondPane.LayoutPresence;
+        float secondPaneStart = reserved - SplitPanel.SplitterSizeDips - slotSize;
 
         float secondPaneWidth = IsHorizontal ? slotSize : MathF.Max(0.0f, size.Width - 2.0f * margin);
         float secondPaneHeight = IsHorizontal ? MathF.Max(0.0f, size.Height - 2.0f * margin) : slotSize;
         switch (Edge)
         {
             case SplitViewEdge.Right:
-                _secondPaneBounds = new RectangleF(size.Width - secondPaneStart - secondPaneWidth, margin, secondPaneWidth, secondPaneHeight);
-                _firstPaneBounds = new RectangleF(0.0f, 0.0f, MathF.Max(0.0f, size.Width - reserved), size.Height);
+                SecondPaneBounds = new RectangleF(size.Width - secondPaneStart - secondPaneWidth, margin, secondPaneWidth, secondPaneHeight);
+                FirstPaneBounds = new RectangleF(0.0f, 0.0f, MathF.Max(0.0f, size.Width - reserved), size.Height);
                 break;
 
             case SplitViewEdge.Left:
-                _secondPaneBounds = new RectangleF(secondPaneStart, margin, secondPaneWidth, secondPaneHeight);
-                _firstPaneBounds = new RectangleF(reserved, 0.0f, MathF.Max(0.0f, size.Width - reserved), size.Height);
+                SecondPaneBounds = new RectangleF(secondPaneStart, margin, secondPaneWidth, secondPaneHeight);
+                FirstPaneBounds = new RectangleF(reserved, 0.0f, MathF.Max(0.0f, size.Width - reserved), size.Height);
                 break;
 
             case SplitViewEdge.Top:
-                _secondPaneBounds = new RectangleF(margin, secondPaneStart, secondPaneWidth, secondPaneHeight);
-                _firstPaneBounds = new RectangleF(0.0f, reserved, size.Width, MathF.Max(0.0f, size.Height - reserved));
+                SecondPaneBounds = new RectangleF(margin, secondPaneStart, secondPaneWidth, secondPaneHeight);
+                FirstPaneBounds = new RectangleF(0.0f, reserved, size.Width, MathF.Max(0.0f, size.Height - reserved));
                 break;
 
             case SplitViewEdge.Bottom:
-                _secondPaneBounds = new RectangleF(margin, size.Height - secondPaneStart - secondPaneHeight, secondPaneWidth, secondPaneHeight);
-                _firstPaneBounds = new RectangleF(0.0f, 0.0f, size.Width, MathF.Max(0.0f, size.Height - reserved));
+                SecondPaneBounds = new RectangleF(margin, size.Height - secondPaneStart - secondPaneHeight, secondPaneWidth, secondPaneHeight);
+                FirstPaneBounds = new RectangleF(0.0f, 0.0f, size.Width, MathF.Max(0.0f, size.Height - reserved));
                 break;
 
             default:
@@ -154,7 +149,7 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
 
     private RectangleF GetResizerBounds()
     {
-        if (_secondPaneBounds == RectangleF.Empty)
+        if (SecondPaneBounds == RectangleF.Empty)
         {
             return RectangleF.Empty;
         }
@@ -162,13 +157,13 @@ internal sealed class SplitView : UiElement, ISplitResizerTarget
         return Edge switch
         {
             SplitViewEdge.Right => new RectangleF(
-                _secondPaneBounds.X - SplitterSize, _secondPaneBounds.Y, SplitterSize, _secondPaneBounds.Height),
+                SecondPaneBounds.X - SplitPanel.SplitterSizeDips, SecondPaneBounds.Y, SplitPanel.SplitterSizeDips, SecondPaneBounds.Height),
             SplitViewEdge.Left => new RectangleF(
-                _secondPaneBounds.Right, _secondPaneBounds.Y, SplitterSize, _secondPaneBounds.Height),
+                SecondPaneBounds.Right, SecondPaneBounds.Y, SplitPanel.SplitterSizeDips, SecondPaneBounds.Height),
             SplitViewEdge.Top => new RectangleF(
-                _secondPaneBounds.X, _secondPaneBounds.Bottom, _secondPaneBounds.Width, SplitterSize),
+                SecondPaneBounds.X, SecondPaneBounds.Bottom, SecondPaneBounds.Width, SplitPanel.SplitterSizeDips),
             SplitViewEdge.Bottom => new RectangleF(
-                _secondPaneBounds.X, _secondPaneBounds.Y - SplitterSize, _secondPaneBounds.Width, SplitterSize),
+                SecondPaneBounds.X, SecondPaneBounds.Y - SplitPanel.SplitterSizeDips, SecondPaneBounds.Width, SplitPanel.SplitterSizeDips),
             _ => RectangleF.Empty,
         };
     }

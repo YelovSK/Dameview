@@ -34,7 +34,7 @@ internal sealed class Scrollbar : UiElement
         _viewportExtent * _viewportExtent / MathF.Max(_contentExtent, 1.0f),
         MathF.Min(ThumbMinimumHeight, TrackHeight),
         TrackHeight);
-    internal RectangleF ThumbBounds => GetThumbBounds();
+    internal RectangleF ThumbBounds => FromLayoutBounds(GetLayoutThumbBounds());
 
     private bool IsDragging
     {
@@ -111,7 +111,7 @@ internal sealed class Scrollbar : UiElement
             context.Palette.Accent,
             drag);
         context.FillRoundedRectangle(
-            new RoundedRectangle(GetThumbBounds(), 4.0f, 4.0f),
+            new RoundedRectangle(ThumbBounds, 4.0f, 4.0f),
             thumbColor,
             float.Lerp(float.Lerp(0.7f, 0.9f, hover), 0.95f, drag));
     }
@@ -148,8 +148,6 @@ internal sealed class Scrollbar : UiElement
     }
 
     private float MaximumOffset => MathF.Max(0.0f, _contentExtent - _viewportExtent);
-
-    private RectangleF GetThumbBounds() => FromLayoutBounds(GetLayoutThumbBounds());
 
     private RectangleF GetLayoutThumbBounds()
     {

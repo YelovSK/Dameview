@@ -148,32 +148,26 @@ internal sealed class FileLogSink : IDisposable
     {
         DateTime firstRetainedDate = currentDate.Date.AddDays(-(RetentionDays - 1));
         string searchPattern = $"{_filePrefix}-*{_fileExtension}";
-        try
+        foreach (string path in Directory.EnumerateFiles(_directory, searchPattern))
         {
-            foreach (string path in Directory.EnumerateFiles(_directory, searchPattern))
+            string fileName = Path.GetFileNameWithoutExtension(path);
+            string dateText = fileName[(_filePrefix.Length + 1)..];
+            if (DateTime.TryParseExact(
+                    dateText,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out DateTime fileDate)
+                && fileDate.Date < firstRetainedDate)
             {
-                string fileName = Path.GetFileNameWithoutExtension(path);
-                string dateText = fileName[(_filePrefix.Length + 1)..];
-                if (DateTime.TryParseExact(
-                        dateText,
-                        "yyyy-MM-dd",
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.None,
-                        out DateTime fileDate)
-                    && fileDate.Date < firstRetainedDate)
+                try
                 {
-                    try
-                    {
-                        File.Delete(path);
-                    }
-                    catch
-                    {
-                    }
+                    File.Delete(path);
+                }
+                catch
+                {
                 }
             }
-        }
-        catch
-        {
         }
     }
 }

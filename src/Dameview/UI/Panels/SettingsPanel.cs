@@ -389,7 +389,6 @@ internal sealed class SettingsPanel : ModalContent
             UpdateState.Installing(var release) => ($"Installing Dameview {release.Tag}…", "Installing…"),
             UpdateState.Failed(var error, _) => (error, "Try again"),
         };
-        InvalidateLayout();
     }
 
     private void SelectTab(SettingsTab tab)

@@ -101,7 +101,6 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
     internal void ShowError(string message)
     {
         _status.Text = message;
-        _status.Tone = UiTextTone.Error;
         _status.IsVisible = true;
     }
 
@@ -144,7 +143,6 @@ internal sealed class InstallerUi : UiElement, IFrameContent, IDisposable
 
         _status.IsVisible = false;
         _host.Root.SetFocus(_primaryButton);
-        _host.Root.InvalidateLayout();
     }
 
     internal bool HandleKey(WindowKeyEvent input) =>

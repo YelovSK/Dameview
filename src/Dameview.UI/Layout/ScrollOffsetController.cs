@@ -13,7 +13,6 @@ internal sealed class ScrollOffsetController
     internal float Offset => Math.Clamp(_offset.Current, 0.0f, _maximumOffset);
     internal float TargetOffset => _offset.Target;
 
-    /// <summary>Sets the largest valid offset and clamps both current and target positions.</summary>
     internal void SetMaximum(float maximumOffset)
     {
         _maximumOffset = MathF.Max(0.0f, maximumOffset);
@@ -25,7 +24,6 @@ internal sealed class ScrollOffsetController
         _offset.SetTarget(Math.Clamp(TargetOffset, 0.0f, _maximumOffset));
     }
 
-    /// <summary>Moves the target by a relative amount.</summary>
     /// <returns><see langword="true"/> when the target changed.</returns>
     internal bool ScrollBy(float amount) => SetTarget(TargetOffset + amount);
 
@@ -37,7 +35,6 @@ internal sealed class ScrollOffsetController
     /// <returns><see langword="true"/> when either stored offset changed.</returns>
     internal bool SetImmediate(float offset) => _offset.SetValue(Math.Clamp(offset, 0.0f, _maximumOffset));
 
-    /// <summary>Advances the current offset toward its target.</summary>
     /// <returns><see langword="true"/> while the offset is still moving.</returns>
     internal bool Update(in UiUpdateContext context, out bool moved)
     {

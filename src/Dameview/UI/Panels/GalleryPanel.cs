@@ -13,8 +13,6 @@ namespace Dameview.UI.Panels;
 
 internal sealed class GalleryPanel : UiElement, IDisposable
 {
-    internal const float DefaultSizeDips = AppSettings.DefaultGallerySizeDips;
-
     private const float SearchHeight = 32.0f;
     private const float FooterButtonSize = 24.0f;
 

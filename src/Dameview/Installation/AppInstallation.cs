@@ -276,10 +276,7 @@ internal static class AppInstallation
         }
 
         string shortcutPath = GetStartMenuShortcutPath();
-        if (File.Exists(shortcutPath))
-        {
-            File.Delete(shortcutPath);
-        }
+        File.Delete(shortcutPath);
 
         FileAssociations.Unregister();
         InstalledProgram.Unregister();

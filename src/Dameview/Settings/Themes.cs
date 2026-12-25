@@ -3,10 +3,8 @@ using Vortice.Mathematics;
 
 namespace Dameview.Settings;
 
-/// <summary>A named theme option: a persisted identity, its display name, and its palette.</summary>
 internal sealed record Theme(ThemeId Id, string DisplayName, bool IsDark, UiTheme Palette);
 
-/// <summary>The catalog of available themes.</summary>
 internal static class Themes
 {
     internal static Theme Dark { get; } = new(
@@ -198,19 +196,7 @@ internal static class Themes
         RosePine,
     ];
 
-    internal static Theme Get(ThemeId id) => id switch
-    {
-        ThemeId.Dark => Dark,
-        ThemeId.Light => Light,
-        ThemeId.CatppuccinFrappe => CatppuccinFrappe,
-        ThemeId.CatppuccinMacchiato => CatppuccinMacchiato,
-        ThemeId.CatppuccinMocha => CatppuccinMocha,
-        ThemeId.GruvboxDark => GruvboxDark,
-        ThemeId.Nord => Nord,
-        ThemeId.Dracula => Dracula,
-        ThemeId.RosePine => RosePine,
-        _ => throw new ArgumentOutOfRangeException(nameof(id)),
-    };
+    internal static Theme Get(ThemeId id) => All.First(theme => theme.Id == id);
 
     private static Color4 FromHex(string hex, float alpha = 1.0f)
     {

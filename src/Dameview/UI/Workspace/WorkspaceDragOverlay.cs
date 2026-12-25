@@ -29,7 +29,6 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     private readonly AnimatedFloat _tabAmount;
     private bool _previewPlaced;
     private string _label = string.Empty;
-    private bool _hasThumbnail;
     private ImageRequest? _thumbnail;
     private PointF _pointer;
     private ViewerTabInfo? _tab;
@@ -42,8 +41,8 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     {
         _images = images;
         _preview = new AnimatedRectangle(Motion.Snappy, changed: InvalidateVisual);
-        _previewOpacity = new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual);
-        _tabAmount = new AnimatedFloat(0.0f, Motion.Snappy, changed: InvalidateVisual);
+        _previewOpacity = Animate(0.0f, Motion.Snappy);
+        _tabAmount = Animate(0.0f, Motion.Snappy);
         IsVisible = false;
     }
 
@@ -53,7 +52,6 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     {
         Hide();
         _label = label;
-        _hasThumbnail = imagePath is not null;
         if (imagePath is not null)
         {
             _thumbnail = _images.RequestThumbnail(imagePath, ImagePriority.Display, _ => InvalidateVisual());
@@ -124,9 +122,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {
-        bool continues = _preview.Update(context)
-            | _previewOpacity.Update(context)
-            | _tabAmount.Update(context);
+        bool continues = _preview.Update(context);
         if (_attachedTabBounds is not null)
         {
             FollowTab();
@@ -222,7 +218,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
 
     private RectangleF GetGhostBounds()
     {
-        float height = _hasThumbnail
+        float height = _thumbnail is not null
             ? GhostPadding + GhostThumbnailHeight + GhostLabelHeight
             : GhostLabelHeight;
         float maximumX = MathF.Max(0.0f, Bounds.Width - GhostWidth);

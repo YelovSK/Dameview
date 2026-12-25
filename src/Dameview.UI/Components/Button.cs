@@ -22,24 +22,19 @@ internal sealed class Button : InteractiveControl
     private readonly bool _filled;
     private string _label;
 
-    internal Button(string label, Action clicked, UiButtonTone tone = UiButtonTone.Default, bool filled = true)
-        : this(label, clicked, TextFont, tone, filled)
-    {
-    }
-
     /// <param name="filled">Whether the button shows its surface at rest; without it, only hover and press show.</param>
     internal Button(
         string label,
         Action clicked,
-        UiFont font,
         UiButtonTone tone = UiButtonTone.Default,
-        bool filled = true)
+        bool filled = true,
+        UiFont? font = null)
     {
         _label = label;
         _clicked = clicked;
         _tone = tone;
         _filled = filled;
-        _font = font;
+        _font = font ?? TextFont;
     }
 
     internal string Label
@@ -84,12 +79,9 @@ internal sealed class Button : InteractiveControl
             context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
         }
 
-        Color4 textColor = _tone switch
-        {
-            UiButtonTone.Default => context.Palette.PrimaryText,
-            UiButtonTone.Danger => context.Palette.ErrorText,
-            _ => throw new InvalidOperationException("Unknown button tone."),
-        };
+        Color4 textColor = _tone == UiButtonTone.Danger
+            ? context.Palette.ErrorText
+            : context.Palette.PrimaryText;
 
         if (IsSelected)
         {

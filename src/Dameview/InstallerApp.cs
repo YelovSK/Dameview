@@ -65,13 +65,6 @@ internal sealed class InstallerApp : IDisposable
 
     public void Dispose()
     {
-        _ui.FrameRequested -= _window.RequestRepaintAfter;
-        _ui.CursorChanged -= _window.ApplyCursor;
-        _window.RenderFrame -= HandleRenderFrame;
-        _window.Resized -= HandleResize;
-        _window.DpiChanged -= HandleDpiChanged;
-        _window.KeyPressed -= HandleKeyPress;
-        _window.PointerInput -= HandlePointerInput;
         _ui.Dispose();
         _renderer.Dispose();
         _window.Dispose();

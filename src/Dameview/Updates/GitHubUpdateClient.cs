@@ -27,25 +27,20 @@ internal sealed class GitHubUpdateClient : IUpdateClient
         string downloadPath = Path.Combine(updateDirectory, "Dameview.update.download");
         string updatePath = Path.Combine(updateDirectory, "Dameview.update.exe");
 
-        VerifiedDownload verified;
         try
         {
-            verified = DownloadTo(downloadPath, release);
+            if (DownloadTo(downloadPath, release) is { } failure)
+            {
+                return failure;
+            }
+
+            File.Move(downloadPath, updatePath, overwrite: true);
+            return updatePath;
         }
-        catch
+        finally
         {
             File.Delete(downloadPath);
-            throw;
         }
-
-        if (verified is UpdateFailure failure)
-        {
-            File.Delete(downloadPath);
-            return failure;
-        }
-
-        File.Move(downloadPath, updatePath, overwrite: true);
-        return updatePath;
     }
 
     private static ReleaseResult ReadRelease(WinHttpRequest request)
@@ -74,7 +69,7 @@ internal sealed class GitHubUpdateClient : IUpdateClient
             : new UpdateFailure($"The release tag '{tag}' is not a version.");
     }
 
-    private static VerifiedDownload DownloadTo(string downloadPath, AppRelease release)
+    private static UpdateFailure? DownloadTo(string downloadPath, AppRelease release)
     {
         string releasePath = $"/YelovSK/Dameview/releases/download/{release.Tag}/Dameview.exe";
         HttpCopyResult copied = WinHttpRequest.Send(Host, "GET", releasePath, UserAgent) switch
@@ -99,7 +94,7 @@ internal sealed class GitHubUpdateClient : IUpdateClient
                 $"The downloaded version {downloadedVersion} does not match release {release.Tag}.");
         }
 
-        return downloadedVersion;
+        return null;
     }
 
     private static HttpCopyResult Save(WinHttpRequest request, string path)
@@ -112,7 +107,4 @@ internal sealed class GitHubUpdateClient : IUpdateClient
             return copied;
         }
     }
-
-    /// <summary>The version the downloaded file turned out to be, or why it can't be used.</summary>
-    private readonly union VerifiedDownload(Version, UpdateFailure);
 }

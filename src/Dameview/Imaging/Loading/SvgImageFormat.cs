@@ -37,7 +37,6 @@ internal sealed class SvgImageFormat : IImageFormat
 
         public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumDimension);
             SvgImage image = Read(path, cancellationToken);
             return Rasterizer.RenderFitted(image, maximumDimension, cancellationToken);
         }

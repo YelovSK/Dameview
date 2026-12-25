@@ -44,12 +44,7 @@ internal sealed class FileAssociationRegistration(string applicationId, string p
         ShellIntegration.NotifyAssociationChanged();
     }
 
-    internal void Unregister()
-    {
-        Unregister(notifyShell: true);
-    }
-
-    private void Unregister(bool notifyShell)
+    internal void Unregister(bool notifyShell = true)
     {
         using (RegistryKey? fileAssociations = Registry.CurrentUser.OpenSubKey(
                    $@"{_capabilitiesRegistryPath}\FileAssociations"))

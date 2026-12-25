@@ -20,8 +20,7 @@ internal sealed class UiDragGesture(Action<UiDragEvent> raise)
     }
 
     /// <summary>Call only while pressed.</summary>
-    /// <returns>Whether the press has become a drag.</returns>
-    internal bool Move(PointF position)
+    internal void Move(PointF position)
     {
         if (!_dragging
             && (MathF.Abs(position.X - _pressPosition.X) >= ThresholdDips
@@ -35,15 +34,12 @@ internal sealed class UiDragGesture(Action<UiDragEvent> raise)
         {
             raise(new UiDragEvent(UiDragEventKind.Moved, position));
         }
-
-        return _dragging;
     }
 
     /// <returns>Whether the press had become a drag.</returns>
     internal bool Release(PointF position) => End(UiDragEventKind.Completed, position);
 
-    /// <returns>Whether the press had become a drag.</returns>
-    internal bool Cancel(PointF position) => End(UiDragEventKind.Cancelled, position);
+    internal void Cancel(PointF position) => End(UiDragEventKind.Cancelled, position);
 
     private bool End(UiDragEventKind kind, PointF position)
     {

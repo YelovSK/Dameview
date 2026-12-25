@@ -552,7 +552,6 @@ internal abstract class UiElement
         OnVisualStateChanged();
     }
 
-    /// <summary>Determines whether the specified visual state is active.</summary>
     internal bool HasVisualState(UiVisualState state) => (VisualState & state) != 0;
 
     /// <summary>Handles a pointer event and reports whether it was consumed or wants the pointer captured.</summary>
@@ -573,7 +572,19 @@ internal abstract class UiElement
     /// <summary>Requests that a descendant's bounds be brought into this element's visible region.</summary>
     internal virtual void BringIntoView(RectangleF descendantBounds) { }
 
-    /// <summary>Connects this element and its descendants to a UI root.</summary>
+    internal static bool IsWithin(UiElement? element, UiElement ancestor)
+    {
+        for (; element is not null; element = element.Parent)
+        {
+            if (ReferenceEquals(element, ancestor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal void AttachToRoot(UiRoot root)
     {
         Root = root;
@@ -690,6 +701,21 @@ internal abstract class UiElement
     protected void InvalidateVisual() => Root?.InvalidateVisual(this);
     /// <summary>Requests layout and a redraw of this element from the owning root.</summary>
     protected void InvalidateLayout() => Root?.InvalidateLayout(this);
+
+    protected int CountVisibleChildren()
+    {
+        int count = 0;
+        for (int index = 0; index < _children.Count; index++)
+        {
+            if (_children[index].IsVisible)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>Calculates the desired size for this element, by default the largest of its visible children.</summary>
     protected virtual SizeF MeasureCore(SizeF availableSize)
     {
@@ -838,7 +864,6 @@ internal abstract class UiElement
         return new PointF(x, y);
     }
 
-    /// <summary>Draws this element through its derived rendering hook.</summary>
     internal void Draw(in UiDrawContext context) => DrawCore(context);
 }
 

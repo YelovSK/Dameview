@@ -41,9 +41,6 @@ internal readonly record struct ImageOrientation
 
     internal ImageOrientation FlipVertical() => new(2 - QuarterTurns, !Mirrored);
 
-    internal Size Apply(Size storedSize) =>
-        SwapsDimensions ? new Size(storedSize.Height, storedSize.Width) : storedSize;
-
     internal SizeF Apply(SizeF storedSize) =>
         SwapsDimensions ? new SizeF(storedSize.Height, storedSize.Width) : storedSize;
 

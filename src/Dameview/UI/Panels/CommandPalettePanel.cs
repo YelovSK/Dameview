@@ -11,7 +11,6 @@ namespace Dameview.UI.Panels;
 
 internal sealed class CommandPalettePanel : ModalContent
 {
-    private readonly TextBlock _title;
     private readonly TextInput _filterInput;
     private readonly Func<Command, bool> _canExecute;
     private readonly StackPanel _itemList;
@@ -33,8 +32,7 @@ internal sealed class CommandPalettePanel : ModalContent
         Action<ViewerKeyBindings> applyKeyBindings)
     {
         _canExecute = canExecute;
-        ArgumentOutOfRangeException.ThrowIfZero(commands.Count);
-        _title = new TextBlock(
+        var title = new TextBlock(
             "Commands",
             UiTextStyle.Heading,
             UiTextTone.Primary,
@@ -71,7 +69,7 @@ internal sealed class CommandPalettePanel : ModalContent
         };
 
         var results = new Overlay(_list, _emptyMessage);
-        AddChild(new StackPanel(UiOrientation.Vertical, _title, _filterInput, results)
+        AddChild(new StackPanel(UiOrientation.Vertical, title, _filterInput, results)
         {
             Spacing = UiDesign.Spacing,
             Fill = results,
@@ -84,7 +82,7 @@ internal sealed class CommandPalettePanel : ModalContent
     internal override SizeF PreferredSize => new(540.0f, 580.0f);
     internal override UiElement InitialFocus => _filterInput;
     internal int MatchingCommandCount => _items.Count(item => item.IsPresent);
-    internal Command? SelectedCommand => GetSelectableItems().ElementAtOrDefault(_selectedIndex)?.Command;
+    internal Command? SelectedCommand => SelectedItem?.Command;
     internal string Query => _filterInput.Text;
 
     internal bool IsRecording => Root?.KeyboardCaptor is ShortcutChip;
@@ -134,7 +132,7 @@ internal sealed class CommandPalettePanel : ModalContent
                 return true;
 
             case WindowKey.Enter:
-                ExecuteSelectedCommand();
+                SelectedItem?.Execute();
                 return true;
 
             default:
@@ -181,21 +179,9 @@ internal sealed class CommandPalettePanel : ModalContent
         UpdateSelection(scrollIntoView: true);
     }
 
-    private void ExecuteSelectedCommand()
-    {
-        CommandItem[] selectableItems = GetSelectableItems();
-        if (_selectedIndex >= 0 && _selectedIndex < selectableItems.Length)
-        {
-            selectableItems[_selectedIndex].Execute();
-        }
-    }
-
     private void UpdateSelection(bool scrollIntoView)
     {
-        CommandItem[] selectableItems = GetSelectableItems();
-        CommandItem? selected = _selectedIndex >= 0 && _selectedIndex < selectableItems.Length
-            ? selectableItems[_selectedIndex]
-            : null;
+        CommandItem? selected = SelectedItem;
         foreach (CommandItem item in _items)
         {
             item.IsSelected = ReferenceEquals(item, selected);
@@ -208,6 +194,8 @@ internal sealed class CommandPalettePanel : ModalContent
     }
 
     private CommandItem[] GetSelectableItems() => [.. _items.Where(item => item.IsPresent && item.IsEnabled)];
+
+    private CommandItem? SelectedItem => GetSelectableItems().ElementAtOrDefault(_selectedIndex);
 
     internal void ApplyKeyBindings(ViewerKeyBindings keyBindings)
     {
@@ -253,8 +241,6 @@ internal sealed class CommandPalettePanel : ModalContent
                 _keyBindings.GetShortcuts(item.Command),
                 customized: !_keyBindings.HasDefaultShortcuts(item.Command));
         }
-
-        InvalidateLayout();
     }
 
     private sealed class CommandItem : InteractiveControl

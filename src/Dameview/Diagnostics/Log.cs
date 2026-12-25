@@ -7,7 +7,7 @@ public static class Log
     private static FileLogSink? _sink;
     private static int _minimumLevel;
 
-    public static void Initialize(string? path = null)
+    public static void Initialize()
     {
         if (_sink is not null)
         {
@@ -21,14 +21,9 @@ public static class Log
 #else
             _minimumLevel = (int)LogLevel.Info;
 #endif
-            path ??= Path.Combine(
+            _sink = new FileLogSink(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Dameview", "Logs", "Dameview.log");
-            var sink = new FileLogSink(path);
-            if (Interlocked.CompareExchange(ref _sink, sink, null) is not null)
-            {
-                sink.Dispose();
-            }
+                "Dameview", "Logs", "Dameview.log"));
         }
         catch
         {
@@ -43,10 +38,7 @@ public static class Log
 
     public static void SetMinimumLevel(LogLevel minimumLevel)
     {
-        if (Enum.IsDefined(minimumLevel))
-        {
-            Volatile.Write(ref _minimumLevel, (int)minimumLevel);
-        }
+        Volatile.Write(ref _minimumLevel, (int)minimumLevel);
     }
 
     public static void Debug(string category, string message) => Write(LogLevel.Debug, category, message, null);

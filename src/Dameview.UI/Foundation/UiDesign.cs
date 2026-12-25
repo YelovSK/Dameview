@@ -3,7 +3,6 @@ namespace Dameview.UI.Foundation;
 internal static class UiDesign
 {
     internal const float WindowMargin = 12.0f;
-    internal const float MinimumPaneSize = 120.0f;
     internal const float ControlCornerRadius = 8.0f;
     internal const float PanelCornerRadius = 12.0f;
     internal const float SmallSpacing = 4.0f;

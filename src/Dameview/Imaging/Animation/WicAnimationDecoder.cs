@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Dameview.Imaging.Decoding;
 using Dameview.Win32;
@@ -20,14 +21,17 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
         IWICBitmapDecoder decoder,
         WicColorConversion color);
 
-    protected static DecodedImage DecodePixels(IWICImagingFactory2 factory, IWICBitmapFrameDecode frame, WicColorConversion color)
+    protected static int ReadLoopCount(IWICBitmapDecoder decoder, string query)
     {
-        int width = frame.Size.Width;
-        int height = frame.Size.Height;
-        int stride = DecodedImage.GetStride(width);
-        byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
-        color.CopyPixels(factory, frame, stride, pixels);
-        return new DecodedImage(width, height, stride, pixels);
+        try
+        {
+            using IWICMetadataQueryReader metadata = decoder.MetadataQueryReader;
+            return Convert.ToInt32(metadata.GetMetadataByName(query).Value, CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception) when (IsMetadataError(exception))
+        {
+            return 1;
+        }
     }
 
     protected static bool IsMetadataError(Exception exception) =>

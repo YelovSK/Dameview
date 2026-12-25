@@ -97,10 +97,6 @@ internal sealed class ImagePresentationCache : IDisposable
         _bitmap?.Dispose();
         _bitmap = null;
         _source = null;
-        _placement = default;
-        _viewportSize = default;
-        _offsetPixels = default;
-        _dpi = 0.0f;
     }
 
     public void Dispose() => Clear();

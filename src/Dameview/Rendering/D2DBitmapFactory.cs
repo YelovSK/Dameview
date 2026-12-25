@@ -164,8 +164,7 @@ internal static class D2DBitmapFactory
         blur.SetInput(0, source, true);
         using ID2D1Image output = blur.Output;
 
-        var pixelSize = new SizeI(source.PixelSize.Width, source.PixelSize.Height);
-        return CreateTargetBitmap(deviceContext, pixelSize, DefaultDpi, output);
+        return CreateTargetBitmap(deviceContext, source.PixelSize, DefaultDpi, output);
     }
 
     private static ID2D1Bitmap1 CreateTargetBitmap(
@@ -174,10 +173,6 @@ internal static class D2DBitmapFactory
         float dpi,
         ID2D1Image output)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize.Width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize.Height);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dpi);
-
         BitmapProperties1 properties = new(
             new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
             dpi,

@@ -62,20 +62,6 @@ internal sealed class WrapGrid : UiElement
         }
     }
 
-    private int CountVisibleChildren()
-    {
-        int count = 0;
-        for (int index = 0; index < Children.Count; index++)
-        {
-            if (Children[index].IsVisible)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
     private int GetColumns(float width, int count) =>
         Math.Clamp((int)((width + Spacing) / (_minCellWidth + Spacing)), 1, Math.Max(1, count));
 

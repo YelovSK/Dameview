@@ -27,11 +27,7 @@ internal sealed class Utf16TextInputDecoder
             }
 
             _highSurrogate = null;
-            return string.Create(2, (highSurrogate, codeUnit), static (buffer, pair) =>
-            {
-                buffer[0] = pair.highSurrogate;
-                buffer[1] = pair.codeUnit;
-            });
+            return new string([highSurrogate, codeUnit]);
         }
 
         string text = _highSurrogate is null ? codeUnit.ToString() : $"\uFFFD{codeUnit}";

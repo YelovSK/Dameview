@@ -30,7 +30,6 @@ internal sealed class RenderBitmapCache : IDisposable
         Action<ID2D1Bitmap1> disposeBitmap)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacityBytes);
-        ArgumentNullException.ThrowIfNull(disposeBitmap);
         _capacityBytes = capacityBytes;
         _disposeBitmap = disposeBitmap;
     }

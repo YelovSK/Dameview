@@ -160,11 +160,6 @@ internal sealed class ViewerTabStrip : UiElement
 
     internal void SetTabs(IReadOnlyList<ViewerTabInfo> tabs, int selectedIndex)
     {
-        if (tabs.Count == 0)
-        {
-            throw new ArgumentException("A viewer tab strip requires at least one tab.", nameof(tabs));
-        }
-
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)selectedIndex, (uint)tabs.Count);
         bool tabsChanged = !_tabs.Select(tab => tab.Info).SequenceEqual(tabs);
         if (!tabsChanged && _selectedIndex == selectedIndex)

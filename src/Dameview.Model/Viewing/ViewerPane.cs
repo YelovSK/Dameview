@@ -42,11 +42,6 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
     {
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_tabs.Count);
-        if (_sessionChangedHandlers.ContainsKey(tab))
-        {
-            throw new ArgumentException("The tab already belongs to this pane.", nameof(tab));
-        }
-
         ViewerTab activeTab = ActiveTab;
         AttachTab(tab);
         _tabs.Insert(index, tab);

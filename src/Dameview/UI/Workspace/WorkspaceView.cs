@@ -29,9 +29,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
         Func<ViewerPane, ViewerPaneView> createPaneView,
         Func<UiElement, UiSnapshot?> createSnapshot)
     {
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(createPaneView);
-        ArgumentNullException.ThrowIfNull(createSnapshot);
         _createPaneView = createPaneView;
         _createSnapshot = createSnapshot;
         _maximizeProgress = new AnimatedFloat(0.0f, Motion.Snappy, completionDistance: 0.002f, changed: InvalidateLayout);
@@ -93,7 +90,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
 
     internal void ApplyLayout(WorkspaceNode root, WorkspaceSplit? openingSplit = null)
     {
-        ArgumentNullException.ThrowIfNull(root);
         // The workspace ends a maximize whenever its layout changes.
         EndMaximize();
         _root = root;
@@ -311,19 +307,6 @@ internal sealed class WorkspaceView : UiElement, IDisposable
         return true;
     }
 
-    private static bool IsWithin(UiElement element, UiElement ancestor)
-    {
-        for (UiElement? current = element; current is not null; current = current.Parent)
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private void Rebuild(WorkspaceNode root, WorkspaceSplit? openingSplit)
     {
         DetachLayout();
@@ -363,10 +346,7 @@ internal sealed class WorkspaceView : UiElement, IDisposable
             return ReferenceEquals(paneView, _maximizedLayer.Pane) ? _maximizedSlot : paneView;
         }
 
-        if (node is not WorkspaceSplit split)
-        {
-            throw new InvalidOperationException($"Unsupported workspace node: {node.GetType().Name}.");
-        }
+        var split = (WorkspaceSplit)node;
 
         UiElement first = Build(split.First, openingSplit, splitPanels);
         UiElement second = Build(split.Second, openingSplit, splitPanels);

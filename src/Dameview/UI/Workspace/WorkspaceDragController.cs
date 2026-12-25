@@ -55,7 +55,6 @@ internal sealed class WorkspaceDragController
             }
 
             tabBounds.Offset(stripOrigin);
-            EndPreviews();
             _payload = new TabDragPayload(pane, grab.Tab, grab.Offset);
             // The drag starts on its strip, however far below it the threshold was crossed.
             _attached = paneView;
@@ -114,7 +113,6 @@ internal sealed class WorkspaceDragController
 
     private void Start(WorkspaceDragPayload payload, PointF point)
     {
-        EndPreviews();
         _payload = payload;
         _overlay.Show(payload.Label, payload.ImagePath);
         Update(point);

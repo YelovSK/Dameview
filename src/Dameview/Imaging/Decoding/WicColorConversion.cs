@@ -41,6 +41,16 @@ internal sealed class WicColorConversion
         return new WicColorConversion(matrix, matrix is null ? profile : null);
     }
 
+    internal DecodedImage Decode(IWICImagingFactory factory, IWICBitmapFrameDecode frame)
+    {
+        int width = frame.Size.Width;
+        int height = frame.Size.Height;
+        int stride = DecodedImage.GetStride(width);
+        byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
+        CopyPixels(factory, frame, stride, pixels);
+        return new DecodedImage(width, height, stride, pixels);
+    }
+
     /// <param name="source">The frame, or pixels taken from it such as a crop.</param>
     internal void CopyPixels(IWICImagingFactory factory, IWICBitmapSource source, int stride, Span<byte> destination)
     {

@@ -21,17 +21,10 @@ internal sealed class WorkspaceSplit : WorkspaceNode
         WorkspaceNode second,
         float ratio = 0.5f)
     {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
-        if (!(ratio > 0.0f && ratio < 1.0f))
-        {
-            throw new ArgumentOutOfRangeException(nameof(ratio));
-        }
-
         Orientation = orientation;
         First = first;
         Second = second;
-        Ratio = ratio;
+        SetRatio(ratio);
     }
 
     internal WorkspaceSplitOrientation Orientation { get; }
@@ -51,23 +44,20 @@ internal sealed class WorkspaceSplit : WorkspaceNode
         Ratio = ratio;
     }
 
-    internal bool ReplaceChild(WorkspaceNode child, WorkspaceNode replacement)
+    internal void ReplaceChild(WorkspaceNode child, WorkspaceNode replacement)
     {
-        ArgumentNullException.ThrowIfNull(child);
-        ArgumentNullException.ThrowIfNull(replacement);
         if (ReferenceEquals(First, child))
         {
             First = replacement;
-            return true;
         }
-
-        if (ReferenceEquals(Second, child))
+        else if (ReferenceEquals(Second, child))
         {
             Second = replacement;
-            return true;
         }
-
-        return false;
+        else
+        {
+            throw new ArgumentException("The node is not a child of this split.", nameof(child));
+        }
     }
 
     internal WorkspaceNode GetSibling(WorkspaceNode child)

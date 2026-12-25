@@ -27,7 +27,6 @@ internal static class PaneLayoutOptimizer
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(getImageSize);
-        ValidateArea(area);
 
         ViewerPane[] panes = [.. current.Panes];
         float fallbackSize = MathF.Max(area.Width, area.Height);
@@ -83,11 +82,6 @@ internal static class PaneLayoutOptimizer
                     }
 
                     ulong secondMask = mask ^ firstMask;
-                    if (secondMask == 0)
-                    {
-                        continue;
-                    }
-
                     foreach (Candidate first in candidates[firstMask])
                     {
                         foreach (Candidate second in candidates[secondMask])
@@ -236,11 +230,7 @@ internal static class PaneLayoutOptimizer
             return Math.Log(displayedArea);
         }
 
-        if (node is not WorkspaceSplit split)
-        {
-            throw new InvalidOperationException($"Unsupported workspace node: {node.GetType().Name}.");
-        }
-
+        var split = (WorkspaceSplit)node;
         bool horizontal = split.Orientation == WorkspaceSplitOrientation.Horizontal;
         float mainLength = horizontal ? area.Width : area.Height;
         float splitterSize = MathF.Min(area.SplitterSize, MathF.Max(0.0f, mainLength));
@@ -302,24 +292,8 @@ internal static class PaneLayoutOptimizer
     {
         return size.Width > 0.0f
             && size.Height > 0.0f
-            && float.IsFinite(size.Width)
-            && float.IsFinite(size.Height)
                 ? size
                 : new SizeF(fallbackSize, fallbackSize);
-    }
-
-    private static void ValidateArea(PaneLayoutArea area)
-    {
-        if (!(area.Width > 0.0f)
-            || !(area.Height > 0.0f)
-            || !float.IsFinite(area.Width)
-            || !float.IsFinite(area.Height)
-            || area.SplitterSize < 0.0f
-            || area.PaneHeaderHeight < 0.0f
-            || area.MinimumPaneSize < 0.0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(area));
-        }
     }
 
     private static int CountPanesAlong(WorkspaceNode node, WorkspaceSplitOrientation orientation)
