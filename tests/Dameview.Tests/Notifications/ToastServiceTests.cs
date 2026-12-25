@@ -85,15 +85,4 @@ public sealed class ToastServiceTests
         Assert.AreEqual("Message 2.", service.Toasts[0].Message);
         Assert.AreEqual("Message 5.", service.Toasts[^1].Message);
     }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _timestamp;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => _timestamp;
-
-        internal void Advance(TimeSpan elapsed) => _timestamp += elapsed.Ticks;
-    }
 }

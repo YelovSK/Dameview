@@ -23,7 +23,7 @@ public sealed class SettingsPanelTests
             () => { },
             () => { },
             commands);
-        var scene = new TestScene(settings, popupHost);
+        var scene = new Overlay(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(440.0f, 220.0f));
         root.SetFocus(settings.InitialFocus);
@@ -49,7 +49,7 @@ public sealed class SettingsPanelTests
             () => { },
             () => { },
             new TestSettingsCommands());
-        var scene = new TestScene(settings, popupHost);
+        var scene = new Overlay(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
         var size = new SizeF(440.0f, 220.0f);
         root.Arrange(size);
@@ -100,7 +100,7 @@ public sealed class SettingsPanelTests
         });
         var settings = new SettingsPanel(popupHost, () => { }, () => { }, commands);
         settings.ApplySettings(commands.Settings);
-        var scene = new TestScene(settings, popupHost);
+        var scene = new Overlay(settings, popupHost);
         var root = new UiRoot(scene, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(440.0f, 460.0f));
         root.SetFocus(settings.InitialFocus);
@@ -126,41 +126,12 @@ public sealed class SettingsPanelTests
 
     private sealed class TestSettingsCommands : ISettingsActions
     {
-        /// <summary>The settings as the panel has left them.</summary>
         internal AppSettings Settings { get; private set; } = new();
 
         public void UpdateSettings(Func<AppSettings, AppSettings> change) => Settings = change(Settings);
 
         public void ActivateUpdate()
         {
-        }
-    }
-
-    private sealed class TestScene : UiElement
-    {
-        private readonly SettingsPanel _settings;
-        private readonly PopupHost _popupHost;
-
-        internal TestScene(SettingsPanel settings, PopupHost popupHost)
-        {
-            _settings = settings;
-            _popupHost = popupHost;
-            AddChild(settings);
-            AddChild(popupHost);
-        }
-
-        protected override SizeF MeasureCore(SizeF availableSize)
-        {
-            _settings.Measure(availableSize);
-            _popupHost.Measure(availableSize);
-            return availableSize;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            var bounds = new RectangleF(PointF.Empty, finalSize);
-            _settings.Arrange(bounds);
-            _popupHost.Arrange(bounds);
         }
     }
 }

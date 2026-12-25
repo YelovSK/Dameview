@@ -77,12 +77,7 @@ public sealed class WicColorTests
         return decoder.Decode(stream).Pixels[..4];
     }
 
-    private static byte[] Fixed(double value)
-    {
-        byte[] bytes = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(bytes, (int)Math.Round(value * 65536));
-        return bytes;
-    }
+    private static byte[] Fixed(double value) => BigEndian((int)Math.Round(value * 65536));
 
     // A minimal version 2 display profile: three primaries and a tone curve shared by all channels.
     private static byte[] CreateProfile(double[] red, double[] green, double[] blue, byte[] curve) =>

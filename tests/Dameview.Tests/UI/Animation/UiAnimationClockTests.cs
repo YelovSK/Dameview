@@ -23,21 +23,4 @@ public sealed class UiAnimationClockTests
         timeProvider.Advance(TimeSpan.FromSeconds(1));
         Assert.AreEqual(0.0, clock.GetNextFrame().ElapsedSeconds);
     }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _timestamp;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp()
-        {
-            return _timestamp;
-        }
-
-        internal void Advance(TimeSpan elapsed)
-        {
-            _timestamp += elapsed.Ticks;
-        }
-    }
 }

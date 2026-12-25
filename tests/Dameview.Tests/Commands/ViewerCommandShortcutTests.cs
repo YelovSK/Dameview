@@ -28,9 +28,6 @@ public sealed class ViewerCommandShortcutTests
     [TestMethod]
     public void TextThatNamesNoKeyOrModifierIsRejected()
     {
-        Assert.IsTrue(ViewerCommandShortcut.TryParse("Ctrl+,", out ViewerCommandShortcut settings));
-        Assert.AreEqual(new ViewerCommandShortcut(WindowKey.Comma, Control: true), settings);
-
         Assert.IsFalse(ViewerCommandShortcut.TryParse("Ctrl+NotAKey", out _));
         Assert.IsFalse(ViewerCommandShortcut.TryParse("Hyper+A", out _));
     }
@@ -48,7 +45,7 @@ public sealed class ViewerCommandShortcutTests
         Assert.AreEqual("F11", new ViewerCommandShortcut(WindowKey.F11).Text);
     }
 
-    // 89 keys times four modifier combinations is small enough to check outright, so no
+    // Every key with every modifier combination is small enough to check outright, so no
     // shortcut can reach settings in a form that cannot be read back.
     [TestMethod]
     public void EveryKeyAndModifierCombinationRoundTripsThroughItsText()

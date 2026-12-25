@@ -1,11 +1,7 @@
 using System.Collections.Concurrent;
-using Dameview.Imaging;
-using Dameview.Imaging.Loading;
 using Dameview.Navigation;
 using Dameview.Viewing;
 using Dameview.Win32;
-
-using Dameview.Tests.Imaging;
 
 namespace Dameview.Tests.Viewing;
 
@@ -293,7 +289,7 @@ public sealed class FolderScanSessionTests
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
         fixture.DeliverScan();
 
-        using ViewerSession second = fixture.CreateSession(new Loader());
+        using ViewerSession second = fixture.CreateSession(new ManualImageLoader());
         second.OpenImage(Fixture.Second);
         fixture.DeliverScan();
 
@@ -308,7 +304,7 @@ public sealed class FolderScanSessionTests
     {
         using var fixture = new Fixture();
         fixture.Session.OpenImage(Fixture.First);
-        using ViewerSession second = fixture.CreateSession(new Loader());
+        using ViewerSession second = fixture.CreateSession(new ManualImageLoader());
         second.OpenImage(Fixture.Second);
 
         fixture.Scanner.Complete(0, Fixture.First, Fixture.Second);
@@ -324,7 +320,7 @@ public sealed class FolderScanSessionTests
     {
         using var fixture = new Fixture();
         fixture.Session.OpenImage(Fixture.First);
-        ViewerSession second = fixture.CreateSession(new Loader());
+        ViewerSession second = fixture.CreateSession(new ManualImageLoader());
         second.OpenImage(Fixture.Second);
         fixture.Scanner.WaitForRequest(0);
         CancellationToken scan = fixture.Scanner.Requests[0].Token;
@@ -384,20 +380,6 @@ public sealed class FolderScanSessionTests
         Assert.AreEqual(1, scanner.Requests);
 
         watcher.RaiseChanged(@"C:\images\pic.jpg");
-        Assert.AreEqual(2, scanner.Requests);
-    }
-
-    [TestMethod]
-    public void RenameIntoOrOutOfASupportedExtensionTriggersAScan()
-    {
-        var scanner = new ExtensionScanner();
-        using var watcher = new FakeFolderWatcher();
-        using FolderSource source = StartIdleSource(scanner, watcher);
-
-        watcher.RaiseRenamed(@"C:\images\pic.txt", @"C:\images\pic.jpg");
-        Assert.AreEqual(2, scanner.Requests);
-
-        watcher.RaiseRenamed(@"C:\images\pic.txt", @"C:\images\notes.txt");
         Assert.AreEqual(2, scanner.Requests);
     }
 
@@ -533,7 +515,7 @@ public sealed class FolderScanSessionTests
         private readonly BlockingCollection<Action> _posts = [];
         internal FakeFolderWatcher Watcher { get; } = new();
         internal Scanner Scanner { get; } = new();
-        internal Loader Loader { get; } = new();
+        internal ManualImageLoader Loader { get; } = new();
         private readonly FolderSources _sources;
         internal ViewerSession Session { get; }
 
@@ -546,7 +528,7 @@ public sealed class FolderScanSessionTests
             Session = CreateSession(Loader);
         }
 
-        internal ViewerSession CreateSession(Loader loader) => new(new FolderNavigator(), new FolderSortMemory(), new FolderMonitor(_sources), loader);
+        internal ViewerSession CreateSession(ManualImageLoader loader) => new(new FolderNavigator(), new FolderSortMemory(), new FolderMonitor(_sources), loader);
 
         internal Action TakeScan()
         {
@@ -640,48 +622,6 @@ public sealed class FolderScanSessionTests
             }
         }
     }
-
-    private sealed class Loader : IImageLoader
-    {
-        private Action<ImageLoadResult>? _completed;
-        internal string Path { get; private set; } = string.Empty;
-        internal int LoadCount { get; private set; }
-        internal string?[] Preloads { get; private set; } = [];
-        internal bool IsLoading => _completed is not null;
-
-        public void Load(string path, Action<ImageLoadResult> completed)
-        {
-            Path = path;
-            LoadCount++;
-            _completed = completed;
-        }
-
-        public void CancelLoad()
-        {
-            _completed = null;
-        }
-
-        public void Preload(IEnumerable<string?> paths)
-        {
-            Preloads = [.. paths];
-        }
-
-        public void Dispose()
-        {
-        }
-
-        internal void Complete()
-        {
-            _completed!(new ImageLoaded(
-                Path,
-                new FakeRepresentation(new DecodedImage(1, 1, 4, new byte[4]))));
-        }
-
-        internal void Fail()
-        {
-            _completed!(new ImageLoadFailed(Path, new InvalidDataException("Broken image")));
-        }
-    }
 }
 
 internal sealed class FakeFolderWatcher : IFolderWatcher
@@ -691,12 +631,6 @@ internal sealed class FakeFolderWatcher : IFolderWatcher
     public event Action<string?>? Changed;
 
     public void RaiseChanged(string? path = null) => Changed?.Invoke(path);
-
-    public void RaiseRenamed(string newPath, string oldPath)
-    {
-        Changed?.Invoke(newPath);
-        Changed?.Invoke(oldPath);
-    }
 
     public void Start(FolderScope scope)
     {

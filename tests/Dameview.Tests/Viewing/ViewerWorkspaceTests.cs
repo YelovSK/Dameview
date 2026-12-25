@@ -608,7 +608,6 @@ public sealed class ViewerWorkspaceTests
         Assert.AreSame(moved, target.ActiveTab);
     }
 
-    // Left and Top put the dropped pane before the target, Right and Bottom after it.
     [TestMethod]
     // The enums are internal, so the rows carry their underlying values.
     [DataRow((int)WorkspacePaneDropSide.Left, (int)WorkspaceSplitOrientation.Horizontal, true)]

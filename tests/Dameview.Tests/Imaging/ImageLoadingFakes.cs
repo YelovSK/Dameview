@@ -104,9 +104,7 @@ internal sealed class FakeUploader : IBitmapUploader
     /// <summary>Makes the next uploads come back as if the device had changed right after.</summary>
     internal void SwitchDeviceAfterNextUploads(int count) => _staleUploads = count;
 
-    public IUploadedBitmap Upload(DecodedImageUpload image) => Upload();
-
-    private UploadedBitmap Upload()
+    public IUploadedBitmap Upload(DecodedImageUpload image)
     {
         Interlocked.Increment(ref _uploads);
         return new UploadedBitmap(Interlocked.Decrement(ref _staleUploads) >= 0);
@@ -162,11 +160,8 @@ internal sealed class FakeRasterDecoder(
     {
     }
 
-    internal static DecodedImage CreateImage(int width = 1, int height = 1)
-    {
-        int stride = checked(width * 4);
-        return new DecodedImage(width, height, stride, new byte[checked(stride * height)]);
-    }
+    internal static DecodedImage CreateImage(int width = 1, int height = 1) =>
+        new(width, height, width * 4, new byte[width * height * 4]);
 
     private sealed class OpenedImage(ImageInfo info, Func<DecodedImage> decode) : IOpenedImage
     {

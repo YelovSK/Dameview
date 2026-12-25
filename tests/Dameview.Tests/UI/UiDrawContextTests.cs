@@ -2,20 +2,15 @@ using System.Drawing;
 using Dameview.Settings;
 using Dameview.UI.Foundation;
 using Vortice.Direct2D1;
-using Vortice.DirectWrite;
 using Vortice.Mathematics;
 using Vortice.WIC;
 using static Vortice.Direct2D1.D2D1;
-using static Vortice.DirectWrite.DWrite;
 
 namespace Dameview.Tests.UI;
 
 [TestClass]
 public sealed class UiDrawContextTests
 {
-    private static readonly UiTextLayoutCache TextLayouts =
-        new(DWriteCreateFactory<IDWriteFactory>());
-
     [TestMethod]
     public void ReusedBrushPreservesEarlierDrawsAndDoesNotLeakOpacityOrColor()
     {
@@ -26,7 +21,7 @@ public sealed class UiDrawContextTests
         using ID2D1RenderTarget target = factory.CreateWicBitmapRenderTarget(bitmap, new RenderTargetProperties());
         target.SetDpi(96, 96);
         using ID2D1SolidColorBrush brush = target.CreateSolidColorBrush(default(Color4));
-        var context = new UiDrawContext(target, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, 96);
+        var context = new UiDrawContext(target, brush, TestTextLayouts.Shared, new UiDrawTally(), Themes.Dark.Palette, 96);
         var red = new Color4(1, 0, 0, 1);
         var green = new Color4(0, 1, 0, 1);
         var blue = new Color4(0, 0, 1, 0.5f);
@@ -57,7 +52,7 @@ public sealed class UiDrawContextTests
         using ID2D1RenderTarget target = factory.CreateWicBitmapRenderTarget(bitmap, new RenderTargetProperties());
         target.SetDpi(96, 96);
         using ID2D1SolidColorBrush brush = target.CreateSolidColorBrush(default(Color4));
-        var context = new UiDrawContext(target, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, 96);
+        var context = new UiDrawContext(target, brush, TestTextLayouts.Shared, new UiDrawTally(), Themes.Dark.Palette, 96);
         var element = new BorderElement();
         element.Arrange(new RectangleF(0, 0, 10, 10));
 
@@ -83,7 +78,7 @@ public sealed class UiDrawContextTests
         using ID2D1RenderTarget target = factory.CreateWicBitmapRenderTarget(bitmap, new RenderTargetProperties());
         target.SetDpi(dpi, dpi);
         using ID2D1SolidColorBrush brush = target.CreateSolidColorBrush(default(Color4));
-        var context = new UiDrawContext(target, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, dpi);
+        var context = new UiDrawContext(target, brush, TestTextLayouts.Shared, new UiDrawTally(), Themes.Dark.Palette, dpi);
         var border = new RoundedRectangle(new RectangleF(0, 0, 8, 8), 0, 0);
 
         target.BeginDraw();

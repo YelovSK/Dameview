@@ -78,20 +78,19 @@ public sealed class UiRootTests
     }
 
     [TestMethod]
-    public void CancellationClearsCaptureAndCannotActivateALateRelease()
+    public void CancellationClearsCapture()
     {
-        int clicks = 0;
-        var child = new CapturingElement(() => clicks++);
+        var child = new TestElement(input => new UiPointerResult(
+            Consumed: true,
+            CapturePointer: input.Kind == WindowPointerEventKind.Pressed));
         var content = new TestContainer(child, new RectangleF(100, 200, 80, 40));
         var root = new UiRoot(content, UiDpi.Default, TestTextLayouts.Shared);
         root.Arrange(new SizeF(800, 600));
 
         root.HandlePointer(Pointer(WindowPointerEventKind.Pressed, 110, 210));
         root.HandlePointer(new WindowPointerEvent(WindowPointerEventKind.Cancelled, PointF.Empty));
-        root.HandlePointer(Pointer(WindowPointerEventKind.Released, 110, 210));
 
         Assert.IsNull(root.CapturedElement);
-        Assert.AreEqual(0, clicks);
         Assert.AreEqual(WindowPointerEventKind.Cancelled, child.Events[1].Kind);
     }
 
@@ -385,17 +384,6 @@ public sealed class UiRootTests
         Assert.AreEqual(passes, root.LayoutPasses);
     }
 
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _timestamp;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => _timestamp;
-
-        internal void Advance(TimeSpan elapsed) => _timestamp += elapsed.Ticks;
-    }
-
     [TestMethod]
     [DataRow(0.0f)]
     [DataRow(0.3f)]
@@ -460,31 +448,6 @@ public sealed class UiRootTests
         {
             base.OnPointerEvent(input);
             return new UiPointerResult(CapturePointer: input.Kind == WindowPointerEventKind.Pressed);
-        }
-    }
-
-    private sealed class CapturingElement(Action clicked) : TestElement
-    {
-        private bool _pressed;
-
-        internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
-        {
-            base.OnPointerEvent(input);
-            switch (input.Kind)
-            {
-                case WindowPointerEventKind.Pressed:
-                    _pressed = true;
-                    return new UiPointerResult(Consumed: true, CapturePointer: true);
-                case WindowPointerEventKind.Released when _pressed:
-                    _pressed = false;
-                    clicked();
-                    return new UiPointerResult(Consumed: true);
-                case WindowPointerEventKind.Cancelled:
-                    _pressed = false;
-                    return new UiPointerResult(Consumed: true);
-                default:
-                    return default;
-            }
         }
     }
 

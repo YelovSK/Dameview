@@ -237,11 +237,7 @@ public sealed class SplitPanelTests
         Assert.IsGreaterThan(0.0f, second.Bounds.Width);
         Assert.IsLessThan(400.0f, second.Bounds.Width);
 
-        for (int frame = 0; frame < 10; frame++)
-        {
-            root.Update(new UiUpdateContext(0.05));
-        }
-
+        CompleteAnimations(root);
         root.Arrange(new SizeF(1008.0f, 600.0f));
         Assert.AreEqual(600.0f, first.Bounds.Width);
         Assert.AreEqual(608.0f, second.Bounds.X);

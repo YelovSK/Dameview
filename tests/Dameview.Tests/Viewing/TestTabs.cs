@@ -1,4 +1,3 @@
-using Dameview.Imaging.Loading;
 using Dameview.Navigation;
 using Dameview.Viewing;
 
@@ -8,27 +7,8 @@ internal static class TestTabs
 {
     internal static ViewerTab Create()
     {
-        var session = new ViewerSession(new FolderNavigator(), new FolderSortMemory(), new SilentFolderMonitor(), new SilentImageLoader());
+        var session = new ViewerSession(new FolderNavigator(), new FolderSortMemory(), new SilentFolderMonitor(), new ManualImageLoader());
         return new ViewerTab(session);
-    }
-
-    private sealed class SilentImageLoader : IImageLoader
-    {
-        public void Load(string path, Action<ImageLoadResult> completed)
-        {
-        }
-
-        public void CancelLoad()
-        {
-        }
-
-        public void Preload(IEnumerable<string?> paths)
-        {
-        }
-
-        public void Dispose()
-        {
-        }
     }
 
     private sealed class SilentFolderMonitor : IFolderMonitor

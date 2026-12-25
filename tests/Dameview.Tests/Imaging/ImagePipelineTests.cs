@@ -107,16 +107,7 @@ public sealed class ImagePipelineTests
     {
         using var blockerStarted = new ManualResetEventSlim();
         using var releaseBlocker = new ManualResetEventSlim();
-        var source = new FakeSource(path =>
-        {
-            if (path == "blocker")
-            {
-                blockerStarted.Set();
-                releaseBlocker.Wait();
-            }
-
-            return PipelineHarness.CreateImage();
-        });
+        FakeSource source = BlockingSource("blocker", blockerStarted, releaseBlocker);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
@@ -137,16 +128,7 @@ public sealed class ImagePipelineTests
     {
         using var blockerStarted = new ManualResetEventSlim();
         using var releaseBlocker = new ManualResetEventSlim();
-        var source = new FakeSource(path =>
-        {
-            if (path == "blocker")
-            {
-                blockerStarted.Set();
-                releaseBlocker.Wait();
-            }
-
-            return PipelineHarness.CreateImage();
-        });
+        FakeSource source = BlockingSource("blocker", blockerStarted, releaseBlocker);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
@@ -231,16 +213,7 @@ public sealed class ImagePipelineTests
     {
         using var preloadStarted = new ManualResetEventSlim();
         using var releasePreload = new ManualResetEventSlim();
-        var source = new FakeSource(path =>
-        {
-            if (path == "preload")
-            {
-                preloadStarted.Set();
-                releasePreload.Wait();
-            }
-
-            return PipelineHarness.CreateImage();
-        });
+        FakeSource source = BlockingSource("preload", preloadStarted, releasePreload);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
@@ -347,19 +320,7 @@ public sealed class ImagePipelineTests
     {
         using var blockerStarted = new ManualResetEventSlim();
         using var releaseBlocker = new ManualResetEventSlim();
-        var source = new FakeSource(path =>
-        {
-            if (path == "blocker")
-            {
-                blockerStarted.Set();
-                releaseBlocker.Wait();
-            }
-
-            return PipelineHarness.CreateImage();
-        })
-        {
-            PreloadWorkers = 1,
-        };
+        FakeSource source = BlockingSource("blocker", blockerStarted, releaseBlocker, preloadWorkers: 1);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
@@ -614,6 +575,25 @@ public sealed class ImagePipelineTests
             DisposeAll(delivered);
         }
     }
+
+    private static FakeSource BlockingSource(
+        string blockedPath,
+        ManualResetEventSlim started,
+        ManualResetEventSlim release,
+        int preloadWorkers = 2) =>
+        new(path =>
+        {
+            if (path == blockedPath)
+            {
+                started.Set();
+                release.Wait();
+            }
+
+            return PipelineHarness.CreateImage();
+        })
+        {
+            PreloadWorkers = preloadWorkers,
+        };
 
     private static ImageKey Full(string path) => new(path, ImageVariant.Full);
 

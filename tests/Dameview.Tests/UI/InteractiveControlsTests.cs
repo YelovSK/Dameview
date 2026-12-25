@@ -321,7 +321,7 @@ public sealed class InteractiveControlsTests
             _control.Arrange(new RectangleF(PointF.Empty, finalSize));
         }
     }
-    private static IEnumerable<UiElement> Descendants(UiElement element)
+    internal static IEnumerable<UiElement> Descendants(UiElement element)
     {
         foreach (UiElement child in element.Children)
         {

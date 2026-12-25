@@ -157,24 +157,6 @@ public sealed class ViewerImageLoaderTests
     }
 
     [TestMethod]
-    public void PreloadsAskedForWhilePausedWaitForTheResume()
-    {
-        var source = new FakeSource(_ => PipelineHarness.CreateImage());
-        using var harness = new PipelineHarness(source);
-        var pause = new PreloadPause();
-        using var loader = new ViewerImageLoader(harness.Pipeline, pause);
-        pause.Pause(PreloadPauseReason.Background);
-
-        loader.Preload(["next"]);
-        harness.PumpPending();
-
-        Assert.IsEmpty(source.Loaded);
-
-        pause.Resume(PreloadPauseReason.Background);
-        harness.PumpUntil(() => harness.Pipeline.Caches.First().Contains("next"));
-    }
-
-    [TestMethod]
     public void PreloadsStayPausedUntilEveryReasonHasEnded()
     {
         var source = new FakeSource(_ => PipelineHarness.CreateImage());

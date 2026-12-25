@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Numerics;
 using Dameview.Imaging;
-using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 using Dameview.Navigation;
 using Dameview.Tests.Imaging;
@@ -348,66 +347,6 @@ public sealed class ViewerSessionTests
     private static DecodedImage CreateImage()
     {
         return new DecodedImage(1, 1, 4, new byte[4]);
-    }
-
-    // Matches the loader contract: a new request supersedes the old callback.
-    private sealed class ManualImageLoader : IImageLoader
-    {
-        private string _path = string.Empty;
-        private Action<ImageLoadResult>? _completed;
-        internal string?[] Preloads { get; private set; } = [];
-        internal bool IsDisposed { get; private set; }
-
-        public void Load(string path, Action<ImageLoadResult> completed)
-        {
-            _path = path;
-            _completed = completed;
-        }
-
-        public void CancelLoad()
-        {
-            _completed = null;
-        }
-
-        public void Preload(IEnumerable<string?> paths)
-        {
-            Preloads = [.. paths];
-        }
-
-        public void Dispose()
-        {
-            IsDisposed = true;
-        }
-
-        internal void Preview(DecodedImage image)
-        {
-            _completed!(new ImageLoaded(
-                _path,
-                new FakeRepresentation(image),
-                IsPreview: true));
-        }
-
-        internal void Complete(DecodedImage image)
-        {
-            _completed!(new ImageLoaded(_path, new FakeRepresentation(image)));
-        }
-
-        internal void Complete(IAnimationSession animation)
-        {
-            _completed!(new ImageLoaded(
-                _path,
-                new AnimatedImageRepresentation(animation)));
-        }
-
-        internal void Complete(IImageTileSource tiles)
-        {
-            _completed!(new ImageLoaded(_path, new TiledImageRepresentation(tiles)));
-        }
-
-        internal void Fail(Exception exception)
-        {
-            _completed!(new ImageLoadFailed(_path, exception));
-        }
     }
 
     private sealed class SessionFiles : IDisposable

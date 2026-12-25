@@ -4,6 +4,7 @@ using Dameview.UI.Components;
 using Dameview.UI.Foundation;
 using Dameview.UI.Panels;
 using Dameview.Win32.Input;
+using static Dameview.Tests.UI.InteractiveControlsTests;
 
 namespace Dameview.Tests.UI;
 
@@ -302,17 +303,4 @@ public sealed class CommandPalettePanelTests
 
     private static Button RowButton(CommandPalettePanel panel, string toolTip) =>
         Descendants(panel).OfType<Button>().Single(button => button.ToolTip?.Text == toolTip);
-
-    private static IEnumerable<UiElement> Descendants(UiElement element)
-    {
-        foreach (UiElement child in element.Children)
-        {
-            yield return child;
-            foreach (UiElement descendant in Descendants(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
 }

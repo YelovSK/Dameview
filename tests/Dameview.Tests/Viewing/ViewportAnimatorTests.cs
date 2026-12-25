@@ -24,12 +24,7 @@ public sealed class ViewportAnimatorTests
         Assert.IsLessThan(0.6f, viewport.Scale);
         Assert.AreEqual(imagePosition.X, viewport.ViewportToImage(new PointF(600.0f, 400.0f)).X, 0.001f);
 
-        for (int frame = 0; frame < 100 && animator.IsAnimating; frame++)
-        {
-            animator.Update(0.016);
-        }
-
-        Assert.IsFalse(animator.IsAnimating);
+        AdvanceUntilComplete(animator);
         Assert.AreEqual(0.6f, viewport.Scale, 0.001f);
     }
 
@@ -292,12 +287,7 @@ public sealed class ViewportAnimatorTests
         float angle = MathF.Atan2(partway.M12, partway.M11);
         Assert.IsTrue(angle > 0.0f && angle < MathF.PI / 2.0f, $"turned {angle} radians partway");
 
-        for (int frame = 0; frame < 200 && animator.IsAnimating; frame++)
-        {
-            animator.Update(0.016);
-        }
-
-        Assert.IsFalse(animator.IsAnimating);
+        AdvanceUntilComplete(animator);
         Assert.AreEqual(ViewportMode.Fit, viewport.Mode);
         AssertSameTransform(GetSettled(viewport), GetShown(viewport));
     }
@@ -362,22 +352,5 @@ public sealed class ViewportAnimatorTests
     private static float GetProgress(float start, float current, float target)
     {
         return (current - start) / (target - start);
-    }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _timestamp;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp()
-        {
-            return _timestamp;
-        }
-
-        internal void Advance(TimeSpan elapsed)
-        {
-            _timestamp += elapsed.Ticks;
-        }
     }
 }

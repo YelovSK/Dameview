@@ -125,11 +125,8 @@ public sealed class TextInputTests
 
     private sealed class KeyContainer : UiElement
     {
-        private readonly TextInput _input;
-
         internal KeyContainer(TextInput input)
         {
-            _input = input;
             AddChild(input);
         }
 
@@ -139,17 +136,6 @@ public sealed class TextInputTests
         {
             LastKey = input.Key;
             return true;
-        }
-
-        protected override SizeF MeasureCore(SizeF availableSize)
-        {
-            _input.Measure(new SizeF(availableSize.Width, 38.0f));
-            return availableSize;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            _input.Arrange(new RectangleF(0.0f, 0.0f, finalSize.Width, 38.0f));
         }
     }
 }

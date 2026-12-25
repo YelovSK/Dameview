@@ -13,11 +13,9 @@ using Dameview.UI.Panels;
 using Dameview.UI.Presentation;
 using Dameview.Viewing;
 using Vortice.Direct2D1;
-using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using Size = System.Drawing.Size;
-using static Vortice.DirectWrite.DWrite;
 
 namespace Dameview.Tests.UI;
 
@@ -29,7 +27,6 @@ public sealed class ImagePresenterLifecycleTests
     private static readonly byte[] Red = [0, 0, 255, 255];
     private static readonly byte[] Green = [0, 255, 0, 255];
     private static readonly byte[] Blue = [255, 0, 0, 255];
-    private static readonly UiTextLayoutCache TextLayouts = new(DWriteCreateFactory<IDWriteFactory>());
 
     [TestMethod]
     public void TranslucentTilesReplaceTheOverviewAndPreviousLevel()
@@ -271,7 +268,7 @@ public sealed class ImagePresenterLifecycleTests
         CollectionAssert.AreEqual(Green, Render(newDevice.Context, panel.Draw));
     }
 
-    private static FrameSession CreateSession() => new(Frame(Red), Frame(Green), Frame(Blue));
+    private static FakeSession CreateSession() => new(Frame(Red), Frame(Green), Frame(Blue)) { LoopCount = 0 };
 
     private static AnimationFrame Frame(byte[] color)
     {
@@ -314,7 +311,7 @@ public sealed class ImagePresenterLifecycleTests
         deviceContext.SetDpi(96, 96);
         deviceContext.BeginDraw();
         deviceContext.Clear(default(Color4));
-        draw(new UiDrawContext(deviceContext, brush, TextLayouts, new UiDrawTally(), Themes.Dark.Palette, 96));
+        draw(new UiDrawContext(deviceContext, brush, TestTextLayouts.Shared, new UiDrawTally(), Themes.Dark.Palette, 96));
         deviceContext.EndDraw().CheckError();
         deviceContext.Target = null;
 
@@ -323,35 +320,4 @@ public sealed class ImagePresenterLifecycleTests
     }
 
     private delegate void DrawAction(in UiDrawContext context);
-
-    private sealed class FrameSession(AnimationFrame first, params AnimationFrame[] frames) : IAnimationSession
-    {
-        private readonly Queue<AnimationFrame> _frames = new(frames);
-
-        public AnimationFrame FirstFrame { get; } = first;
-        public int FrameCount => frames.Length + 1;
-        public int LoopCount => 0;
-        public bool HasAllFrames => false;
-        public bool IsComplete => false;
-        public Exception? Error => null;
-
-        public bool TryGetNextFrame(out AnimationFrame frame) => _frames.TryDequeue(out frame!);
-
-        public AnimationFrame GetFrame(int index) => throw new InvalidOperationException();
-
-        public void Dispose()
-        {
-        }
-    }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _timestamp;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => _timestamp;
-
-        internal void Advance(TimeSpan duration) => _timestamp += duration.Ticks;
-    }
 }

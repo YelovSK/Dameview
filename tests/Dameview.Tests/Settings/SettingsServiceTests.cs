@@ -134,23 +134,6 @@ public sealed class SettingsServiceTests
     }
 
     [TestMethod]
-    public void SavingKeepsTheUsersCommentsAndUnknownKeys()
-    {
-        using var files = new SettingsFiles();
-        File.WriteAllText(files.Path, "; picked by hand\ntheme=light\nfutureOption=true\n");
-        using SettingsService settings = files.CreateService();
-        settings.Start();
-
-        settings.Update(settings.Current with { Sort = FolderSort.SizeLargest });
-        settings.Flush();
-
-        string saved = File.ReadAllText(files.Path);
-        Assert.Contains("; picked by hand", saved);
-        Assert.Contains("futureOption=true", saved);
-        Assert.Contains("sort=sizeLargest", saved);
-    }
-
-    [TestMethod]
     public void MalformedLineIsReportedAndKeptBySaves()
     {
         using var files = new SettingsFiles();

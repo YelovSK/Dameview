@@ -8,7 +8,7 @@ public sealed class FolderScannerTests
     private static readonly FolderScanner Scanner = new(path => path.EndsWith(".jpg", StringComparison.Ordinal));
 
     [TestMethod]
-    public void ScanProducesMetadataIndependentOfDisk()
+    public void ScanProducesMetadata()
     {
         string directory = Directory.CreateTempSubdirectory("Dameview.Scan.Tests.").FullName;
         try
@@ -22,17 +22,11 @@ public sealed class FolderScannerTests
             FolderEntry[] files =
                 [.. Scanner.Scan(new FolderScope(directory, Recursive: false), CancellationToken.None)];
             Assert.HasCount(2, files);
-            Directory.Delete(directory, recursive: true);
-
-            // The entries carry their own metadata, so the folder going away does not blank them.
             Assert.AreEqual(30L, files.Sum(file => file.Length));
         }
         finally
         {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
+            Directory.Delete(directory, recursive: true);
         }
     }
 

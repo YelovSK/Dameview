@@ -47,19 +47,15 @@ public sealed class RenderBitmapCacheTests
     {
         var disposed = new List<ID2D1Bitmap1>();
         using var cache = new RenderBitmapCache(8, disposed.Add);
-        ID2D1Bitmap1 first = null!;
-        ID2D1Bitmap1 second = null!;
-        ID2D1Bitmap1 third = null!;
 
-        using CachedBitmapLease lease = cache.Add("first", 1, 1, default, first);
-        AddInactive(cache, "second", second);
-        AddInactive(cache, "third", third);
+        using CachedBitmapLease lease = cache.Add("first", 1, 1, default, null!);
+        AddInactive(cache, "second", null!);
+        AddInactive(cache, "third", null!);
 
-        Assert.AreSame(first, lease.Bitmap);
         Assert.IsTrue(cache.Contains("first"));
         Assert.IsFalse(cache.Contains("second"));
         Assert.IsTrue(cache.Contains("third"));
-        CollectionAssert.AreEqual(new[] { second }, disposed);
+        Assert.HasCount(1, disposed);
     }
 
     [TestMethod]
@@ -67,21 +63,17 @@ public sealed class RenderBitmapCacheTests
     {
         var disposed = new List<ID2D1Bitmap1>();
         using var cache = new RenderBitmapCache(8, disposed.Add);
-        ID2D1Bitmap1 first = null!;
-        ID2D1Bitmap1 second = null!;
-        ID2D1Bitmap1 third = null!;
 
-        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, first);
-        AddInactive(cache, "second", second);
+        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, null!);
+        AddInactive(cache, "second", null!);
         Assert.IsTrue(cache.TryAcquire("second", out CachedBitmapLease? secondLease));
         firstLease.Dispose();
-        AddInactive(cache, "third", third);
+        AddInactive(cache, "third", null!);
 
-        Assert.AreSame(second, secondLease.Bitmap);
         Assert.IsFalse(cache.Contains("first"));
         Assert.IsTrue(cache.Contains("second"));
         Assert.IsTrue(cache.Contains("third"));
-        CollectionAssert.AreEqual(new[] { first }, disposed);
+        Assert.HasCount(1, disposed);
         secondLease.Dispose();
     }
 
@@ -90,17 +82,15 @@ public sealed class RenderBitmapCacheTests
     {
         var disposed = new List<ID2D1Bitmap1>();
         using var cache = new RenderBitmapCache(4, disposed.Add);
-        ID2D1Bitmap1 first = null!;
-        ID2D1Bitmap1 second = null!;
 
-        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, first);
+        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, null!);
         Assert.IsTrue(cache.TryAcquire("first", out CachedBitmapLease? secondLease));
         firstLease.Dispose();
-        AddInactive(cache, "second", second);
+        AddInactive(cache, "second", null!);
 
         Assert.IsTrue(cache.Contains("first"));
         Assert.IsFalse(cache.Contains("second"));
-        CollectionAssert.AreEqual(new[] { second }, disposed);
+        Assert.HasCount(1, disposed);
 
         secondLease.Dispose();
     }

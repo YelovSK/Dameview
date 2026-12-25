@@ -266,7 +266,7 @@ public sealed class ModalHostTests
 
     private static UiRoot CreateRoot(ModalHost host, float dpi = UiDpi.Default)
     {
-        return new UiRoot(new RootElement(host), dpi, TestTextLayouts.Shared);
+        return new UiRoot(new Overlay(host), dpi, TestTextLayouts.Shared);
     }
 
     private static void FinishAnimations(UiRoot root) =>
@@ -287,28 +287,6 @@ public sealed class ModalHostTests
     {
         float pixels = UiDpi.DipsToPixels(value, dpi);
         Assert.AreEqual(MathF.Round(pixels), pixels, 0.001f);
-    }
-
-    private sealed class RootElement : UiElement
-    {
-        private readonly ModalHost _host;
-
-        internal RootElement(ModalHost host)
-        {
-            _host = host;
-            AddChild(host);
-        }
-
-        protected override SizeF MeasureCore(SizeF availableSize)
-        {
-            _host.Measure(availableSize);
-            return availableSize;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            _host.Arrange(new RectangleF(PointF.Empty, finalSize));
-        }
     }
 
     private sealed class Content : ModalContent
@@ -340,29 +318,16 @@ public sealed class ModalHostTests
     private sealed class ContentWithChild : ModalContent
     {
         private readonly UiElement _focus = new FocusTarget();
-        private readonly ScrollView _scrollView;
         private readonly float _preferredHeight;
 
         internal ContentWithChild(float focusY, float preferredHeight = 300)
         {
             _preferredHeight = preferredHeight;
-            _scrollView = new ScrollView(new ScrollBody(_focus, focusY, preferredHeight));
-            AddChild(_scrollView);
+            AddChild(new ScrollView(new ScrollBody(_focus, focusY, preferredHeight)));
         }
 
         internal override SizeF PreferredSize => new(400, _preferredHeight);
         internal override UiElement InitialFocus => _focus;
-
-        protected override SizeF MeasureCore(SizeF availableSize)
-        {
-            _scrollView.Measure(availableSize);
-            return PreferredSize;
-        }
-
-        protected override void ArrangeCore(SizeF finalSize)
-        {
-            _scrollView.Arrange(new RectangleF(PointF.Empty, finalSize));
-        }
     }
 
     private sealed class ScrollBody : UiElement
