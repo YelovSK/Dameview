@@ -98,22 +98,23 @@ internal sealed class ViewerWorkspace : IDisposable
         return opened;
     }
 
-    internal void OpenImageInNewTab(string path, WorkspaceDropTarget target)
+    internal ViewerTab OpenImageInNewTab(string path, WorkspaceDropTarget target)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         EnsureContains(target.Pane);
         EnsureInsertable(target);
         using EditScope edit = Edit();
+        ViewerTab tab = CreateTab(path);
         switch (target)
         {
             case WorkspaceTabDropTarget tabTarget:
-                InsertDroppedTab(tabTarget.Pane, CreateTab(path), tabTarget.InsertionIndex);
+                InsertDroppedTab(tabTarget.Pane, tab, tabTarget.InsertionIndex);
                 SelectPane(tabTarget.Pane);
-                break;
+                return tab;
 
             case WorkspacePaneDropTarget paneTarget:
-                SelectPane(SplitPane(paneTarget.Pane, paneTarget.Side, CreateTab(path)));
-                break;
+                SelectPane(SplitPane(paneTarget.Pane, paneTarget.Side, tab));
+                return tab;
 
             default:
                 throw new ArgumentException("Unsupported workspace drop target.", nameof(target));

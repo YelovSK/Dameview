@@ -25,16 +25,15 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     // in and out as the pointer enters or leaves one.
     private readonly AnimatedRectangle _preview;
     private readonly AnimatedFloat _previewOpacity;
-    // How far a dragged tab looks like a tab rather than the floating card it becomes off the tab strips.
+    // How far the dragged item looks like a tab rather than the floating card it is off the tab strips.
     private readonly AnimatedFloat _tabAmount;
     private bool _previewPlaced;
     private string _label = string.Empty;
     private ImageRequest? _thumbnail;
     private PointF _pointer;
-    private ViewerTabInfo? _tab;
     private RectangleF _tabBounds;
     private float _tabGrabOffset;
-    // Where the tab strip the dragged tab is over has it, read on every frame since the strip can still be moving.
+    // Where the tab strip the dragged item is over has it, read on every frame since the strip can still be moving.
     private Func<RectangleF>? _attachedTabBounds;
 
     internal WorkspaceDragOverlay(IImagePipeline images)
@@ -48,10 +47,12 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
 
     internal override bool IsHitTestVisible => false;
 
-    internal void Show(string label, string? imagePath)
+    /// <param name="grabOffset">Where across the item, as a tab, the pointer holds it, from 0 at its left edge to 1 at its right.</param>
+    internal void Show(string label, string? imagePath, float grabOffset)
     {
         Hide();
         _label = label;
+        _tabGrabOffset = grabOffset;
         if (imagePath is not null)
         {
             _thumbnail = _images.RequestThumbnail(imagePath, ImagePriority.Display, _ => InvalidateVisual());
@@ -61,27 +62,21 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     }
 
     /// <summary>Shows a tab picked up from a tab strip, starting where it was.</summary>
-    /// <param name="grabOffset">Where across the tab the pointer holds it, from 0 at its left edge to 1 at its right.</param>
-    internal void ShowTab(ViewerTabInfo tab, RectangleF bounds, float grabOffset)
+    internal void ShowTab(string label, string? imagePath, float grabOffset, RectangleF bounds)
     {
-        Show(tab.Label, tab.ImagePath);
-        _tab = tab;
+        Show(label, imagePath, grabOffset);
         _tabBounds = bounds;
-        _tabGrabOffset = grabOffset;
         _tabAmount.SetValue(1.0f);
     }
 
-    /// <param name="attachedTabBounds">Where a dragged tab sits in the tab strip it is over, or null off the strips.</param>
+    /// <param name="attachedTabBounds">Where the dragged item sits in the tab strip it is over, or null off the strips.</param>
     /// <param name="landingBounds">The area a split would give the dragged item, or empty.</param>
     internal void Update(PointF pointer, Func<RectangleF>? attachedTabBounds, RectangleF landingBounds)
     {
         _pointer = pointer;
-        if (_tab is not null)
-        {
-            _attachedTabBounds = attachedTabBounds;
-            FollowTab();
-            _tabAmount.SetTarget(attachedTabBounds is null ? 0.0f : 1.0f);
-        }
+        _attachedTabBounds = attachedTabBounds;
+        FollowTab();
+        _tabAmount.SetTarget(attachedTabBounds is null ? 0.0f : 1.0f);
 
         if (landingBounds.IsEmpty)
         {
@@ -111,7 +106,6 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
     {
         IsVisible = false;
         ReleaseThumbnail();
-        _tab = null;
         _attachedTabBounds = null;
         _tabAmount.SetValue(0.0f);
         _previewOpacity.SetValue(0.0f);
@@ -139,18 +133,17 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
             DrawPreview(context, previewOpacity);
         }
 
-        // A dragged tab morphs between itself and the ghost, so both follow the pointer the whole way.
-        RectangleF ghostBounds = GetGhostBounds();
+        // The dragged item morphs between a tab and the ghost, so both follow the pointer the whole way.
         float tabAmount = _tabAmount.Current;
-        RectangleF bounds = _tab is null ? ghostBounds : RectangleMath.Lerp(ghostBounds, _tabBounds, tabAmount);
+        RectangleF bounds = RectangleMath.Lerp(GetGhostBounds(), _tabBounds, tabAmount);
         if (tabAmount < 1.0f)
         {
             DrawGhost(context.WithOpacity(GhostOpacity * (1.0f - tabAmount)), bounds);
         }
 
-        if (_tab is { } tab && tabAmount > 0.0f)
+        if (tabAmount > 0.0f)
         {
-            DrawTab(context.WithOpacity(tabAmount), tab, bounds);
+            DrawTab(context.WithOpacity(tabAmount), bounds);
         }
     }
 
@@ -188,13 +181,13 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
         context.DrawRoundedRectangle(preview, context.Palette.Accent, strokeWidthPixels: 2.0f, opacity: opacity);
     }
 
-    private static void DrawTab(in UiDrawContext context, ViewerTabInfo tab, RectangleF bounds)
+    private void DrawTab(in UiDrawContext context, RectangleF bounds)
     {
         // The highlight is see-through, so the tabs sliding underneath would show through it.
         var background = new RoundedRectangle(bounds, UiDesign.ControlCornerRadius, UiDesign.ControlCornerRadius);
         context.FillRoundedRectangle(background, context.Palette.Background);
         ViewerTabStrip.DrawHighlight(context, bounds, activeAmount: 1.0f);
-        ViewerTabView.Draw(context, tab.Label, bounds, context.Palette.PrimaryText, showsClose: true, closeHovered: false);
+        ViewerTabView.Draw(context, _label, bounds, context.Palette.PrimaryText, showsClose: true, closeHovered: false);
     }
 
     private void DrawGhost(in UiDrawContext context, RectangleF bounds)

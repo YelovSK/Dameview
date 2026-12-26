@@ -58,7 +58,7 @@ internal sealed class WorkspaceDragController
             _payload = new TabDragPayload(pane, grab.Tab, grab.Offset);
             // The drag starts on its strip, however far below it the threshold was crossed.
             _attached = paneView;
-            _overlay.ShowTab(grab.Tab, tabBounds, grab.Offset);
+            _overlay.ShowTab(_payload.Label, _payload.ImagePath, _payload.GrabOffset, tabBounds);
             Update(point);
             return;
         }
@@ -114,7 +114,7 @@ internal sealed class WorkspaceDragController
     private void Start(WorkspaceDragPayload payload, PointF point)
     {
         _payload = payload;
-        _overlay.Show(payload.Label, payload.ImagePath);
+        _overlay.Show(payload.Label, payload.ImagePath, payload.GrabOffset);
         Update(point);
     }
 
@@ -143,47 +143,45 @@ internal sealed class WorkspaceDragController
         float droppedX = attachedStrip?.DraggedTabBounds.X ?? 0.0f;
         Cancel();
 
-        // A tab dropped on nothing goes back to where it was.
-        if (payload is TabDragPayload tab)
+        ViewerTab? droppedTab = payload switch
         {
-            ViewerTab droppedTab = tab.Tab.Tab;
-            if (target is not null)
-            {
-                _workspace.MoveTab(tab.SourcePane, droppedTab, target);
-            }
+            TabDragPayload tab => DropTab(tab, target),
+            _ when kind == UiDragEventKind.Cancelled => null,
+            ImageDragPayload image => target is null ? null : _workspace.OpenImageInNewTab(image.Path, target),
+            ExternalFilesDragPayload files => OpenExternalFiles(files.Paths, target),
+        };
 
-            // Over the strip it ends up in, it slides on into its slot. Anywhere else it just shows up there.
+        // Over the strip it ends up in, it slides on into its slot. Anywhere else it just shows up there.
+        if (droppedTab is not null)
+        {
             attachedStrip?.PlaceTab(droppedTab, droppedX);
-            return;
-        }
-
-        if (kind == UiDragEventKind.Cancelled)
-        {
-            return;
-        }
-
-        // Dropping files on nothing still opens them.
-        if (payload is ExternalFilesDragPayload files)
-        {
-            OpenExternalFiles(files.Paths, target);
-            return;
-        }
-
-        if (target is not null && payload is ImageDragPayload image)
-        {
-            _workspace.OpenImageInNewTab(image.Path, target);
         }
     }
 
-    private void OpenExternalFiles(IReadOnlyList<string> paths, WorkspaceDropTarget? target)
+    // A tab dropped on nothing goes back to where it was.
+    private ViewerTab DropTab(TabDragPayload payload, WorkspaceDropTarget? target)
     {
+        ViewerTab tab = payload.Tab.Tab;
+        if (target is not null)
+        {
+            _workspace.MoveTab(payload.SourcePane, tab, target);
+        }
+
+        return tab;
+    }
+
+    // Dropping files on nothing still opens them.
+    /// <returns>The new tab at the target, if there is one.</returns>
+    private ViewerTab? OpenExternalFiles(IReadOnlyList<string> paths, WorkspaceDropTarget? target)
+    {
+        ViewerTab? droppedTab = null;
         if (target is null)
         {
             _workspace.OpenImage(paths[0]);
         }
         else
         {
-            _workspace.OpenImageInNewTab(paths[0], target);
+            droppedTab = _workspace.OpenImageInNewTab(paths[0], target);
         }
 
         // The first file selected the target pane, so the rest land in it.
@@ -191,6 +189,8 @@ internal sealed class WorkspaceDragController
         {
             _workspace.OpenImageInNewTab(paths[index]);
         }
+
+        return droppedTab;
     }
 
     private void EndPreviews()
@@ -220,9 +220,7 @@ internal sealed class WorkspaceDragController
 
     private void ShowDragOnStrips(PointF point)
     {
-        var tab = _payload as TabDragPayload;
-        // Anything but a tab is held by its middle.
-        float grabOffset = tab?.GrabOffset ?? 0.5f;
+        ViewerTab? draggedTab = (_payload as TabDragPayload)?.Tab.Tab;
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
             ViewerTabStrip strip = paneView.TabStrip;
@@ -230,10 +228,10 @@ internal sealed class WorkspaceDragController
             if (paneView == _attached)
             {
                 float x = point.X - strip.GetBoundsRelativeTo(_coordinateSpace).X;
-                pointer = (x, grabOffset);
+                pointer = (x, _payload!.GrabOffset);
             }
 
-            strip.ShowDrag(tab?.Tab.Tab, pointer);
+            strip.ShowDrag(draggedTab, pointer);
         }
     }
 
@@ -340,11 +338,11 @@ internal sealed class WorkspaceDragController
         };
     }
 
-    // The image path is what the drag shows a thumbnail of.
-    private closed record WorkspaceDragPayload(string Label, string? ImagePath);
+    // The image path is what the drag shows a thumbnail of. Anything but a tab is held by its middle.
+    private closed record WorkspaceDragPayload(string Label, string? ImagePath, float GrabOffset = 0.5f);
 
     private sealed record TabDragPayload(ViewerPane SourcePane, ViewerTabInfo Tab, float GrabOffset)
-        : WorkspaceDragPayload(Tab.Label, Tab.ImagePath);
+        : WorkspaceDragPayload(Tab.Label, Tab.ImagePath, GrabOffset);
 
     private sealed record ImageDragPayload(string Path, string ImageLabel)
         : WorkspaceDragPayload(ImageLabel, Path);
