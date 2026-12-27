@@ -77,12 +77,12 @@ internal sealed class WicImageTileSource : IImageTileSource
         clipper.Initialize(frame, new RectI((int)bounds.X, (int)bounds.Y, width, height));
         if (width == tile.Width && height == tile.Height)
         {
-            return CopyPixels(factory, color, clipper, tile.Width, tile.Height, token);
+            return color.DecodeUpload(factory, clipper, token);
         }
 
         using IWICBitmapScaler scaler = factory.CreateBitmapScaler();
         scaler.Initialize(clipper, (uint)tile.Width, (uint)tile.Height, BitmapInterpolationMode.Fant);
-        return CopyPixels(factory, color, scaler, tile.Width, tile.Height, token);
+        return color.DecodeUpload(factory, scaler, token);
     }
 
     private sealed class TileDecoder : IImageTileDecoder
@@ -160,29 +160,7 @@ internal sealed class WicImageTileSource : IImageTileSource
     {
         using IWICBitmapScaler scaler = factory.CreateBitmapScaler();
         scaler.Initialize(frame, (uint)width, (uint)height, BitmapInterpolationMode.Fant);
-        return CopyPixels(factory, color, scaler, width, height, CancellationToken.None);
-    }
-
-    private static DecodedImageUpload CopyPixels(
-        IWICImagingFactory factory,
-        WicColorConversion color,
-        IWICBitmapSource source,
-        int width,
-        int height,
-        CancellationToken token)
-    {
-        var pixels = DecodedImageUpload.Allocate(width, height, DecodedImage.GetStride(width));
-        try
-        {
-            color.CopyPixels(factory, source, pixels.Stride, pixels.Span);
-            token.ThrowIfCancellationRequested();
-            return pixels;
-        }
-        catch
-        {
-            pixels.Dispose();
-            throw;
-        }
+        return color.DecodeUpload(factory, scaler, CancellationToken.None);
     }
 
     private static (int Width, int Height) CalculateOverviewSize(int width, int height)

@@ -1,9 +1,7 @@
-using Dameview.Imaging;
-using Dameview.Imaging.Loading;
+namespace Dameview.Imaging.Loading;
 
-namespace Dameview.Rendering;
-
-internal sealed class SvgExport(DecodedImageUpload pixels) : IImageExport
+/// <summary>Exports pixels that were decoded for drawing, undoing their premultiplied alpha.</summary>
+internal sealed class PremultipliedExport(DecodedImageUpload pixels) : IImageExport
 {
     public int Width => pixels.Width;
     public int Height => pixels.Height;

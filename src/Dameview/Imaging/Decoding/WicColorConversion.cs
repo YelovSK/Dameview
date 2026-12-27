@@ -52,7 +52,30 @@ internal sealed class WicColorConversion
     }
 
     /// <param name="source">The frame, or pixels taken from it such as a crop.</param>
-    internal void CopyPixels(IWICImagingFactory factory, IWICBitmapSource source, int stride, Span<byte> destination)
+    internal DecodedImageUpload DecodeUpload(
+        IWICImagingFactory factory,
+        IWICBitmapSource source,
+        CancellationToken cancellationToken,
+        ImageOrientation orientation = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        int width = source.Size.Width;
+        int height = source.Size.Height;
+        var upload = DecodedImageUpload.Allocate(width, height, DecodedImage.GetStride(width), orientation);
+        try
+        {
+            CopyPixels(factory, source, upload.Stride, upload.Span);
+            cancellationToken.ThrowIfCancellationRequested();
+            return upload;
+        }
+        catch
+        {
+            upload.Dispose();
+            throw;
+        }
+    }
+
+    private void CopyPixels(IWICImagingFactory factory, IWICBitmapSource source, int stride, Span<byte> destination)
     {
         if (_matrix is not null)
         {

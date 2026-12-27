@@ -18,27 +18,11 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
 
     internal OpenedImage Open(string path) => new(this, OpenFile(path));
 
-    private DecodedImageUpload DecodeUpload(
-        IWICBitmapFrameDecode frame,
-        CancellationToken cancellationToken)
+    private DecodedImageUpload DecodeUpload(IWICBitmapFrameDecode frame, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ImageOrientation orientation = GetOrientation(frame);
-        int width = frame.Size.Width;
-        int height = frame.Size.Height;
-        int stride = DecodedImage.GetStride(width);
-        var upload = DecodedImageUpload.Allocate(width, height, stride, orientation);
-        try
-        {
-            WicColorConversion.ForFrame(_factory, frame).CopyPixels(_factory, frame, stride, upload.Span);
-            cancellationToken.ThrowIfCancellationRequested();
-            return upload;
-        }
-        catch
-        {
-            upload.Dispose();
-            throw;
-        }
+        return WicColorConversion.ForFrame(_factory, frame)
+            .DecodeUpload(_factory, frame, cancellationToken, GetOrientation(frame));
     }
 
     DecodedImageUpload IRasterDecoder.DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)

@@ -44,7 +44,7 @@ internal sealed class SvgImageFormat : IImageFormat
         public IImageExport OpenExport(string path, CancellationToken cancellationToken)
         {
             SvgImage image = Read(path, cancellationToken);
-            return new SvgExport(Rasterizer.Render(image, image.Width, image.Height, cancellationToken));
+            return new PremultipliedExport(Rasterizer.Render(image, image.Width, image.Height, cancellationToken));
         }
 
         private static SvgImage Read(string path, CancellationToken token)

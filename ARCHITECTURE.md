@@ -47,7 +47,7 @@ The names below are responsibility areas, generally reflected by folders and nam
 
 `Imaging` turns files into image representations suitable for presentation. Model contains the representations and policies used by viewing. The executable contains loading coordination, WIC decoding, animated-image handling, thumbnails, caching, and tiled-image support.
 
-An `IImageFormat` lists the extensions it handles and creates a decoder per worker. `ImageFormats` routes full images, thumbnails and export to the first matching format. `RasterImageFormat` reads the header to choose between a still bitmap, an animation, and tiles, and leaves decoding to an `IRasterCodec`. The WIC raster format comes last because WIC tries to recognize files by content regardless of extension.
+An `IImageFormat` lists the extensions it handles and creates a decoder per worker. `ImageFormats` routes full images, thumbnails and export to the first matching format. `RasterImageFormat` reads the header to choose between a still bitmap, an animation, and tiles, and leaves decoding to an `IRasterCodec`. `IcoImageFormat` shows only the best of the images an icon holds. The WIC raster format comes last because WIC tries to recognize files by content regardless of extension.
 
 For export, the decoder opens an `IImageExport` that supplies straight-alpha pixels with orientation applied. The clipboard command packs those rows into clipboard memory, so formats know nothing about the clipboard.
 
@@ -157,6 +157,8 @@ flowchart TD
     Thumb --> Formats
     Formats -->|full| Raster[RasterImageFormat]
     Formats -->|full| Svg[SvgImageFormat]
+    Formats -->|full| Ico[IcoImageFormat]
+    Ico --> Pixels
     Raster -->|still| Pixels[DecodedImageUpload]
     Formats -->|thumbnail| Pixels
     Pixels --> Upload[BitmapUploader]

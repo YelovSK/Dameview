@@ -68,7 +68,7 @@ public sealed class SvgImageFormatTests
             </svg>
             """u8.ToArray(), CancellationToken.None);
         using var rasterizer = new SvgRasterizer();
-        using var export = new SvgExport(rasterizer.Render(image, image.Width, image.Height, CancellationToken.None));
+        using var export = new PremultipliedExport(rasterizer.Render(image, image.Width, image.Height, CancellationToken.None));
         Assert.AreEqual(96, export.Width);
         byte[] row = new byte[96 * 4];
         export.CopyRow(80, row);
