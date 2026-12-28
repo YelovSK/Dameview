@@ -245,7 +245,7 @@ public sealed class ImagePipelineTests
                     return path == "small" ? FakeRasterDecoder.CreateImage() : FakeRasterDecoder.CreateImage(10, 10);
                 },
                 path => path == "small" ? new ImageInfo(1, 1, 1) : new ImageInfo(10, 10, 1))),
-            PipelineHarness.TestPolicy));
+            PipelineHarness.TestPolicy), isOnlineOnly: _ => false);
         // 400 bytes for each of the large three and 4 for the small one, so only two large ones fit.
         using var harness = new PipelineHarness(source, fullCacheBytes: 900);
         var delivered = new List<ImageLoadResult>();
@@ -281,7 +281,7 @@ public sealed class ImagePipelineTests
                     },
                     path => path == "large" ? new ImageInfo(20_000, 10_000, 1) : new ImageInfo(1, 1, 1)),
                 openTiledImage: _ => throw new AssertFailedException("Opened a tiled image for a preload.")),
-            PipelineHarness.TestPolicy));
+            PipelineHarness.TestPolicy), isOnlineOnly: _ => false);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();
 
@@ -292,6 +292,33 @@ public sealed class ImagePipelineTests
 
         Assert.HasCount(1, delivered);
         CollectionAssert.AreEqual(new[] { "small" }, decoded.ToArray());
+        DisposeAll(delivered);
+    }
+
+    [TestMethod]
+    public void OnlineOnlyFileIsLoadedWhenDisplayedButNotPreloaded()
+    {
+        var decoded = new ConcurrentQueue<string>();
+        var source = new FileImageSource(
+            new RasterImageFormat(
+                new FakeRasterCodec(() => new FakeRasterDecoder(path =>
+                {
+                    decoded.Enqueue(path);
+                    return FakeRasterDecoder.CreateImage();
+                })),
+                PipelineHarness.TestPolicy),
+            isOnlineOnly: path => path == "cloud");
+        using var harness = new PipelineHarness(source);
+        var delivered = new List<ImageLoadResult>();
+
+        using ImageRequest cloud = harness.Pipeline.Request(Full("cloud"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+        using ImageRequest local = harness.Pipeline.Request(Full("local"), ImagePriority.Preload, request => delivered.Add(request.TakeResult()));
+        harness.PumpUntil(() => harness.Pipeline.IsIdle);
+        CollectionAssert.AreEqual(new[] { "local" }, decoded.ToArray());
+
+        using ImageRequest display = harness.Pipeline.Request(Full("cloud"), ImagePriority.Display, request => delivered.Add(request.TakeResult()));
+        harness.PumpUntil(() => delivered.Count == 2);
+        CollectionAssert.AreEqual(new[] { "local", "cloud" }, decoded.ToArray());
         DisposeAll(delivered);
     }
 

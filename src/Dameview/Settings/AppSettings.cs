@@ -41,7 +41,7 @@ internal sealed record AppSettings
     internal const int MinimumWindowHeight = 240;
     internal const float MinimumWheelZoomPercent = 5.0f;
     internal const float MaximumWheelZoomPercent = 50.0f;
-    internal const int MinimumPreloadAhead = 1;
+    internal const int MinimumPreloadAhead = 0;
     internal const int MaximumPreloadAhead = 10;
     internal const int MinimumImageCacheMegabytes = 128;
     internal const int MaximumImageCacheMegabytes = 4096;
@@ -53,8 +53,10 @@ internal sealed record AppSettings
     public float WheelZoomPercent { get; init; } = 20.0f;
     /// <summary>Whether the wheel switches images instead of zooming. Ctrl+wheel zooms either way.</summary>
     public bool WheelNavigates { get; init; }
-    /// <summary>How many images to load ahead in the direction of browsing.</summary>
+    /// <summary>How many images to load ahead in the direction of browsing, plus one behind. Zero turns preloading off.</summary>
     public int PreloadAhead { get; init; } = 3;
+    /// <summary>Whether to preload files that are only in the cloud, which downloads them.</summary>
+    public bool PreloadOnlineOnlyFiles { get; init; }
     /// <summary>How much video memory decoded images may keep, preloaded ones included.</summary>
     public int ImageCacheMegabytes { get; init; } = 512;
     public bool SingleInstance { get; init; } = true;

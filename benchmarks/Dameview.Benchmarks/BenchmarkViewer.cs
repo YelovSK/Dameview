@@ -5,6 +5,7 @@ using Dameview.Benchmarks.Micro;
 using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
+using Dameview.Win32;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 
@@ -23,7 +24,7 @@ internal sealed class BenchmarkViewer : IDisposable
     {
         var imageFormats = ImageFormats.CreateDefault();
         Pipeline = new ImagePipeline(
-            (new FileImageSource(imageFormats), new RenderBitmapCache(cacheBytes)),
+            (new FileImageSource(imageFormats, CloudFile.IsOnlineOnly), new RenderBitmapCache(cacheBytes)),
             (new ThumbnailSource(imageFormats), new RenderBitmapCache(DameviewApp.ThumbnailBitmapCacheCapacityBytes)));
         Uploader = new GpuUploader(_gpu);
         Pipeline.Connect(_pump, Uploader);

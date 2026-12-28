@@ -480,6 +480,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal ImagePriority QueuedPriority { get; }
         internal override CancellationToken CancellationToken => _cancellation.Token;
         internal override long CacheCapacityBytes => _job.Store.Cache.CapacityBytes;
+        internal override bool IsPreload => _job.Priority == ImagePriority.Preload;
         internal bool IsCancelled => _cancellation.IsCancellationRequested;
 
         /// <summary>Set by the worker, once it has uploaded a still image.</summary>
@@ -581,13 +582,13 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal DecodedImageUpload? TakeLoaded() => Interlocked.Exchange(ref _loaded, null);
 
         internal override bool ShouldLoad(long? cachedBytes) =>
-            _job.Priority > ImagePriority.Preload || (cachedBytes is { } bytes && TryReserve(bytes));
+            !IsPreload || (cachedBytes is { } bytes && TryReserve(bytes));
 
         // On a worker. A preload is only uploaded if there is room to keep it, which sources
         // that can't tell the size up front haven't checked yet.
         internal bool ShouldUpload(DecodedImageUpload pixels) =>
             !IsCancelled
-            && (_job.Priority > ImagePriority.Preload
+            && (!IsPreload
                 || TryReserve(DecodedImage.GetByteCount(pixels.Width, pixels.Height)));
 
         private bool TryReserve(long bytes)

@@ -65,6 +65,11 @@ internal static class SettingsIniSerializer
             AppSettings.MaximumPreloadAhead,
             s => s.PreloadAhead,
             (s, value) => s with { PreloadAhead = value }),
+        Bool(
+            "loading",
+            "preloadOnlineOnlyFiles",
+            s => s.PreloadOnlineOnlyFiles,
+            (s, value) => s with { PreloadOnlineOnlyFiles = value }),
         Int(
             "loading",
             "imageCacheMegabytes",

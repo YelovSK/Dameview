@@ -195,6 +195,21 @@ public sealed class ViewerSessionTests
     }
 
     [TestMethod]
+    public void TurningPreloadingOffDropsThePreloadBehindToo()
+    {
+        using var files = new SessionFiles();
+        var loader = new ManualImageLoader();
+        using ViewerSession session = CreateSession(loader);
+        session.OpenImage(files.Second);
+        DeliverFolder(session);
+        loader.Complete(CreateImage());
+
+        session.ApplyOptions(new ViewerSessionOptions(PreloadAhead: 0));
+
+        Assert.HasCount(0, loader.Preloads);
+    }
+
+    [TestMethod]
     public void SuccessfulLoadAfterFailureClearsTheErrorAndResetsTheViewport()
     {
         using var files = new SessionFiles();

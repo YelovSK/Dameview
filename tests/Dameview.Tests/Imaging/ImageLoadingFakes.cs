@@ -133,6 +133,7 @@ internal sealed class FakeLoadContext(
     internal bool FileReadEnded { get; private set; }
     internal override CancellationToken CancellationToken => CancellationToken.None;
     internal override long CacheCapacityBytes => cacheCapacityBytes;
+    internal override bool IsPreload => false;
 
     internal override bool ShouldLoad(long? cachedBytes)
     {

@@ -236,8 +236,13 @@ internal sealed class SettingsPanel : ModalContent
                             step: 1.0,
                             settings => settings.PreloadAhead,
                             (settings, count) => settings with { PreloadAhead = (int)count },
-                            count => $"{count:0}"),
-                        "How many images to load ahead in the direction you browse"),
+                            count => count == 0.0 ? "Off" : $"{count:0}"),
+                        "How many images to load ahead in the direction you browse, plus one behind"),
+                    BindToggle(
+                        "Preload online-only files",
+                        settings => settings.PreloadOnlineOnlyFiles,
+                        (settings, enabled) => settings with { PreloadOnlineOnlyFiles = enabled },
+                        "Downloads nearby images that are only in the cloud, such as in OneDrive"),
                     new SettingsRow(
                         "Image memory",
                         BindSlider(

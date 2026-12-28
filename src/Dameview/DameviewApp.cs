@@ -37,6 +37,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private readonly ImagePipeline _images;
     private readonly RenderBitmapCache _imageCache;
     private readonly RenderBitmapCache _thumbnailCache;
+    private readonly FileImageSource _fileImages;
     private readonly FolderSources _folderSources;
     private readonly FolderSortsFile _folderSorts;
     private readonly ViewerWorkspace _workspace;
@@ -62,8 +63,9 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         var imageFormats = ImageFormats.CreateDefault();
         _imageCache = new RenderBitmapCache(ToBytes(startupSettings.ImageCacheMegabytes));
         _thumbnailCache = new RenderBitmapCache(ThumbnailBitmapCacheCapacityBytes);
+        _fileImages = new FileImageSource(imageFormats, CloudFile.IsOnlineOnly);
         _images = new ImagePipeline(
-            (new FileImageSource(imageFormats), _imageCache),
+            (_fileImages, _imageCache),
             (new ThumbnailSource(imageFormats), _thumbnailCache));
         OpenTarget? initial = args.Length > 0 ? new OpenTarget(args[0]) : null;
         // The opening tab joins this request before we release it.
@@ -344,6 +346,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             1.0 + (current.WheelZoomPercent / 100.0),
             current.PreloadAhead));
         _imageCache.CapacityBytes = ToBytes(current.ImageCacheMegabytes);
+        _fileImages.PreloadOnlineOnlyFiles = current.PreloadOnlineOnlyFiles;
 
         if (previous.Theme != current.Theme)
         {

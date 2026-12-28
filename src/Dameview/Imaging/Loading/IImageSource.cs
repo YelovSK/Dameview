@@ -19,8 +19,7 @@ internal interface IImageSource
 
     /// <summary>Runs on one of the source's workers.</summary>
     /// <returns>
-    /// The image, or <see langword="null"/> when <see cref="ImageLoadContext.ShouldLoad"/>
-    /// said to skip it.
+    /// The image, or <see langword="null"/> for a skipped preload.
     /// </returns>
     public LoadedImage? Load(IImageFormatDecoder decoder, string path, ImageLoadContext context);
 }
@@ -30,6 +29,9 @@ internal abstract class ImageLoadContext
     internal abstract CancellationToken CancellationToken { get; }
 
     internal abstract long CacheCapacityBytes { get; }
+
+    /// <summary>Whether nobody is waiting to see the image yet. Can change while it loads.</summary>
+    internal abstract bool IsPreload { get; }
 
     /// <summary>
     /// Sources that learn an image's size before decoding it ask this, so a preload that

@@ -9,7 +9,7 @@ namespace Dameview.Viewing;
 
 /// <param name="DefaultSort">Used when the folder neither specifies nor inherits a sort order.</param>
 /// <param name="ZoomStep">The zoom factor per wheel notch.</param>
-/// <param name="PreloadAhead">Images to preload in the browsing direction. One is also requested behind.</param>
+/// <param name="PreloadAhead">Images to preload in the browsing direction, plus one behind. Zero preloads nothing.</param>
 internal sealed record ViewerSessionOptions(
     FolderSort DefaultSort = FolderSort.NameAscending,
     double ZoomStep = ImageViewport.DefaultZoomStep,
@@ -59,7 +59,7 @@ internal sealed class ViewerSession : IDisposable
 
     internal void ApplyOptions(ViewerSessionOptions options)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.PreloadAhead);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.PreloadAhead);
         bool preloadChanged = options.PreloadAhead != _options.PreloadAhead;
         _options = options;
         Viewport.ZoomStep = options.ZoomStep;
@@ -367,6 +367,11 @@ internal sealed class ViewerSession : IDisposable
     // The nearest image on each side comes first, since even a change of direction needs one.
     internal static int[] GetPreloadOffsets(BrowseDirection direction, int preloadAhead)
     {
+        if (preloadAhead == 0)
+        {
+            return [];
+        }
+
         int step = direction == BrowseDirection.Backward ? -1 : 1;
         return [step, -step, .. Enumerable.Range(2, preloadAhead - 1).Select(distance => distance * step)];
     }

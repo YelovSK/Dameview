@@ -40,6 +40,7 @@ public sealed class SettingsIniSerializerTests
         {
             SharpPixelsWhenZoomed = true,
             WheelZoomPercent = 35.0f,
+            PreloadOnlineOnlyFiles = true,
             CheckForUpdatesAutomatically = false,
             LastUpdateCheck = new DateTimeOffset(2026, 10, 4, 12, 30, 15, TimeSpan.FromHours(2)),
         });
@@ -48,12 +49,12 @@ public sealed class SettingsIniSerializerTests
     [TestMethod]
     public void OutOfRangeNumbersFallBackIndividuallyAndReportTheirKeys()
     {
-        const string text = "gallerySize=120\nwheelZoomPercent=51\n[loading]\npreloadAhead=0\nimageCacheMegabytes=4096";
+        const string text = "gallerySize=120\nwheelZoomPercent=51\n[loading]\npreloadAhead=11\nimageCacheMegabytes=4096";
 
         (AppSettings settings, IReadOnlyList<string> ignored) = SettingsIniSerializer.Read(text);
 
         Assert.AreEqual(new AppSettings { GallerySizeDips = 120, ImageCacheMegabytes = 4096 }, settings);
-        CollectionAssert.AreEqual(new[] { "wheelZoomPercent '51'", "loading.preloadAhead '0'" }, ignored.ToArray());
+        CollectionAssert.AreEqual(new[] { "wheelZoomPercent '51'", "loading.preloadAhead '11'" }, ignored.ToArray());
         AssertRoundTrips(settings);
     }
 
