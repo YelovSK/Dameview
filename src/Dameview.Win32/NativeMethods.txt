@@ -77,6 +77,10 @@ PSGetPropertyKeyFromName
 PSFormatForDisplayAlloc
 PROPDESC_FORMAT_FLAGS
 PropVariantClear
+SHCreateItemFromParsingName
+IShellItemImageFactory
+SIIGBF
+WTS_E_EXTRACTIONPENDING
 
 // Ole32
 CoInitializeEx
@@ -93,6 +97,9 @@ STGMEDIUM
 DVASPECT
 TYMED
 DROPEFFECT
+
+// Gdi32
+DeleteObject
 
 // Dwmapi
 DwmSetWindowAttribute

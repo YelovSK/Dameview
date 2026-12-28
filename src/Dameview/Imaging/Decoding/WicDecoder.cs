@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Dameview.Imaging.Loading;
+using Dameview.Win32;
 using Microsoft.Win32.SafeHandles;
 using SharpGen.Runtime;
 using SharpGen.Runtime.Win32;
@@ -28,8 +29,24 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     DecodedImageUpload IRasterDecoder.DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return WindowsThumbnail.Load(_factory, path, maximumDimension)
+        using ShellThumbnail thumbnail = ShellThumbnail.TryLoad(path, maximumDimension, cancellationToken)
             ?? throw new InvalidDataException("Windows has no thumbnail for this file.");
+        using IWICBitmap source = _factory.CreateBitmapFromHBITMAP(
+            thumbnail.Bitmap, 0, BitmapAlphaChannelOption.UsePremultipliedAlpha);
+        using IWICFormatConverter converter = _factory.CreateFormatConverter();
+        converter.Initialize(source, PixelFormat.Format32bppPBGRA).CheckError();
+        int stride = DecodedImage.GetStride(source.Size.Width);
+        var pixels = DecodedImageUpload.Allocate(source.Size.Width, source.Size.Height, stride);
+        try
+        {
+            converter.CopyPixels((uint)stride, pixels.Span);
+            return pixels;
+        }
+        catch
+        {
+            pixels.Dispose();
+            throw;
+        }
     }
 
     public IImageExport OpenExport(string path, CancellationToken cancellationToken = default)
