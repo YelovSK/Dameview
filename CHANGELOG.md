@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.22.0 - 2026-12-29
+
+### New
+
+- Optional setting for preloading online-only files, such as those in OneDrive. It's off by default.
+- Preloading can be turned off by setting "Preload ahead" to 0.
+
+### Improvements
+
+- Images and files dragged over a tab strip turn into a tab, showing where they will land.
+- Updates are installed before Dameview closes, so if one fails, it keeps running and shows the error.
+
+### Fixes
+
+- Fixed gallery thumbnails sometimes staying blank for files that were just downloaded from the cloud.
+- Fixed some icons (`.ico`) failing to open.
+- Fixed icons opening in the first size in the file instead of the largest.
+
+### Misc
+
+- A bunch of refactors.
+
 ## 1.21.0 - 2026-12-21
 
 ### New
