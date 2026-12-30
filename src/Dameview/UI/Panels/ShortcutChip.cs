@@ -17,7 +17,7 @@ internal sealed class ShortcutChip : InteractiveControl
     private const float RemoveWidth = 22.0f;
     private const float MinimumWidth = 34.0f;
     private static readonly UiFont LabelFont = new(12.0f, FontWeight.SemiBold, TextAlignment.Center);
-    private static readonly UiFont RemoveFont = new(15.0f, FontWeight.SemiBold, TextAlignment.Center);
+    private static readonly UiFont RemoveFont = UiTypography.IconFont(10.0f);
 
     private const string RecordingLabel = "Press a key";
 
@@ -64,7 +64,7 @@ internal sealed class ShortcutChip : InteractiveControl
     internal override bool ObservePointerMoves => true;
 
     private string Label => IsRecording || Shortcut is null ? RecordingLabel : Shortcut.Value.Label;
-    private bool CanRemove => IsRecording && Shortcut is not null;
+    private float RightInset => IsRecording ? RemoveWidth : HorizontalPadding;
 
     // Holding the keyboard also keeps a shortcut from firing the command it is being bound to.
     internal void BeginRecording()
@@ -114,19 +114,19 @@ internal sealed class ShortcutChip : InteractiveControl
         float textWidth = MathF.Ceiling(TextLayouts
             .Get(Label, LabelFont, new SizeF(10_000.0f, Height))
             .Metrics.WidthIncludingTrailingWhitespace);
-        float width = textWidth + (2.0f * HorizontalPadding) + (CanRemove ? RemoveWidth : 0.0f);
+        float width = HorizontalPadding + textWidth + RightInset;
         return new SizeF(MathF.Max(MinimumWidth, width), Height);
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
     {
-        if (CanRemove
+        if (IsRecording
             && input.Kind == WindowPointerEventKind.Pressed
             && input.Button == PointerButton.Primary
             && GetRemoveBounds().Contains(input.Position))
         {
+            Shortcut = null;
             Root?.ReleaseKeyboard(this);
-            _removed();
             return new UiPointerResult(Consumed: true);
         }
 
@@ -135,7 +135,7 @@ internal sealed class ShortcutChip : InteractiveControl
 
     protected override void ObservePointerMove(in WindowPointerEvent input)
     {
-        bool hovered = CanRemove && GetRemoveBounds().Contains(input.Position);
+        bool hovered = IsRecording && GetRemoveBounds().Contains(input.Position);
         if (_removeHovered == hovered)
         {
             return;
@@ -158,24 +158,28 @@ internal sealed class ShortcutChip : InteractiveControl
     {
         context.FillRoundedRectangle(BackgroundShape, context.Palette.ControlSurface);
         DrawHoverAndPress(context);
+        if (IsRecording)
+        {
+            context.FillRoundedRectangle(BackgroundShape, context.Palette.Accent, 0.14f);
+            context.DrawRoundedRectangle(BackgroundShape, context.Palette.Accent);
+        }
 
-        float labelWidth = Bounds.Width - (CanRemove ? RemoveWidth : 0.0f);
+        float labelWidth = MathF.Max(0.0f, Bounds.Width - HorizontalPadding - RightInset);
         context.DrawText(
             Label,
             LabelFont,
-            new Rect(0.0f, 0.0f, labelWidth, Bounds.Height),
-            context.Palette.PrimaryText,
+            new Rect(HorizontalPadding, 0.0f, labelWidth, Bounds.Height),
+            IsRecording ? context.Palette.SecondaryText : context.Palette.PrimaryText,
             DrawTextOptions.Clip);
 
-        if (CanRemove)
+        if (IsRecording)
         {
             RectangleF remove = GetRemoveBounds();
-            Color4 error = context.Palette.ErrorText;
             context.DrawText(
-                "×",
+                UiTypography.CloseIcon,
                 RemoveFont,
                 new Rect(remove.X, remove.Y, remove.Width, remove.Height),
-                _removeHovered ? error : new Color4(error.R, error.G, error.B, 0.75f));
+                _removeHovered ? context.Palette.ErrorText : context.Palette.PrimaryText);
         }
     }
 

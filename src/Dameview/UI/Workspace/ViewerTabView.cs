@@ -14,7 +14,7 @@ internal sealed class ViewerTabView : UiElement
     private const float CloseWidthDips = 32.0f;
     private const float LabelPaddingDips = 12.0f;
     private static readonly UiFont LabelFont = new(UiDesign.BodyFontSize, FontWeight.SemiBold, Trimming: UiTextTrimming.Middle);
-    private static readonly UiFont CloseFont = new(16.0f, Alignment: TextAlignment.Center);
+    private static readonly UiFont CloseFont = UiTypography.IconFont(10.0f);
 
     private readonly ViewerTabStrip _strip;
     private readonly AnimatedFloat _hoverAmount;
@@ -115,7 +115,7 @@ internal sealed class ViewerTabView : UiElement
         }
 
         var closeTextBounds = new Rect(closeBounds.X, closeBounds.Y, closeBounds.Width, closeBounds.Height);
-        context.DrawText("×", CloseFont, closeTextBounds, context.Palette.PrimaryText, DrawTextOptions.Clip);
+        context.DrawText(UiTypography.CloseIcon, CloseFont, closeTextBounds, context.Palette.PrimaryText, DrawTextOptions.Clip);
     }
 
     protected override void DrawCore(in UiDrawContext context)

@@ -243,6 +243,38 @@ public sealed class CommandPalettePanelTests
     }
 
     [TestMethod]
+    public void TheRemoveButtonDiscardsAChipBeingAdded()
+    {
+        ViewerKeyBindings? applied = null;
+        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
+        int chips = Descendants(panel).OfType<ShortcutChip>().Count();
+
+        root.SetFocus(RowButton(panel, "Add shortcut"));
+        root.HandleKey(new WindowKeyEvent(WindowKey.Enter), panel, wrapFocus: true, directionalNavigation: true);
+        PressRemove(root, panel, Descendants(panel).OfType<ShortcutChip>().Last());
+
+        Assert.IsFalse(panel.IsRecording);
+        Assert.AreEqual(chips, Descendants(panel).OfType<ShortcutChip>().Count());
+        Assert.IsNull(applied);
+    }
+
+    [TestMethod]
+    public void TheRemoveButtonUnbindsTheShortcutBeingRecorded()
+    {
+        ViewerKeyBindings? applied = null;
+        CommandPalettePanel panel = CreatePanel(bindings => applied = bindings, out UiRoot root);
+
+        BeginCapture(root, panel);
+        PressRemove(root, panel, Descendants(panel).OfType<ShortcutChip>().First());
+
+        Assert.IsFalse(panel.IsRecording);
+        Assert.IsNotNull(applied);
+        CollectionAssert.AreEqual(
+            ViewerKeyBindings.Defaults.GetShortcuts(AppCommands.NewTab).Skip(1).ToArray(),
+            applied.GetShortcuts(AppCommands.NewTab).ToArray());
+    }
+
+    [TestMethod]
     public void ResettingACommandIsOfferedOnlyOnceItsShortcutsDifferFromTheDefaults()
     {
         ViewerKeyBindings? applied = null;
@@ -299,6 +331,16 @@ public sealed class CommandPalettePanelTests
         ShortcutChip chip = Descendants(panel).OfType<ShortcutChip>().First();
         root.SetFocus(chip);
         root.HandleKey(new WindowKeyEvent(WindowKey.Enter), panel, wrapFocus: true, directionalNavigation: true);
+    }
+
+    private static void PressRemove(UiRoot root, CommandPalettePanel panel, ShortcutChip chip)
+    {
+        root.Arrange(new SizeF(540.0f, 580.0f));
+        RectangleF bounds = chip.GetBoundsRelativeTo(panel);
+        root.HandlePointer(new WindowPointerEvent(
+            WindowPointerEventKind.Pressed,
+            new PointF(bounds.Right - 4.0f, bounds.Top + (bounds.Height / 2.0f)),
+            PointerButton.Primary));
     }
 
     private static Button RowButton(CommandPalettePanel panel, string toolTip) =>
