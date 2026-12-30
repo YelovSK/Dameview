@@ -6,19 +6,19 @@ internal sealed record FolderListing(FolderEntry[] Entries, FolderEntry? Current
     internal static FolderListing Empty { get; } = new([], null, null);
 }
 
+/// <summary>
+/// The sorted, filtered files of a folder and which one is current. The current file does not have
+/// to be among them: a scan may not have found it yet, or the filter may hide it. Moving then
+/// starts from where it would be.
+/// </summary>
 internal sealed class FolderNavigator
 {
-    private static readonly StringComparer _pathComparer = StringComparer.OrdinalIgnoreCase;
+    // Never modified in place, since Entries can be the same array and is handed out.
+    private FolderEntry[] _files = [];
+    private FolderEntryComparer _comparer = new(FolderSort.NameAscending);
+    private string? _currentPath;
 
-    private NavigationEntry[] _files = [];
-    private int _currentIndex = -1;
-    // Sorted indices into _files. Without a filter the file order already is the navigation order.
-    private int[]? _matches;
-
-    private int MatchCount => _matches?.Length ?? _files.Length;
-    private int FileIndex(int position) => _matches?[position] ?? position;
-
-    internal FolderSort Sort { get; private set; } = FolderSort.NameAscending;
+    internal FolderSort Sort => _comparer.Sort;
 
     /// <summary>Limits listing and navigation to matching names. A nonmatching current file stays current.</summary>
     internal string NameFilter
@@ -34,189 +34,39 @@ internal sealed class FolderNavigator
     /// <summary>The scanned files that match the filter, in order. Stays the same array until they change.</summary>
     internal FolderEntry[] Entries { get; private set; } = [];
 
-    internal FolderListing Listing => new(Entries, CurrentEntry, CurrentPosition);
-
-    private string? CurrentPath => _currentIndex >= 0 ? _files[_currentIndex].Path : null;
-    internal FolderEntry? CurrentEntry => _currentIndex >= 0 ? _files[_currentIndex].Metadata : null;
+    /// <summary>The current file as last scanned, or null when no scan has listed it.</summary>
+    internal FolderEntry? CurrentEntry { get; private set; }
 
     /// <summary>Where the current file is in <see cref="Entries"/>, or null when it is not listed there.</summary>
     internal int? CurrentPosition =>
-        CurrentEntry is { } current && Array.IndexOf(Entries, current) is >= 0 and int position ? position : null;
+        CurrentEntry is { } current && FindPosition(current) is >= 0 and int position ? position : null;
 
-    internal void Clear() => SetFiles([], null);
+    internal FolderListing Listing => new(Entries, CurrentEntry, CurrentPosition);
+
+    internal bool HasOtherMatch => GetRelativeEntry(1) is not null;
+
+    internal void Clear()
+    {
+        SetCurrent(null);
+        SetFiles([]);
+    }
 
     /// <summary>Replaces the files with a fresh listing, such as a rescan's.</summary>
     /// <returns>
-    /// The file that became current because the current one is gone, which is the next one that
-    /// is still there. Null when the current file is still there or nothing is left to replace it.
+    /// The file that became current because the current one is gone, which is the one now in its
+    /// place, or the last one when none follow. Null when the current file is still there, was
+    /// never listed, or nothing is left to replace it.
     /// </returns>
-    internal string? ReplaceFiles(IEnumerable<FolderEntry> files)
-    {
-        FolderEntry[] listing = [.. files];
-        string? currentPath = CurrentPath;
-
-        // A current file that was never listed, such as one the scan skipped, is not gone.
-        string? successor = null;
-        if (CurrentEntry is not null
-            && !Array.Exists(listing, file => _pathComparer.Equals(file.FullName, currentPath)))
-        {
-            HashSet<string> remaining = [with(_pathComparer), .. listing.Select(file => file.FullName)];
-            for (int offset = 1; RelativeIndex(offset) is int index; offset++)
-            {
-                if (remaining.Contains(_files[index].Path))
-                {
-                    successor = _files[index].Path;
-                    break;
-                }
-            }
-        }
-
-        NavigationEntry[] entries = Array.ConvertAll(listing, static file => new NavigationEntry(file.FullName, file));
-        SortFiles(entries, Sort);
-        SetFiles(entries, successor ?? currentPath);
-        return successor;
-    }
+    internal string? ReplaceFiles(IEnumerable<FolderEntry> files) => SetFiles(SortFiles(files));
 
     /// <summary>Adds files found after those already known, such as a later batch of a scan.</summary>
     internal void AddFiles(IEnumerable<FolderEntry> files)
     {
-        NavigationEntry[] added = [.. files.Select(file => new NavigationEntry(file.FullName, file))];
-        if (added.Length == 0)
+        FolderEntry[] added = SortFiles(files);
+        if (added.Length > 0)
         {
-            return;
+            SetFiles(Merge(_files, added));
         }
-
-        SortFiles(added, Sort);
-        SetFiles(Merge(_files, added, Sort), CurrentPath);
-    }
-
-    private void SetFiles(NavigationEntry[] files, string? currentPath)
-    {
-        int index = currentPath is null ? -1 : IndexOf(files, currentPath);
-        if (currentPath is not null && index < 0)
-        {
-            InsertUnlisted(files, currentPath);
-            return;
-        }
-
-        SetFiles(files, index);
-    }
-
-    private void SetFiles(NavigationEntry[] files, int currentIndex)
-    {
-        _files = files;
-        _currentIndex = currentIndex;
-        ApplyFilter();
-    }
-
-    private void ApplyFilter()
-    {
-        _matches = NameFilter.Length == 0
-            ? null
-            : [.. Enumerable.Range(0, _files.Length)
-                .Where(index => _files[index].Name.Contains(NameFilter, StringComparison.OrdinalIgnoreCase))];
-
-        var entries = new FolderEntry[MatchCount];
-        int count = 0;
-        for (int position = 0; position < entries.Length; position++)
-        {
-            if (_files[FileIndex(position)].Metadata is { } entry)
-            {
-                entries[count++] = entry;
-            }
-        }
-
-        Array.Resize(ref entries, count);
-        Entries = entries;
-    }
-
-    /// <summary>Offsets count matching files and wrap around, omitting the current path and repeats.</summary>
-    internal List<string> GetRelativePaths(IEnumerable<int> offsets)
-    {
-        List<string> paths = [];
-        foreach (int offset in offsets)
-        {
-            if (RelativeIndex(offset) is int index && !paths.Contains(_files[index].Path))
-            {
-                paths.Add(_files[index].Path);
-            }
-        }
-
-        return paths;
-    }
-
-    internal bool HasOtherMatch => RelativeIndex(1) is not null;
-
-    internal string? MoveToNextPath() => MoveToRelativePath(1);
-    internal string? MoveToPreviousPath() => MoveToRelativePath(-1);
-
-    private string? MoveToRelativePath(int direction)
-    {
-        if (RelativeIndex(direction) is not int index)
-        {
-            return null;
-        }
-
-        _currentIndex = index;
-        return _files[index].Path;
-    }
-
-    private int? RelativeIndex(int offset)
-    {
-        int count = MatchCount;
-        if (_currentIndex < 0 || count == 0 || offset == 0)
-        {
-            return null;
-        }
-
-        int position = _matches is null ? _currentIndex : Array.BinarySearch(_matches, _currentIndex);
-        int available = position < 0 ? count : count - 1;
-        if (offset > available || offset < -available)
-        {
-            return null;
-        }
-
-        // If the current file is hidden, the next match is already at its insertion point.
-        if (position < 0)
-        {
-            position = ~position - (offset > 0 ? 1 : 0);
-        }
-
-        return FileIndex((position + offset + count) % count);
-    }
-
-    private static int IndexOf(NavigationEntry[] files, string path) =>
-        Array.FindIndex(files, file => _pathComparer.Equals(file.Path, path));
-
-    private void InsertUnlisted(NavigationEntry[] files, string path)
-    {
-        var entry = new NavigationEntry(path, null);
-        NavigationEntry[] merged = Merge(files, [entry], Sort);
-        SetFiles(merged, Array.IndexOf(merged, entry));
-    }
-
-    /// <summary>Makes a file current, adding it if unlisted. A null path clears the selection.</summary>
-    /// <returns>The direction in sort order when moving between two distinct files already in the folder, otherwise null.</returns>
-    internal BrowseDirection? SetCurrent(string? path)
-    {
-        int previous = _currentIndex;
-        if (path is null)
-        {
-            _currentIndex = -1;
-            return null;
-        }
-
-        string fullPath = Path.GetFullPath(path);
-        int index = IndexOf(_files, fullPath);
-        if (index < 0)
-        {
-            InsertUnlisted(_files, fullPath);
-            return null;
-        }
-
-        _currentIndex = index;
-        return previous < 0 || previous == index ? null
-            : index > previous ? BrowseDirection.Forward : BrowseDirection.Backward;
     }
 
     internal void SetSort(FolderSort sort)
@@ -226,80 +76,145 @@ internal sealed class FolderNavigator
             return;
         }
 
-        string? currentPath = CurrentPath;
-        Sort = sort;
-        SortFiles(_files, Sort);
-        SetFiles(_files, currentPath);
+        _comparer = new FolderEntryComparer(sort);
+        _files = SortFiles(_files);
+        ApplyFilter();
     }
 
-    private static void SortFiles(NavigationEntry[] files, FolderSort sort)
+    /// <summary>Makes a file current, listed or not. A null path clears the selection.</summary>
+    /// <returns>The direction in sort order when moving between two distinct listed files, otherwise null.</returns>
+    internal BrowseDirection? SetCurrent(string? path)
     {
-        Array.Sort(files, (left, right) => Compare(left, right, sort));
+        FolderEntry? previous = CurrentEntry;
+        _currentPath = path is null ? null : Path.GetFullPath(path);
+        CurrentEntry = FindFile(_currentPath);
+        if (previous is null || CurrentEntry is null)
+        {
+            return null;
+        }
+
+        return _comparer.Compare(CurrentEntry, previous) switch
+        {
+            > 0 => BrowseDirection.Forward,
+            < 0 => BrowseDirection.Backward,
+            _ => null,
+        };
     }
 
-    private static NavigationEntry[] Merge(NavigationEntry[] left, NavigationEntry[] right, FolderSort sort)
+    internal string? MoveToNextPath() => MoveToRelativePath(1);
+    internal string? MoveToPreviousPath() => MoveToRelativePath(-1);
+
+    /// <summary>Offsets count matching files and wrap around, omitting the current path and repeats.</summary>
+    internal List<string> GetRelativePaths(IEnumerable<int> offsets)
     {
-        var merged = new NavigationEntry[left.Length + right.Length];
+        List<string> paths = [];
+        foreach (int offset in offsets)
+        {
+            if (GetRelativeEntry(offset) is { } entry && !paths.Contains(entry.FullName))
+            {
+                paths.Add(entry.FullName);
+            }
+        }
+
+        return paths;
+    }
+
+    private string? MoveToRelativePath(int offset) =>
+        GetRelativeEntry(offset) is { } entry ? MoveTo(entry) : null;
+
+    private string MoveTo(FolderEntry entry)
+    {
+        CurrentEntry = entry;
+        _currentPath = entry.FullName;
+        return entry.FullName;
+    }
+
+    private FolderEntry? GetRelativeEntry(int offset)
+    {
+        if (_currentPath is null || Entries.Length == 0 || offset == 0)
+        {
+            return null;
+        }
+
+        int count = Entries.Length;
+        int position = FindCurrentPosition(_currentPath);
+        int available = position < 0 ? count : count - 1;
+        if (Math.Abs(offset) > available)
+        {
+            return null;
+        }
+
+        // From a gap, the file after it is already one step forward.
+        if (position < 0)
+        {
+            position = ~position - (offset > 0 ? 1 : 0);
+        }
+
+        return Entries[(position + offset + count) % count];
+    }
+
+    private int FindCurrentPosition(string currentPath)
+    {
+        if (CurrentEntry is not null)
+        {
+            return FindPosition(CurrentEntry);
+        }
+
+        // Only a scan knows the dates and size, so without one those sorts have no place for it.
+        return _comparer.ComparesMetadata
+            ? ~0
+            : FindPosition(new FolderEntry(currentPath, 0, default, default));
+    }
+
+    /// <returns>The position in <see cref="Entries"/>, or the complement of where the file would be.</returns>
+    private int FindPosition(FolderEntry entry) => Array.BinarySearch(Entries, entry, _comparer);
+
+    private FolderEntry? FindFile(string? path) =>
+        path is null ? null : Array.Find(_files, file => string.Equals(file.FullName, path, StringComparison.OrdinalIgnoreCase));
+
+    /// <returns>The file that became current because the current one is gone, if any.</returns>
+    private string? SetFiles(FolderEntry[] files)
+    {
+        _files = files;
+        ApplyFilter();
+
+        FolderEntry? previous = CurrentEntry;
+        CurrentEntry = FindFile(_currentPath);
+        if (previous is null || CurrentEntry is not null || Entries.Length == 0)
+        {
+            return null;
+        }
+
+        int gap = ~FindPosition(previous);
+        return MoveTo(Entries[Math.Min(gap, Entries.Length - 1)]);
+    }
+
+    private void ApplyFilter()
+    {
+        Entries = NameFilter.Length == 0
+            ? _files
+            : Array.FindAll(_files, file => file.Name.Contains(NameFilter, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private FolderEntry[] SortFiles(IEnumerable<FolderEntry> files)
+    {
+        FolderEntry[] sorted = [.. files];
+        Array.Sort(sorted, _comparer);
+        return sorted;
+    }
+
+    private FolderEntry[] Merge(FolderEntry[] left, FolderEntry[] right)
+    {
+        var merged = new FolderEntry[left.Length + right.Length];
         int leftIndex = 0;
         int rightIndex = 0;
-        int count = 0;
-        while (leftIndex < left.Length || rightIndex < right.Length)
+        for (int index = 0; index < merged.Length; index++)
         {
-            if (leftIndex == left.Length
-                || (rightIndex < right.Length && Compare(right[rightIndex], left[leftIndex], sort) < 0))
-            {
-                merged[count++] = right[rightIndex++];
-                continue;
-            }
-
-            // The scan can reach an opened file after the user has already moved on.
-            NavigationEntry known = left[leftIndex++];
-            if (known.Metadata is not null || IndexOf(right, known.Path) < 0)
-            {
-                merged[count++] = known;
-            }
+            bool takeLeft = rightIndex == right.Length
+                || (leftIndex < left.Length && _comparer.Compare(left[leftIndex], right[rightIndex]) <= 0);
+            merged[index] = takeLeft ? left[leftIndex++] : right[rightIndex++];
         }
 
-        Array.Resize(ref merged, count);
         return merged;
-    }
-
-    private static int Compare(NavigationEntry left, NavigationEntry right, FolderSort sort)
-    {
-        bool needsMetadata = sort is not (FolderSort.NameAscending or FolderSort.NameDescending
-            or FolderSort.TypeAscending or FolderSort.TypeDescending);
-        if (needsMetadata && (left.Metadata is null || right.Metadata is null))
-        {
-            return left.Metadata is null
-                ? right.Metadata is null ? NaturalOrder.Compare(left.Path, right.Path) : 1
-                : -1;
-        }
-
-        int result = sort switch
-        {
-            FolderSort.NameAscending => NaturalOrder.Compare(left.Name, right.Name),
-            FolderSort.NameDescending => NaturalOrder.Compare(right.Name, left.Name),
-            FolderSort.DateModifiedNewest => right.Metadata!.LastWriteTimeUtc.CompareTo(left.Metadata!.LastWriteTimeUtc),
-            FolderSort.DateModifiedOldest => left.Metadata!.LastWriteTimeUtc.CompareTo(right.Metadata!.LastWriteTimeUtc),
-            FolderSort.DateCreatedNewest => right.Metadata!.CreationTimeUtc.CompareTo(left.Metadata!.CreationTimeUtc),
-            FolderSort.DateCreatedOldest => left.Metadata!.CreationTimeUtc.CompareTo(right.Metadata!.CreationTimeUtc),
-            FolderSort.SizeLargest => right.Metadata!.Length.CompareTo(left.Metadata!.Length),
-            FolderSort.SizeSmallest => left.Metadata!.Length.CompareTo(right.Metadata!.Length),
-            FolderSort.TypeAscending => CompareExtensions(left.Name, right.Name),
-            FolderSort.TypeDescending => CompareExtensions(right.Name, left.Name),
-            _ => throw new ArgumentOutOfRangeException(nameof(sort), sort, null),
-        };
-
-        return result != 0
-            ? result
-            : NaturalOrder.Compare(left.Path, right.Path);
-    }
-
-    private static int CompareExtensions(string left, string right) =>
-        Path.GetExtension(left.AsSpan()).CompareTo(Path.GetExtension(right.AsSpan()), StringComparison.OrdinalIgnoreCase);
-
-    private readonly record struct NavigationEntry(string Path, FolderEntry? Metadata)
-    {
-        internal string Name { get; } = Metadata?.Name ?? System.IO.Path.GetFileName(Path);
     }
 }

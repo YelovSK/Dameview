@@ -140,7 +140,7 @@ public sealed class FolderNavigatorTests
     }
 
     [TestMethod]
-    public void LoadedFileIsNavigableEvenWhenItsExtensionWasNotPredicted()
+    public void LoadedFileOfAnUnpredictedExtensionIsCurrentUntilNavigatingAway()
     {
         var directory = new FolderFiles();
         string predicted = directory.CreateFile("a.jpg", 1);
@@ -154,8 +154,7 @@ public sealed class FolderNavigatorTests
         CollectionAssert.AreEqual(new[] { predicted }, navigator.Entries.Select(file => file.FullName).ToArray());
         Assert.AreEqual(predicted, navigator.MoveToNextPath());
         Assert.AreEqual(predicted, navigator.CurrentEntry!.FullName);
-        Assert.AreEqual(loaded, navigator.MoveToNextPath());
-        Assert.IsNull(navigator.CurrentEntry);
+        Assert.IsFalse(navigator.HasOtherMatch);
     }
 
     [TestMethod]
@@ -228,7 +227,23 @@ public sealed class FolderNavigatorTests
         Assert.AreEqual(last, navigator.ReplaceFiles([Entry(first), Entry(last)]));
         Assert.AreEqual(last, navigator.CurrentEntry!.FullName);
         Assert.IsNull(navigator.ReplaceFiles([Entry(first), Entry(last)]));
-        Assert.AreEqual(first, navigator.ReplaceFiles([Entry(first)]), "With nothing left after it, it wraps around.");
+    }
+
+    [TestMethod]
+    [DataRow("", @"C:\images\c.jpg")]
+    [DataRow("cat", @"C:\images\b-cat.jpg")]
+    public void LosingTheLastFileSelectsThePreviousMatch(string filter, string expected)
+    {
+        const string first = @"C:\images\a-cat.jpg";
+        const string middle = @"C:\images\b-cat.jpg";
+        const string other = @"C:\images\c.jpg";
+        const string last = @"C:\images\d-cat.jpg";
+        var navigator = new FolderNavigator { NameFilter = filter };
+        navigator.ReplaceFiles([Entry(first), Entry(middle), Entry(other), Entry(last)]);
+        navigator.SetCurrent(last);
+
+        Assert.AreEqual(expected, navigator.ReplaceFiles([Entry(first), Entry(middle), Entry(other)]));
+        Assert.AreEqual(expected, navigator.CurrentEntry!.FullName);
     }
 
     [TestMethod]
@@ -240,8 +255,100 @@ public sealed class FolderNavigatorTests
         navigator.SetCurrent(unlisted);
 
         Assert.IsNull(navigator.ReplaceFiles([Entry(listed)]));
+        Assert.IsNull(navigator.CurrentEntry);
         Assert.AreEqual(listed, navigator.MoveToNextPath());
-        Assert.AreEqual(unlisted, navigator.MoveToNextPath());
+    }
+
+    [TestMethod]
+    public void LosingTheOnlyMatchDoesNotMoveOnALaterRescan()
+    {
+        const string cat = @"C:\images\cat.jpg";
+        const string dog = @"C:\images\dog.jpg";
+        var navigator = new FolderNavigator { NameFilter = "cat" };
+        navigator.ReplaceFiles([Entry(cat), Entry(dog)]);
+        navigator.SetCurrent(cat);
+
+        Assert.IsNull(navigator.ReplaceFiles([Entry(dog)]));
+        Assert.IsNull(navigator.CurrentEntry);
+        navigator.NameFilter = string.Empty;
+        Assert.IsNull(navigator.ReplaceFiles([Entry(dog)]));
+        Assert.AreEqual(dog, navigator.MoveToNextPath());
+    }
+
+    [TestMethod]
+    public void UnlistedFileMovesIntoAFolderSortedByDate()
+    {
+        FolderEntry older = new(@"C:\images\a.jpg", 1, default, new DateTime(2020, 1, 1));
+        FolderEntry newer = new(@"C:\images\c.jpg", 1, default, new DateTime(2021, 1, 1));
+        var navigator = new FolderNavigator();
+        navigator.SetSort(FolderSort.DateModifiedNewest);
+        navigator.SetCurrent(@"C:\images\b.jpg");
+        navigator.AddFiles([older, newer]);
+
+        CollectionAssert.AreEqual(new[] { newer.FullName, older.FullName }, navigator.GetRelativePaths([1, -1]));
+    }
+
+    [TestMethod]
+    public void RescanMovesTheCurrentFileToItsNewPlaceInTheSort()
+    {
+        FolderEntry small = new(@"C:\images\a.jpg", 1, default, default);
+        FolderEntry current = new(@"C:\images\b.jpg", 2, default, default);
+        FolderEntry large = new(@"C:\images\c.jpg", 3, default, default);
+        FolderEntry grown = current with { Length = 4 };
+        var navigator = new FolderNavigator();
+        navigator.SetSort(FolderSort.SizeSmallest);
+        navigator.ReplaceFiles([small, current, large]);
+        navigator.SetCurrent(current.FullName);
+
+        Assert.IsNull(navigator.ReplaceFiles([small, grown, large]));
+        Assert.AreSame(grown, navigator.CurrentEntry);
+        Assert.AreEqual(2, navigator.CurrentPosition);
+        CollectionAssert.AreEqual(new[] { small.FullName, large.FullName }, navigator.GetRelativePaths([1, -1]));
+    }
+
+    [TestMethod]
+    public void LosingTheCurrentFileUsesItsLastKnownPlaceInTheSort()
+    {
+        FolderEntry small = new(@"C:\images\c.jpg", 1, default, default);
+        FolderEntry current = new(@"C:\images\a.jpg", 2, default, default);
+        FolderEntry large = new(@"C:\images\b.jpg", 3, default, default);
+        var navigator = new FolderNavigator();
+        navigator.SetSort(FolderSort.SizeSmallest);
+        navigator.ReplaceFiles([small, current, large]);
+        navigator.SetCurrent(current.FullName);
+
+        Assert.AreEqual(large.FullName, navigator.ReplaceFiles([small, large]));
+    }
+
+    [TestMethod]
+    public void CurrentFileIsFoundWhateverTheCasingOfItsPath()
+    {
+        FolderEntry first = Entry(@"C:\images\A.jpg");
+        FolderEntry second = Entry(@"C:\images\B.jpg");
+        var navigator = new FolderNavigator();
+        navigator.SetCurrent(@"c:\images\b.jpg");
+        navigator.AddFiles([first, second]);
+
+        Assert.AreSame(second, navigator.CurrentEntry);
+        Assert.AreEqual(1, navigator.CurrentPosition);
+        navigator.SetCurrent(@"c:\IMAGES\a.jpg");
+        Assert.AreEqual(0, navigator.CurrentPosition);
+    }
+
+    [TestMethod]
+    public void SortingLeavesSharedArraysAlone()
+    {
+        FolderEntry small = new(@"C:\images\a.jpg", 1, default, default);
+        FolderEntry large = new(@"C:\images\b.jpg", 2, default, default);
+        FolderEntry[] scanned = [large, small];
+        var navigator = new FolderNavigator();
+        navigator.ReplaceFiles(scanned);
+        FolderEntry[] shown = navigator.Entries;
+        navigator.SetSort(FolderSort.SizeLargest);
+
+        CollectionAssert.AreEqual(new[] { large, small }, scanned);
+        CollectionAssert.AreEqual(new[] { small, large }, shown);
+        CollectionAssert.AreEqual(new[] { large, small }, navigator.Entries);
     }
 
     private static FolderEntry Entry(string path) => new(path, 1, default, default);
