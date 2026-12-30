@@ -1,4 +1,4 @@
-using Vortice.Direct2D1;
+using Dameview.Rendering;
 
 namespace Dameview.Imaging.Loading;
 
@@ -24,9 +24,9 @@ internal sealed class ImageRequest : IDisposable
     /// <summary>Null until loaded, and again once taken.</summary>
     internal ImageLoadResult? Result { get; private set; }
 
-    /// <summary>The loaded image's bitmap, when it is a still image.</summary>
-    internal ID2D1Bitmap1? Bitmap =>
-        Result is ImageLoaded { Representation: CachedBitmapLease lease } ? lease.Bitmap : null;
+    /// <summary>The loaded image, when it is a still image.</summary>
+    internal GpuImage? Image =>
+        Result is ImageLoaded { Representation: CachedBitmapLease lease } ? lease.Image : null;
 
     /// <summary>Hands the result to the caller, who then disposes it instead of this request.</summary>
     internal ImageLoadResult TakeResult()

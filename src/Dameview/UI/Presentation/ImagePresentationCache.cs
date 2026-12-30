@@ -13,7 +13,7 @@ internal sealed class ImagePresentationCache : IDisposable
     private const float UpscaleSharpness = 0.25f;
 
     private ID2D1Bitmap1? _bitmap;
-    private ID2D1Bitmap1? _source;
+    private GpuImage? _source;
     private Matrix3x2 _placement;
     private System.Drawing.Size _viewportSize;
     private Point _offsetPixels;
@@ -22,7 +22,7 @@ internal sealed class ImagePresentationCache : IDisposable
     /// <summary>The rescale already held for this exact presentation, if there is one.</summary>
     /// <param name="placement">Maps source pixels onto viewport pixels.</param>
     internal ImagePresentation? TryGet(
-        ID2D1Bitmap1 source,
+        GpuImage source,
         Matrix3x2 placement,
         System.Drawing.Size viewportSize,
         float dpi)
@@ -41,7 +41,7 @@ internal sealed class ImagePresentationCache : IDisposable
     /// </param>
     internal ImagePresentation? GetOrCreate(
         ID2D1DeviceContext renderContext,
-        ID2D1Bitmap1 source,
+        GpuImage source,
         Matrix3x2 placement,
         System.Drawing.Size viewportSize,
         float dpi)

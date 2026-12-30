@@ -1,6 +1,10 @@
 namespace Dameview.Imaging.Loading;
 
-internal readonly record struct ImageInfo(int Width, int Height, int FrameCount);
+internal readonly record struct ImageInfo(int Width, int Height, int FrameCount)
+{
+    /// <summary>What the image takes up in the cache when it is shown whole.</summary>
+    internal long CachedBytes { get; init; } = DecodedImage.GetByteCount(Width, Height);
+}
 
 internal enum ImageRepresentationKind
 {
@@ -44,6 +48,6 @@ internal readonly record struct ImageRepresentationPolicy
 
         return image.Width > MaximumBitmapDimension
             || image.Height > MaximumBitmapDimension
-            || DecodedImage.GetByteCount(image.Width, image.Height) > cacheCapacityBytes / 2;
+            || image.CachedBytes > cacheCapacityBytes / 2;
     }
 }

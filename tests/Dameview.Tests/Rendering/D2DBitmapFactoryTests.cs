@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Dameview.Imaging;
 using Dameview.Rendering;
 using Vortice.Direct2D1;
@@ -25,8 +26,8 @@ public sealed class D2DBitmapFactoryTests
         using var device = new TestDevice();
         DecodedImage source = CreateImage(width, height);
 
-        using ID2D1Bitmap1 bitmap = D2DBitmapFactory.Create(device.Context, source);
-        using DecodedImageUpload readBack = D2DBitmapFactory.ReadBack(device.Context, bitmap);
+        using GpuImage image = D2DBitmapFactory.Create(device.Context, source);
+        using DecodedImageUpload readBack = D2DBitmapFactory.ReadBack(device.Context, image.Planes);
 
         Assert.AreEqual(source.Width, readBack.Width);
         Assert.AreEqual(source.Height, readBack.Height);
@@ -42,12 +43,55 @@ public sealed class D2DBitmapFactoryTests
         using var second = new TestDevice();
         DecodedImage source = CreateImage(width, height);
 
-        using ID2D1Bitmap1 original = D2DBitmapFactory.Create(first.Context, source);
-        using DecodedImageUpload moved = D2DBitmapFactory.ReadBack(first.Context, original);
-        using ID2D1Bitmap1 uploaded = D2DBitmapFactory.Create(second.Context, moved);
-        using DecodedImageUpload arrived = D2DBitmapFactory.ReadBack(second.Context, uploaded);
+        using GpuImage original = D2DBitmapFactory.Create(first.Context, source);
+        using DecodedImageUpload moved = D2DBitmapFactory.ReadBack(first.Context, original.Planes);
+        using GpuImage uploaded = D2DBitmapFactory.Create(second.Context, moved);
+        using DecodedImageUpload arrived = D2DBitmapFactory.ReadBack(second.Context, uploaded.Planes);
 
         AssertSameRows(source, arrived);
+    }
+
+    [TestMethod]
+    public void PlanarImageSurvivesAMoveToAnotherDevice()
+    {
+        using var first = new TestDevice();
+        using var second = new TestDevice();
+        using DecodedImageUpload source = CreatePlanarImage(37, 11, 19, 6);
+
+        using GpuImage original = D2DBitmapFactory.Create(first.Context, source);
+        using DecodedImageUpload moved = D2DBitmapFactory.ReadBack(first.Context, original.Planes);
+        using GpuImage uploaded = D2DBitmapFactory.Create(second.Context, moved);
+        using DecodedImageUpload arrived = D2DBitmapFactory.ReadBack(second.Context, uploaded.Planes);
+
+        CollectionAssert.AreEqual(source.Span.ToArray(), arrived.Span.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(40, 20, 40, 20)]
+    [DataRow(40, 20, 20, 20)]
+    [DataRow(40, 20, 40, 10)]
+    [DataRow(37, 11, 19, 6)]
+    public void PlanarImageIsDrawnInRgb(int width, int height, int chromaWidth, int chromaHeight)
+    {
+        using var device = new TestDevice();
+        using DecodedImageUpload source = CreatePlanarImage(width, height, chromaWidth, chromaHeight);
+        int chromaOffset = source.Planes[PixelPlane.ChromaIndex].Offset;
+        source.Span[..chromaOffset].Fill(76);
+        MemoryMarshal.Cast<byte, (byte Cb, byte Cr)>(source.Span[chromaOffset..]).Fill((85, 255));
+
+        using GpuImage image = D2DBitmapFactory.Create(device.Context, source);
+        using ID2D1Bitmap1 drawn = D2DBitmapFactory.CreateScaled(
+            device.Context, image, new SizeI(width, height), 96.0f, Matrix3x2.Identity, 0.5f);
+        using DecodedImageUpload readBack = D2DBitmapFactory.ReadBack(device.Context, drawn);
+
+        // JPEG's encoding of pure red.
+        for (int offset = 0; offset < readBack.Length; offset += 4)
+        {
+            Assert.AreEqual(0, readBack.Span[offset], 2.0);
+            Assert.AreEqual(0, readBack.Span[offset + 1], 2.0);
+            Assert.AreEqual(255, readBack.Span[offset + 2], 2.0);
+            Assert.AreEqual(255, readBack.Span[offset + 3]);
+        }
     }
 
     [TestMethod]
@@ -60,7 +104,7 @@ public sealed class D2DBitmapFactoryTests
         using var device = new TestDevice();
         byte[] pixels = new byte[40 * 40 * 4];
         Array.Fill(pixels, (byte)255);
-        using ID2D1Bitmap1 source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 40, 40 * 4, pixels));
+        using GpuImage source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 40, 40 * 4, pixels));
 
         Matrix3x2 placement = Matrix3x2.CreateScale(zoom) * Matrix3x2.CreateTranslation(10.0f, 10.0f);
         using ID2D1Bitmap1 scaled = D2DBitmapFactory.CreateScaled(device.Context, source, new SizeI(120, 120), dpi, placement, 0.5f);
@@ -77,7 +121,7 @@ public sealed class D2DBitmapFactoryTests
         using var device = new TestDevice();
         byte[] pixels = new byte[40 * 20 * 4];
         Array.Fill(pixels, (byte)255);
-        using ID2D1Bitmap1 source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 20, 40 * 4, pixels));
+        using GpuImage source = D2DBitmapFactory.Create(device.Context, new DecodedImage(40, 20, 40 * 4, pixels));
 
         Matrix3x2 placement = ImageOrientation.FromExif(6).GetTransform(new System.Drawing.SizeF(40.0f, 20.0f))
             * Matrix3x2.CreateScale(0.5f)
@@ -107,6 +151,17 @@ public sealed class D2DBitmapFactoryTests
         }
 
         return (first, last);
+    }
+
+    private static DecodedImageUpload CreatePlanarImage(int width, int height, int chromaWidth, int chromaHeight)
+    {
+        var image = DecodedImageUpload.AllocatePlanar(width, height, chromaWidth, chromaHeight);
+        for (int i = 0; i < image.Length; i++)
+        {
+            image.Span[i] = (byte)(i % 251);
+        }
+
+        return image;
     }
 
     private static DecodedImage CreateImage(int width, int height)

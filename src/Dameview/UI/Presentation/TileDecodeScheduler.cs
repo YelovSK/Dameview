@@ -16,7 +16,7 @@ internal sealed class TileDecodeScheduler : IDisposable
     private readonly IImageTileSource _source;
     private readonly IBitmapUploader _uploader;
     private readonly SynchronizationContext _uiContext;
-    private readonly Action<ImageTile, IUploadedBitmap?> _completed;
+    private readonly Action<ImageTile, IUploadedImage?> _completed;
     private readonly int _maximumWorkers;
     private readonly Lock _gate = new();
     private readonly List<ImageTile> _pending = [];
@@ -29,7 +29,7 @@ internal sealed class TileDecodeScheduler : IDisposable
     internal TileDecodeScheduler(
         IImageTileSource source,
         IBitmapUploader uploader,
-        Action<ImageTile, IUploadedBitmap?> completed,
+        Action<ImageTile, IUploadedImage?> completed,
         int? maximumWorkers = null,
         SynchronizationContext? uiContext = null)
     {
@@ -89,7 +89,7 @@ internal sealed class TileDecodeScheduler : IDisposable
             {
                 try
                 {
-                    IUploadedBitmap uploaded;
+                    IUploadedImage uploaded;
                     using (DecodedImageUpload image = worker.Decoder.DecodeTile(tile, token))
                     {
                         uploaded = _uploader.Upload(image);
@@ -152,7 +152,7 @@ internal sealed class TileDecodeScheduler : IDisposable
 
     private void Publish(
         ImageTile tile,
-        IUploadedBitmap? uploaded,
+        IUploadedImage? uploaded,
         CancellationToken token)
     {
         var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Dameview.Diagnostics;
 using Dameview.Rendering;
 using Dameview.Win32;
-using Vortice.Direct2D1;
 
 namespace Dameview.Imaging.Loading;
 
@@ -231,7 +230,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
 
     private void Cache(Job job, Attempt attempt, DecodedImageUpload pixels)
     {
-        if (!attempt.Uploaded!.TryCreateBitmap(out ID2D1Bitmap1? bitmap))
+        if (!attempt.Uploaded!.TryCreateImage(out GpuImage? image))
         {
             // The device was switched right after the upload, so only the upload is done again.
             attempt.Dispose();
@@ -246,7 +245,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         Subscription[] subscriptions = [.. job.Subscriptions];
         if (subscriptions.Length == 0)
         {
-            bitmap.Dispose();
+            image.Dispose();
             attempt.Dispose();
             return;
         }
@@ -256,7 +255,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         // Leased up front, since a lease released by an earlier delivery can let the cache
         // evict the image before a later one.
         var leases = new CachedBitmapLease[subscriptions.Length];
-        leases[0] = cache.Add(path, pixels.Width, pixels.Height, pixels.Orientation, bitmap, attempt.Timings);
+        leases[0] = cache.Add(path, pixels.Width, pixels.Height, pixels.Orientation, pixels.Length, image, attempt.Timings);
         for (int index = 1; index < leases.Length; index++)
         {
             cache.TryAcquire(path, out CachedBitmapLease? lease);
@@ -484,7 +483,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal bool IsCancelled => _cancellation.IsCancellationRequested;
 
         /// <summary>Set by the worker, once it has uploaded a still image.</summary>
-        internal IUploadedBitmap? Uploaded { get; private set; }
+        internal IUploadedImage? Uploaded { get; private set; }
 
         /// <summary>Only an attempt that read the file has them, not one that only uploaded pixels loaded earlier.</summary>
         internal ImageLoadTimings? Timings => _readStarted == 0
@@ -589,7 +588,7 @@ internal sealed class ImagePipeline : IImagePipeline, IDisposable
         internal bool ShouldUpload(DecodedImageUpload pixels) =>
             !IsCancelled
             && (!IsPreload
-                || TryReserve(DecodedImage.GetByteCount(pixels.Width, pixels.Height)));
+                || TryReserve(pixels.Length));
 
         private bool TryReserve(long bytes)
         {

@@ -25,7 +25,7 @@ public class RenderBenchmarks
 
     private GpuDevice _gpu = null!;
     private DecodedImageUpload _pixels = null!;
-    private ID2D1Bitmap1 _source = null!;
+    private GpuImage _source = null!;
 
     [Params(GpuKind.Hardware, GpuKind.Warp)]
     public GpuKind Gpu { get; set; }
@@ -52,9 +52,9 @@ public class RenderBenchmarks
     [Benchmark]
     public void Upload()
     {
-        using ID3D11Texture2D texture = D2DBitmapFactory.CreateTexture(_gpu.D3DDevice, _pixels);
-        using ID2D1Bitmap1 bitmap = D2DBitmapFactory.Create(_gpu.Context, texture);
-        _gpu.WaitFor(bitmap);
+        using ID3D11Texture2D texture = D2DBitmapFactory.CreateTextures(_gpu.D3DDevice, _pixels)[0];
+        using GpuImage image = D2DBitmapFactory.Create(_gpu.Context, [texture]);
+        _gpu.WaitFor(image.Planes[0]);
     }
 
     [Benchmark]
@@ -77,7 +77,7 @@ public class PreviewBlurBenchmarks
 {
     private GpuDevice _gpu = null!;
     private DecodedImageUpload _pixels = null!;
-    private ID2D1Bitmap1 _thumbnail = null!;
+    private GpuImage _thumbnail = null!;
 
     [Params(GpuKind.Hardware, GpuKind.Warp)]
     public GpuKind Gpu { get; set; }
@@ -147,8 +147,7 @@ internal sealed class GpuDevice : IDisposable
 
     internal static DecodedImageUpload CreatePattern(int width, int height)
     {
-        int stride = DecodedImage.GetStride(width);
-        var pixels = DecodedImageUpload.Allocate(width, height, stride);
+        var pixels = DecodedImageUpload.Allocate(width, height);
         Span<byte> span = pixels.Span;
         for (int index = 0; index < span.Length; index++)
         {

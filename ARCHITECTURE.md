@@ -172,7 +172,9 @@ flowchart TD
     Tiles -.-> TiledImagePresenter
 ```
 
-The worker uploads pixels to a Direct3D texture. The window thread wraps it in a Direct2D bitmap and puts it in the cache for that variant. Each requester gets its own lease on the same bitmap.
+The worker uploads pixels to Direct3D textures. The window thread wraps them in a `GpuImage` and puts it in the cache for that variant. Each requester gets its own lease on the same image.
+
+Most images are one BGRA texture. A JPEG usually keeps its brightness and colour in separate textures, as the file stores them, which takes less memory; Direct2D combines them while drawing. Code that draws a `GpuImage` doesn't need to know which kind it is.
 
 Representations returned directly by a decoder have a single owner. If two tabs request the same animation, the highest-priority requester gets the first result. The pipeline starts a separate load for the other tab.
 

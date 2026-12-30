@@ -29,7 +29,7 @@ internal sealed class RasterImageFormat(
             codec.SupportsAnimation(path),
             context.CacheCapacityBytes);
         long? cachedBytes = kind == ImageRepresentationKind.Static
-            ? DecodedImage.GetByteCount(info.Width, info.Height)
+            ? info.CachedBytes
             : null;
         if (!context.ShouldLoad(cachedBytes))
         {

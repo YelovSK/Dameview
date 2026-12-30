@@ -1,6 +1,7 @@
 using System.Drawing;
 using Dameview.Imaging.Loading;
 using Dameview.Navigation;
+using Dameview.Rendering;
 using Dameview.Settings;
 using Dameview.UI.Foundation;
 using Dameview.UI.Layout;
@@ -339,7 +340,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
 
         RectangleF imageBounds = GalleryLayout.GetThumbnailBounds(itemBounds);
         _slots.TryGetValue(entry.FullName, out GalleryItemSlot? slot);
-        if (slot?.SourceBitmap is not null)
+        if (slot?.Source is not null)
         {
             DrawThumbnail(context, slot, imageBounds);
         }
@@ -385,7 +386,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
 
     private void DrawThumbnail(in UiDrawContext context, GalleryItemSlot slot, RectangleF bounds)
     {
-        ID2D1Bitmap1 source = slot.SourceBitmap!;
+        GpuImage source = slot.Source!;
         Rect fitted = RectangleMath.FitBitmap(source.PixelSize, bounds);
         var pixelSize = new SizeI(
             Math.Max(1, (int)MathF.Round(UiDpi.DipsToPixels(fitted.Width, context.Dpi))),
@@ -408,7 +409,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
 
         if (bitmap is null)
         {
-            context.DrawBitmap(source, fitted);
+            source.Draw(context, fitted);
             return;
         }
 
@@ -418,7 +419,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
             bounds.Y + (bounds.Height - size.Height) / 2.0f,
             size.Width,
             size.Height);
-        context.DrawBitmap(bitmap, destination, new Rect(0.0f, 0.0f, size.Width, size.Height));
+        context.DrawBitmap(bitmap, destination);
     }
 
     private void RefreshVisibleThumbnails()

@@ -1,26 +1,27 @@
 using System.Drawing;
 using System.Numerics;
+using Dameview.Rendering;
 using Dameview.UI.Foundation;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
 
 namespace Dameview.UI.Presentation;
 
-/// <param name="bitmap">Borrowed from the cache lease the panel shows.</param>
+/// <param name="image">Borrowed from the cache lease the panel shows.</param>
 /// <param name="offscreenContext">Builds the high-quality rescale, which is skipped without one.</param>
-internal sealed class BitmapPresenter(ID2D1Bitmap1 bitmap, ID2D1DeviceContext? offscreenContext) : IImagePresenter
+internal sealed class BitmapPresenter(GpuImage image, ID2D1DeviceContext? offscreenContext) : IImagePresenter
 {
     private readonly ImagePresentationCache _presentationCache = new();
 
     public void Draw(in UiDrawContext context, in ImageDrawState state)
     {
-        Matrix3x2 placement = state.GetPlacement(new SizeF(bitmap.PixelSize.Width, bitmap.PixelSize.Height));
+        Matrix3x2 placement = state.GetPlacement(new SizeF(image.PixelSize.Width, image.PixelSize.Height));
 
         if (state.Interpolation == BitmapInterpolationMode.NearestNeighbor)
         {
             // The resampled copy would smooth away exactly the pixels this is meant to show.
             _presentationCache.Clear();
-            ImageDrawState.DrawBitmap(context, bitmap, placement, state.Interpolation);
+            ImageDrawState.DrawImage(context, image, placement, state.Interpolation);
             return;
         }
 
@@ -30,13 +31,13 @@ internal sealed class BitmapPresenter(ID2D1Bitmap1 bitmap, ID2D1DeviceContext? o
             || state.IsMoving
             || state.IsResizing
             || state.Viewport.Scale == 1.0f
-                ? _presentationCache.TryGet(bitmap, placement, state.ViewportPixelSize, context.Dpi)
-                : _presentationCache.GetOrCreate(offscreenContext, bitmap, placement, state.ViewportPixelSize, context.Dpi);
+                ? _presentationCache.TryGet(image, placement, state.ViewportPixelSize, context.Dpi)
+                : _presentationCache.GetOrCreate(offscreenContext, image, placement, state.ViewportPixelSize, context.Dpi);
 
         if (presentation is not { } cached)
         {
             _presentationCache.Clear();
-            ImageDrawState.DrawBitmap(context, bitmap, placement, BitmapInterpolationMode.Linear);
+            ImageDrawState.DrawImage(context, image, placement, BitmapInterpolationMode.Linear);
             return;
         }
 

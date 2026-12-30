@@ -105,14 +105,14 @@ public sealed class ImagePresenterLifecycleTests
 
     private sealed class TestUploader(ID2D1DeviceContext context) : IBitmapUploader
     {
-        public IUploadedBitmap Upload(DecodedImageUpload image) =>
+        public IUploadedImage Upload(DecodedImageUpload image) =>
             new UploadResult(context, new DecodedImage(image.Width, image.Height, image.Stride, image.Span.ToArray()));
 
-        private sealed class UploadResult(ID2D1DeviceContext context, DecodedImage image) : IUploadedBitmap
+        private sealed class UploadResult(ID2D1DeviceContext context, DecodedImage image) : IUploadedImage
         {
-            public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+            public bool TryCreateImage([NotNullWhen(true)] out GpuImage? uploaded)
             {
-                bitmap = D2DBitmapFactory.Create(context, image);
+                uploaded = D2DBitmapFactory.Create(context, image);
                 return true;
             }
 

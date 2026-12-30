@@ -175,7 +175,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         // Previews are thumbnails, which are always cached bitmaps.
         if (isPreview && image is CachedBitmapLease cached)
         {
-            CreatePreviewImage(cached.Bitmap);
+            CreatePreviewImage(cached.Image);
         }
 
         InvalidateVisual();
@@ -183,7 +183,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
 
     private IImagePresenter CreatePresenter(ImageRepresentation image) => image switch
     {
-        CachedBitmapLease cached => new BitmapPresenter(cached.Bitmap, _offscreenContext),
+        CachedBitmapLease cached => new BitmapPresenter(cached.Image, _offscreenContext),
         TiledImageRepresentation tiled => new TiledImagePresenter(_deviceContext, _offscreenContext, tiled.Source, _uploader, InvalidateVisual),
         AnimatedImageRepresentation animated => new AnimatedImagePresenter(_deviceContext, animated.Player, RequestUpdate),
         _ => throw new NotSupportedException($"Unsupported image representation: {image.GetType().Name}"),
@@ -365,7 +365,7 @@ internal sealed class ImagePanel : UiElement, IDisposable
         ClearImage();
     }
 
-    private void CreatePreviewImage(ID2D1Bitmap1 source)
+    private void CreatePreviewImage(GpuImage source)
     {
         if (_offscreenContext is null)
         {

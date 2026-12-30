@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Numerics;
+using Vortice;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.Mathematics;
@@ -86,36 +87,46 @@ internal readonly record struct UiDrawContext
 
     internal void PopClip() => RenderTarget.PopAxisAlignedClip();
 
-    internal void DrawBitmap(
-        ID2D1Bitmap bitmap,
-        Rect destination,
-        Rect source,
-        BitmapInterpolationMode interpolationMode = BitmapInterpolationMode.Linear,
-        float opacity = 1.0f)
+    /// <summary>Draws a whole bitmap into the destination.</summary>
+    internal void DrawBitmap(ID2D1Bitmap bitmap, Rect destination, float opacity = 1.0f)
     {
         _tally.Operations++;
+        Vortice.Mathematics.Size size = bitmap.Size;
         RenderTarget.DrawBitmap(
             bitmap,
             destination,
             Opacity * Math.Clamp(opacity, 0.0f, 1.0f),
-            interpolationMode,
-            source);
+            BitmapInterpolationMode.Linear,
+            new Rect(0.0f, 0.0f, size.Width, size.Height));
     }
 
-    /// <summary>Draws a whole bitmap into the destination.</summary>
-    internal void DrawBitmap(
-        ID2D1Bitmap bitmap,
+    /// <summary>
+    /// Draws part of an image into the destination. Unlike <see cref="DrawBitmap"/> it takes images
+    /// that aren't bitmaps, but it only works on a device context.
+    /// </summary>
+    internal void DrawImage(
+        ID2D1Image image,
+        SizeI pixelSize,
         Rect destination,
-        float opacity = 1.0f,
-        BitmapInterpolationMode interpolationMode = BitmapInterpolationMode.Linear)
+        Rect source,
+        BitmapInterpolationMode interpolationMode)
     {
-        Vortice.Mathematics.Size size = bitmap.Size;
-        DrawBitmap(bitmap, destination, new Rect(0.0f, 0.0f, size.Width, size.Height), interpolationMode, opacity);
+        _tally.Operations++;
+        // The brush holds the whole image even when only a part is drawn, so that smoothing at the
+        // part's edges blends with the pixels next to it and adjoining parts show no seam.
+        var properties = new ImageBrushProperties
+        {
+            SourceRectangle = new RawRectF(0.0f, 0.0f, pixelSize.Width, pixelSize.Height),
+            InterpolationMode = (InterpolationMode)interpolationMode,
+        };
+        // ID2D1DeviceContext.DrawImage is much slower and ignores opacity.
+        using ID2D1ImageBrush brush = ((ID2D1DeviceContext)RenderTarget)
+            .CreateImageBrush(image, properties, new BrushProperties(Opacity));
+        var scale = new Vector2(destination.Width / source.Width, destination.Height / source.Height);
+        brush.Transform = Matrix3x2.CreateScale(scale)
+            * Matrix3x2.CreateTranslation(destination.X - (source.X * scale.X), destination.Y - (source.Y * scale.Y));
+        RenderTarget.FillRectangle(destination, brush);
     }
-
-    /// <summary>Draws a whole bitmap, scaled to fit and centered within an area.</summary>
-    internal void DrawBitmapFitted(ID2D1Bitmap bitmap, RectangleF area) =>
-        DrawBitmap(bitmap, RectangleMath.FitBitmap(bitmap.PixelSize, area));
 
     /// <summary>
     /// Draws in a space that <paramref name="transform"/> maps onto the current one, until the

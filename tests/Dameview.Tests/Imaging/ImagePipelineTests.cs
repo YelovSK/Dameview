@@ -34,7 +34,7 @@ public sealed class ImagePipelineTests
         early.Dispose();
         deliver();
 
-        Assert.IsNotNull(tab.Bitmap);
+        Assert.IsNotNull(tab.Image);
         Assert.AreEqual(1, uploader.Uploads);
         CollectionAssert.AreEqual(new[] { "image" }, thumbnails.Loaded);
     }

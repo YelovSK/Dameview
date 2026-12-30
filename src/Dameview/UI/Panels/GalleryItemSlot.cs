@@ -14,7 +14,7 @@ internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
     private float _displayDpi;
     private ID2D1Bitmap1? _displayBitmap;
 
-    internal ID2D1Bitmap1? SourceBitmap => thumbnail.Bitmap;
+    internal GpuImage? Source => thumbnail.Image;
 
     internal string? FallbackExtension => thumbnail.Result is ImageLoadFailed failure
             ? field ??= Path.GetExtension(failure.Path).TrimStart('.').ToUpperInvariant()
@@ -26,7 +26,7 @@ internal sealed class GalleryItemSlot(ImageRequest thumbnail) : IDisposable
 
     internal ID2D1Bitmap1 CreateDisplayBitmap(ID2D1DeviceContext scaleContext, SizeI pixelSize, float dpi)
     {
-        ID2D1Bitmap1 source = SourceBitmap
+        GpuImage source = Source
             ?? throw new InvalidOperationException("The thumbnail has not been loaded.");
         ID2D1Bitmap1 bitmap = D2DBitmapFactory.CreateScaled(
             scaleContext,

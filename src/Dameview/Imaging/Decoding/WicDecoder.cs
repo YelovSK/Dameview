@@ -14,16 +14,85 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     internal const int DefaultMaxInMemoryFileBytes = 64 * 1024 * 1024;
     private const int FileReadChunkBytes = 4 * 1024 * 1024;
 
+    private static readonly Guid[] PlaneFormats = [PixelFormat.Format8bppY, PixelFormat.Format16bppCbCr];
+
     private readonly IWICImagingFactory2 _factory = new();
     private readonly int _maxInMemoryFileBytes = maxInMemoryFileBytes;
 
     internal OpenedImage Open(string path) => new(this, OpenFile(path));
 
-    private DecodedImageUpload DecodeUpload(IWICBitmapFrameDecode frame, CancellationToken cancellationToken)
+    // JPEGs store brightness and colour separately, usually with colour at a lower resolution.
+    // Kept that way they take less than half the memory of BGRA. Null when WIC can't do that.
+    private static SizeI? GetChromaSize(IWICBitmapFrameDecode frame)
+    {
+        using IWICPlanarBitmapSourceTransform? source = frame.QueryInterfaceOrNull<IWICPlanarBitmapSourceTransform>();
+        if (source is null)
+        {
+            return null;
+        }
+
+        SizeI size = frame.Size;
+        uint width = (uint)size.Width;
+        uint height = (uint)size.Height;
+        var planes = new WICBitmapPlaneDescription[PlaneFormats.Length];
+        source.DoesSupportTransform(
+            ref width,
+            ref height,
+            BitmapTransformOptions.Rotate0,
+            PlanarOptions.PlanarOptionsDefault,
+            PlaneFormats,
+            planes,
+            (uint)planes.Length,
+            out RawBool supported);
+
+        // WIC answers with the closest size it can decode to, which may not be the full one.
+        return supported && width == size.Width && height == size.Height
+            ? new SizeI((int)planes[PixelPlane.ChromaIndex].Width, (int)planes[PixelPlane.ChromaIndex].Height)
+            : null;
+    }
+
+    private static DecodedImageUpload DecodePlanar(
+        IWICBitmapFrameDecode frame,
+        SizeI chromaSize,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return WicColorConversion.ForFrame(_factory, frame)
-            .DecodeUpload(_factory, frame, cancellationToken, GetOrientation(frame));
+        SizeI size = frame.Size;
+        using IWICPlanarBitmapSourceTransform source = frame.QueryInterface<IWICPlanarBitmapSourceTransform>();
+        var upload = DecodedImageUpload.AllocatePlanar(
+            size.Width, size.Height, chromaSize.Width, chromaSize.Height, GetOrientation(frame));
+
+        try
+        {
+            var planes = new WICBitmapPlane[PlaneFormats.Length];
+            for (int index = 0; index < planes.Length; index++)
+            {
+                PixelPlane plane = upload.Planes[index];
+                planes[index] = new WICBitmapPlane
+                {
+                    Format = PlaneFormats[index],
+                    PbBuffer = upload.Pixels + plane.Offset,
+                    Stride = (uint)plane.Stride,
+                    BufferSize = (uint)plane.Length,
+                };
+            }
+
+            source.CopyPixels(
+                new RectI(0, 0, size.Width, size.Height),
+                (uint)size.Width,
+                (uint)size.Height,
+                BitmapTransformOptions.Rotate0,
+                PlanarOptions.PlanarOptionsDefault,
+                planes,
+                (uint)planes.Length);
+            cancellationToken.ThrowIfCancellationRequested();
+            return upload;
+        }
+        catch
+        {
+            upload.Dispose();
+            throw;
+        }
     }
 
     DecodedImageUpload IRasterDecoder.DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
@@ -35,11 +104,10 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
             thumbnail.Bitmap, 0, BitmapAlphaChannelOption.UsePremultipliedAlpha);
         using IWICFormatConverter converter = _factory.CreateFormatConverter();
         converter.Initialize(source, PixelFormat.Format32bppPBGRA).CheckError();
-        int stride = DecodedImage.GetStride(source.Size.Width);
-        var pixels = DecodedImageUpload.Allocate(source.Size.Width, source.Size.Height, stride);
+        var pixels = DecodedImageUpload.Allocate(source.Size.Width, source.Size.Height);
         try
         {
-            converter.CopyPixels((uint)stride, pixels.Span);
+            converter.CopyPixels((uint)pixels.Stride, pixels.Span);
             return pixels;
         }
         catch
@@ -232,6 +300,9 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         private const int ReadFirstFileBytes = 4 * 1024 * 1024;
 
         private readonly WicDecoder _owner;
+        // Set when the image is decoded to separate planes instead of BGRA.
+        private readonly SizeI? _chromaSize;
+        private WicColorConversion? _color;
         private SafeFileHandle? _file;
         private InMemoryFile? _inMemory;
         private IWICBitmapDecoder? _decoder;
@@ -254,6 +325,19 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
                 // EXIF orientation is left for decoding, since rotation doesn't change the
                 // size limits the header is read for.
                 Info = new ImageInfo(_frame!.Size.Width, _frame.Size.Height, checked((int)_decoder!.FrameCount));
+                // Planes are drawn with JPEG's colour encoding, and converting from another colour
+                // profile needs whole BGRA pixels.
+                if (_decoder.ContainerFormat == ContainerFormatGuids.Jpeg
+                    && GetChromaSize(_frame) is { } chroma
+                    && GetColor() == WicColorConversion.None)
+                {
+                    _chromaSize = chroma;
+                    Info = Info with
+                    {
+                        CachedBytes = DecodedImageUpload.GetPlanarByteCount(
+                            Info.Width, Info.Height, chroma.Width, chroma.Height),
+                    };
+                }
             }
             catch
             {
@@ -285,7 +369,11 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         }
 
         public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default) =>
-            _owner.DecodeUpload(_frame!, cancellationToken);
+            _chromaSize is { } chroma
+                ? DecodePlanar(_frame!, chroma, cancellationToken)
+                : GetColor().DecodeUpload(_owner._factory, _frame!, cancellationToken, GetOrientation(_frame!));
+
+        private WicColorConversion GetColor() => _color ??= WicColorConversion.ForFrame(_owner._factory, _frame!);
 
         public void Dispose()
         {

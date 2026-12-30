@@ -86,18 +86,24 @@ internal sealed class BenchmarkViewer : IDisposable
     // Uploads the way the app does, minus device switches, which a benchmark never makes.
     private sealed class GpuUploader(GpuDevice gpu) : IBitmapUploader
     {
-        public IUploadedBitmap Upload(DecodedImageUpload image) =>
-            new Uploaded(gpu.Context, D2DBitmapFactory.CreateTexture(gpu.D3DDevice, image));
+        public IUploadedImage Upload(DecodedImageUpload image) =>
+            new Uploaded(gpu.Context, D2DBitmapFactory.CreateTextures(gpu.D3DDevice, image));
 
-        private sealed class Uploaded(ID2D1DeviceContext context, ID3D11Texture2D texture) : IUploadedBitmap
+        private sealed class Uploaded(ID2D1DeviceContext context, ID3D11Texture2D[] textures) : IUploadedImage
         {
-            public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+            public bool TryCreateImage([NotNullWhen(true)] out GpuImage? image)
             {
-                bitmap = D2DBitmapFactory.Create(context, texture);
+                image = D2DBitmapFactory.Create(context, textures);
                 return true;
             }
 
-            public void Dispose() => texture.Dispose();
+            public void Dispose()
+            {
+                foreach (ID3D11Texture2D texture in textures)
+                {
+                    texture.Dispose();
+                }
+            }
         }
     }
 }

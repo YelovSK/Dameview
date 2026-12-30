@@ -1,4 +1,5 @@
 using System.Numerics;
+using Dameview.Rendering;
 using Dameview.UI.Foundation;
 using Dameview.Viewing;
 using Vortice.Direct2D1;
@@ -40,16 +41,15 @@ internal readonly record struct ImageDrawState(
         return IsMoving ? placement : ImagePlacement.Snap(placement, sourceSize, ViewportPixelSize);
     }
 
-    /// <param name="placement">Maps the bitmap's pixels onto viewport pixels.</param>
-    internal static void DrawBitmap(
+    /// <param name="placement">Maps the image's pixels onto viewport pixels.</param>
+    internal static void DrawImage(
         in UiDrawContext context,
-        ID2D1Bitmap1 bitmap,
+        GpuImage image,
         Matrix3x2 placement,
         BitmapInterpolationMode interpolation)
     {
         using TransformScope scope = context.PushTransform(
             placement * Matrix3x2.CreateScale(context.PixelsToDips(1.0f)));
-        var bounds = new Rect(0.0f, 0.0f, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
-        context.DrawBitmap(bitmap, bounds, bounds, interpolation);
+        image.Draw(context, new Rect(0.0f, 0.0f, image.PixelSize.Width, image.PixelSize.Height), interpolation);
     }
 }

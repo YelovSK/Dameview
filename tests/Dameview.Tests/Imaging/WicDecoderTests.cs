@@ -1,6 +1,11 @@
+using System.Numerics;
 using Dameview.Imaging;
 using Dameview.Imaging.Decoding;
 using Dameview.Imaging.Loading;
+using Dameview.Rendering;
+using Dameview.Tests.Rendering;
+using Vortice.Direct2D1;
+using Vortice.WIC;
 
 namespace Dameview.Tests.Imaging;
 
@@ -116,6 +121,63 @@ public sealed class WicDecoderTests
         {
             File.Delete(path);
         }
+    }
+
+    [TestMethod]
+    public void JpegIsDecodedToPlanesThatLookLikeItsBgraPixels()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"Dameview.Decoder.{Guid.NewGuid():N}.jpg");
+        WriteGradientJpeg(path, 61, 43);
+        try
+        {
+            using var decoder = new WicDecoder();
+            using WicDecoder.OpenedImage opened = decoder.Open(path);
+            using DecodedImageUpload upload = opened.DecodeUpload();
+            using FileStream stream = File.OpenRead(path);
+            DecodedImage expected = decoder.Decode(stream);
+
+            Assert.AreEqual(2, upload.Planes.Length);
+            Assert.AreEqual(upload.Length, opened.Info.CachedBytes);
+            Assert.IsLessThan(DecodedImage.GetByteCount(61, 43) / 2, upload.Length);
+
+            using var device = new TestDevice();
+            using GpuImage image = D2DBitmapFactory.Create(device.Context, upload);
+            using ID2D1Bitmap1 drawn = D2DBitmapFactory.CreateScaled(
+                device.Context, image, image.PixelSize, 96.0f, Matrix3x2.Identity, 0.5f);
+            using DecodedImageUpload actual = D2DBitmapFactory.ReadBack(device.Context, drawn);
+            for (int index = 0; index < actual.Length; index++)
+            {
+                // Smoothing the colour back to full size is done differently by WIC and Direct2D.
+                Assert.AreEqual(expected.Pixels[index], actual.Span[index], 8.0, $"byte {index}");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void WriteGradientJpeg(string path, int width, int height)
+    {
+        byte[] pixels = new byte[width * height * 3];
+        for (int index = 0; index < pixels.Length; index += 3)
+        {
+            pixels[index] = (byte)(index / 3 % width * 3);
+            pixels[index + 1] = 90;
+            pixels[index + 2] = (byte)(index / 3 / width * 4);
+        }
+
+        using var factory = new IWICImagingFactory();
+        using FileStream file = File.Create(path);
+        using IWICBitmapEncoder encoder = factory.CreateEncoder(ContainerFormat.Jpeg, file);
+        using IWICBitmapFrameEncode frame = encoder.CreateNewFrame(out _);
+        frame.Initialize();
+        frame.SetSize((uint)width, (uint)height);
+        Guid format = PixelFormat.Format24bppBGR;
+        frame.SetPixelFormat(ref format);
+        frame.WritePixels((uint)height, (uint)(width * 3), pixels);
+        frame.Commit();
+        encoder.Commit();
     }
 
     // Bytes after the end of a PNG are ignored, so padding pushes a file past the read-first size.

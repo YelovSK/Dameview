@@ -199,10 +199,10 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
         float innerWidth = bounds.Width - (2.0f * GhostPadding);
         // The card keeps its size while the thumbnail loads, so it does not jump when it arrives.
         float thumbnailHeight = bounds.Height - GhostPadding - GhostLabelHeight;
-        if (_thumbnail?.Bitmap is { } bitmap && thumbnailHeight > 0.0f)
+        if (_thumbnail?.Image is { } thumbnail && thumbnailHeight > 0.0f)
         {
             var thumbnailBounds = new RectangleF(bounds.X + GhostPadding, bounds.Y + GhostPadding, innerWidth, thumbnailHeight);
-            context.DrawBitmapFitted(bitmap, thumbnailBounds);
+            thumbnail.Draw(context, RectangleMath.FitBitmap(thumbnail.PixelSize, thumbnailBounds));
         }
 
         var labelBounds = new Rect(bounds.X + GhostPadding, bounds.Bottom - GhostLabelHeight, innerWidth, GhostLabelHeight);

@@ -61,7 +61,7 @@ internal sealed class WicColorConversion
         cancellationToken.ThrowIfCancellationRequested();
         int width = source.Size.Width;
         int height = source.Size.Height;
-        var upload = DecodedImageUpload.Allocate(width, height, DecodedImage.GetStride(width), orientation);
+        var upload = DecodedImageUpload.Allocate(width, height, orientation);
         try
         {
             CopyPixels(factory, source, upload.Stride, upload.Span);

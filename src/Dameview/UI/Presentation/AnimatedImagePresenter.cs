@@ -13,7 +13,7 @@ internal sealed class AnimatedImagePresenter : IImagePresenter
     private readonly ID2D1DeviceContext _deviceContext;
     private readonly AnimatedImagePlayer _player;
     private readonly Action _requestUpdate;
-    private ID2D1Bitmap1 _frame;
+    private GpuImage _frame;
 
     /// <param name="requestUpdate">Asks for an <see cref="Update"/> when playback is paused, played or stepped.</param>
     internal AnimatedImagePresenter(ID2D1DeviceContext deviceContext, AnimatedImagePlayer player, Action requestUpdate)
@@ -41,7 +41,7 @@ internal sealed class AnimatedImagePresenter : IImagePresenter
     }
 
     public void Draw(in UiDrawContext context, in ImageDrawState state) =>
-        ImageDrawState.DrawBitmap(
+        ImageDrawState.DrawImage(
             context,
             _frame,
             state.GetPlacement(new SizeF(_frame.PixelSize.Width, _frame.PixelSize.Height)),
@@ -51,7 +51,7 @@ internal sealed class AnimatedImagePresenter : IImagePresenter
     {
         if (_frame.PixelSize.Width != image.Width || _frame.PixelSize.Height != image.Height)
         {
-            ID2D1Bitmap1 frame = D2DBitmapFactory.Create(_deviceContext, image);
+            GpuImage frame = D2DBitmapFactory.Create(_deviceContext, image);
             _frame.Dispose();
             _frame = frame;
             return;
@@ -59,7 +59,7 @@ internal sealed class AnimatedImagePresenter : IImagePresenter
 
         fixed (byte* pixels = image.Pixels)
         {
-            _frame.CopyFromMemory((nint)pixels, (uint)image.Stride);
+            _frame.Planes[0].CopyFromMemory((nint)pixels, (uint)image.Stride);
         }
     }
 

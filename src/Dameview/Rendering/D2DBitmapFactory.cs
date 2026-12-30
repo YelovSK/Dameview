@@ -27,72 +27,165 @@ internal static class D2DBitmapFactory
         return device.CreateDeviceContext();
     }
 
-    private static readonly BitmapProperties1 ImageProperties = new(
-        new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-        DefaultDpi,
-        DefaultDpi,
-        BitmapOptions.None);
-
-    internal static unsafe ID2D1Bitmap1 Create(ID2D1DeviceContext deviceContext, DecodedImage image)
+    internal static unsafe GpuImage Create(ID2D1DeviceContext deviceContext, DecodedImage image)
     {
         fixed (byte* pixels = image.Pixels)
         {
-            return deviceContext.CreateBitmap(
+            ID2D1Bitmap1 bitmap = deviceContext.CreateBitmap(
                 new SizeI(image.Width, image.Height),
                 (nint)pixels,
                 (uint)image.Stride,
-                ImageProperties);
+                GetPlaneProperties(Format.B8G8R8A8_UNorm));
+            return new GpuImage(combined: null, bitmap);
         }
     }
 
-    internal static ID2D1Bitmap1 Create(ID2D1DeviceContext deviceContext, DecodedImageUpload image) =>
-        deviceContext.CreateBitmap(
-            new SizeI(image.Width, image.Height),
-            image.Pixels,
-            (uint)image.Stride,
-            ImageProperties);
-
-    /// <summary>Wraps a texture from <see cref="CreateTexture(ID3D11Device, DecodedImageUpload)"/>.</summary>
-    internal static ID2D1Bitmap1 Create(ID2D1DeviceContext deviceContext, ID3D11Texture2D texture)
+    internal static GpuImage Create(ID2D1DeviceContext deviceContext, DecodedImageUpload image)
     {
-        using IDXGISurface surface = texture.QueryInterface<IDXGISurface>();
-        return deviceContext.CreateBitmapFromDxgiSurface(surface, ImageProperties);
+        var planes = new ID2D1Bitmap1[image.Planes.Length];
+        for (int index = 0; index < planes.Length; index++)
+        {
+            PixelPlane plane = image.Planes[index];
+            planes[index] = deviceContext.CreateBitmap(
+                new SizeI(plane.Width, plane.Height),
+                image.Pixels + plane.Offset,
+                (uint)plane.Stride,
+                GetPlaneProperties(GetFormat(plane)));
+        }
+
+        return Combine(deviceContext, planes);
     }
+
+    /// <summary>Wraps the textures from <see cref="CreateTextures"/>.</summary>
+    internal static GpuImage Create(ID2D1DeviceContext deviceContext, ReadOnlySpan<ID3D11Texture2D> textures)
+    {
+        var planes = new ID2D1Bitmap1[textures.Length];
+        for (int index = 0; index < planes.Length; index++)
+        {
+            using IDXGISurface surface = textures[index].QueryInterface<IDXGISurface>();
+            planes[index] = deviceContext.CreateBitmapFromDxgiSurface(
+                surface,
+                GetPlaneProperties(surface.Description.Format));
+        }
+
+        return Combine(deviceContext, planes);
+    }
+
+    private static GpuImage Combine(ID2D1DeviceContext deviceContext, ID2D1Bitmap1[] planes)
+    {
+        if (planes.Length == 1)
+        {
+            return new GpuImage(combined: null, planes);
+        }
+
+        using ID2D1DeviceContext2 context = deviceContext.QueryInterface<ID2D1DeviceContext2>();
+        using IDXGISurface luma = planes[PixelPlane.LumaIndex].Surface;
+        using IDXGISurface chroma = planes[PixelPlane.ChromaIndex].Surface;
+        ID2D1ImageSource combined = context.CreateImageSourceFromDxgi(
+            [luma, chroma],
+            2,
+            ColorSpaceType.YcbcrFullG22NoneP709X601,
+            ImageSourceFromDxgiOptions.None);
+        return new GpuImage(combined, planes);
+    }
+
+    private static Format GetFormat(PixelPlane plane) => plane.BytesPerPixel switch
+    {
+        1 => Format.R8_UNorm,
+        2 => Format.R8G8_UNorm,
+        _ => Format.B8G8R8A8_UNorm,
+    };
+
+    private static BitmapProperties1 GetPlaneProperties(Format format, BitmapOptions options = BitmapOptions.None) => new(
+        new PixelFormat(
+            format,
+            format == Format.B8G8R8A8_UNorm
+                ? Vortice.DCommon.AlphaMode.Premultiplied
+                : Vortice.DCommon.AlphaMode.Ignore),
+        DefaultDpi,
+        DefaultDpi,
+        options);
 
     // Unlike everything else here, this may run on any thread, because it only uses the
     // Direct3D device, which is free-threaded.
-    internal static ID3D11Texture2D CreateTexture(ID3D11Device device, DecodedImageUpload image)
+    internal static ID3D11Texture2D[] CreateTextures(ID3D11Device device, DecodedImageUpload image)
     {
-        Texture2DDescription description = new(
-            Format.B8G8R8A8_UNorm,
-            (uint)image.Width,
-            (uint)image.Height,
-            arraySize: 1,
-            mipLevels: 1,
-            BindFlags.ShaderResource,
-            ResourceUsage.Immutable);
-        return device.CreateTexture2D(description, new SubresourceData(image.Pixels, (uint)image.Stride));
+        var textures = new ID3D11Texture2D[image.Planes.Length];
+        for (int index = 0; index < textures.Length; index++)
+        {
+            PixelPlane plane = image.Planes[index];
+            Texture2DDescription description = new(
+                GetFormat(plane),
+                (uint)plane.Width,
+                (uint)plane.Height,
+                arraySize: 1,
+                mipLevels: 1,
+                BindFlags.ShaderResource,
+                ResourceUsage.Immutable);
+            textures[index] = device.CreateTexture2D(
+                description,
+                new SubresourceData(image.Pixels + plane.Offset, (uint)plane.Stride));
+        }
+
+        return textures;
     }
 
-    /// <summary>Copies a bitmap to system memory, so it can move to another device.</summary>
-    internal static unsafe DecodedImageUpload ReadBack(ID2D1DeviceContext deviceContext, ID2D1Bitmap1 bitmap)
+    /// <summary>Copies an image's planes to system memory, so it can move to another device.</summary>
+    internal static DecodedImageUpload ReadBack(
+        ID2D1DeviceContext deviceContext,
+        params ReadOnlySpan<ID2D1Bitmap1> planes)
     {
-        SizeI pixelSize = bitmap.PixelSize;
-        BitmapProperties1 properties = new(
-            bitmap.PixelFormat,
-            DefaultDpi,
-            DefaultDpi,
-            BitmapOptions.CpuRead | BitmapOptions.CannotDraw);
-        using ID2D1Bitmap1 readable = deviceContext.CreateBitmap(pixelSize, nint.Zero, 0, properties);
+        SizeI size = planes[0].PixelSize;
+        DecodedImageUpload pixels;
+        if (planes.Length == 1)
+        {
+            pixels = DecodedImageUpload.Allocate(size.Width, size.Height);
+        }
+        else
+        {
+            SizeI chromaSize = planes[PixelPlane.ChromaIndex].PixelSize;
+            pixels = DecodedImageUpload.AllocatePlanar(size.Width, size.Height, chromaSize.Width, chromaSize.Height);
+        }
+
+        try
+        {
+            for (int index = 0; index < planes.Length; index++)
+            {
+                PixelPlane plane = pixels.Planes[index];
+                ReadBack(deviceContext, planes[index], pixels.Span.Slice(plane.Offset, plane.Length), plane.Stride);
+            }
+
+            return pixels;
+        }
+        catch
+        {
+            pixels.Dispose();
+            throw;
+        }
+    }
+
+    private static unsafe void ReadBack(
+        ID2D1DeviceContext deviceContext,
+        ID2D1Bitmap1 bitmap,
+        Span<byte> destination,
+        int stride)
+    {
+        using ID2D1Bitmap1 readable = deviceContext.CreateBitmap(
+            bitmap.PixelSize,
+            nint.Zero,
+            0,
+            GetPlaneProperties(bitmap.PixelFormat.Format, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
         readable.CopyFromBitmap(bitmap);
 
         MappedRectangle mapped = readable.Map(MapOptions.Read);
         try
         {
-            int stride = checked((int)mapped.Pitch);
-            var pixels = DecodedImageUpload.Allocate(pixelSize.Width, pixelSize.Height, stride);
-            new ReadOnlySpan<byte>((void*)mapped.Bits, pixels.Length).CopyTo(pixels.Span);
-            return pixels;
+            byte* row = (byte*)mapped.Bits;
+            for (; !destination.IsEmpty; destination = destination[stride..])
+            {
+                new ReadOnlySpan<byte>(row, stride).CopyTo(destination);
+                row += mapped.Pitch;
+            }
         }
         finally
         {
@@ -102,7 +195,7 @@ internal static class D2DBitmapFactory
 
     internal static ID2D1Bitmap1 CreateScaled(
         ID2D1DeviceContext deviceContext,
-        ID2D1Bitmap1 source,
+        GpuImage source,
         SizeI pixelSize,
         float dpi,
         float sharpness)
@@ -125,7 +218,7 @@ internal static class D2DBitmapFactory
     /// </param>
     internal static ID2D1Bitmap1 CreateScaled(
         ID2D1DeviceContext deviceContext,
-        ID2D1Bitmap1 source,
+        GpuImage source,
         SizeI pixelSize,
         float dpi,
         Matrix3x2 placement,
@@ -144,7 +237,7 @@ internal static class D2DBitmapFactory
             BorderMode = BorderMode.Hard,
             Sharpness = sharpness,
         };
-        transform.SetInput(0, source, true);
+        transform.SetInput(0, source.Drawable, true);
         using ID2D1Image output = transform.Output;
 
         return CreateTargetBitmap(deviceContext, pixelSize, dpi, output);
@@ -152,7 +245,7 @@ internal static class D2DBitmapFactory
 
     internal static ID2D1Bitmap1 CreateBlurred(
         ID2D1DeviceContext deviceContext,
-        ID2D1Bitmap1 source,
+        GpuImage source,
         float standardDeviation)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(standardDeviation);
@@ -161,7 +254,7 @@ internal static class D2DBitmapFactory
         blur.SetValue((int)GaussianBlurProperties.StandardDeviation, standardDeviation);
         blur.SetValue((int)GaussianBlurProperties.Optimization, GaussianBlurOptimization.Balanced);
         blur.SetValue((int)GaussianBlurProperties.BorderMode, BorderMode.Soft);
-        blur.SetInput(0, source, true);
+        blur.SetInput(0, source.Drawable, true);
         using ID2D1Image output = blur.Output;
 
         return CreateTargetBitmap(deviceContext, source.PixelSize, DefaultDpi, output);

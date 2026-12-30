@@ -13,7 +13,7 @@ internal sealed class RenderBitmapCache : IDisposable
     private readonly Dictionary<string, LinkedListNode<CachedBitmap>> _entries =
         [with(StringComparer.OrdinalIgnoreCase)];
     private readonly LinkedList<CachedBitmap> _recentlyUsed = new();
-    private readonly Action<ID2D1Bitmap1> _disposeBitmap;
+    private readonly Action<GpuImage> _disposeImage;
     private long _capacityBytes;
     private long _sizeBytes;
     private long _leasedBytes;
@@ -21,17 +21,17 @@ internal sealed class RenderBitmapCache : IDisposable
     private bool _disposed;
 
     internal RenderBitmapCache(long capacityBytes)
-        : this(capacityBytes, static bitmap => bitmap.Dispose())
+        : this(capacityBytes, static image => image.Dispose())
     {
     }
 
     internal RenderBitmapCache(
         long capacityBytes,
-        Action<ID2D1Bitmap1> disposeBitmap)
+        Action<GpuImage> disposeImage)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacityBytes);
         _capacityBytes = capacityBytes;
-        _disposeBitmap = disposeBitmap;
+        _disposeImage = disposeImage;
     }
 
     /// <summary>Shrinking it evicts right away, down to what leased bitmaps still hold.</summary>
@@ -84,12 +84,12 @@ internal sealed class RenderBitmapCache : IDisposable
         int width,
         int height,
         ImageOrientation orientation,
-        ID2D1Bitmap1 bitmap,
+        long sizeBytes,
+        GpuImage image,
         ImageLoadTimings? loadTimings = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        long sizeBytes = DecodedImage.GetByteCount(width, height);
-        var entry = new CachedBitmap(path, bitmap, width, height, orientation, sizeBytes, loadTimings);
+        var entry = new CachedBitmap(path, image, width, height, orientation, sizeBytes, loadTimings);
         _entries.Add(path, _recentlyUsed.AddFirst(entry));
         _sizeBytes += sizeBytes;
         return Acquire(entry);
@@ -131,7 +131,7 @@ internal sealed class RenderBitmapCache : IDisposable
             // Read back but never uploaded, so its bitmap was released already.
             if (entry.Pixels is null)
             {
-                _disposeBitmap(entry.Bitmap);
+                _disposeImage(entry.Image);
             }
 
             entry.ReleasePixels();
@@ -156,8 +156,8 @@ internal sealed class RenderBitmapCache : IDisposable
 
         foreach (CachedBitmap entry in _recentlyUsed)
         {
-            entry.Pixels = D2DBitmapFactory.ReadBack(deviceContext, entry.Bitmap);
-            _disposeBitmap(entry.Bitmap);
+            entry.Pixels = D2DBitmapFactory.ReadBack(deviceContext, entry.Image.Planes);
+            _disposeImage(entry.Image);
         }
     }
 
@@ -166,7 +166,7 @@ internal sealed class RenderBitmapCache : IDisposable
     {
         foreach (CachedBitmap entry in _recentlyUsed)
         {
-            entry.Bitmap = D2DBitmapFactory.Create(deviceContext, entry.Pixels!);
+            entry.Image = D2DBitmapFactory.Create(deviceContext, entry.Pixels!);
             entry.ReleasePixels();
         }
     }
@@ -255,7 +255,7 @@ internal sealed class RenderBitmapCache : IDisposable
         _recentlyUsed.Remove(node);
         _entries.Remove(node.Value.Path);
         _sizeBytes -= node.Value.SizeBytes;
-        _disposeBitmap(node.Value.Bitmap);
+        _disposeImage(node.Value.Image);
     }
 
     public void Dispose()
@@ -272,7 +272,7 @@ internal sealed class RenderBitmapCache : IDisposable
 
 internal sealed class CachedBitmap(
     string path,
-    ID2D1Bitmap1 bitmap,
+    GpuImage image,
     int width,
     int height,
     ImageOrientation orientation,
@@ -281,11 +281,11 @@ internal sealed class CachedBitmap(
 {
     internal string Path { get; } = path;
     // Replaced when the entry moves to another device, which is why leases read through here.
-    internal ID2D1Bitmap1 Bitmap { get; set; } = bitmap;
+    internal GpuImage Image { get; set; } = image;
 
     /// <summary>
-    /// Held only between reading the bitmap back and uploading it again; while it is set,
-    /// <see cref="Bitmap"/> has been released.
+    /// Held only between reading the image back and uploading it again; while it is set,
+    /// <see cref="Image"/> has been released.
     /// </summary>
     internal DecodedImageUpload? Pixels { get; set; }
     internal int Width { get; } = width;
@@ -307,7 +307,7 @@ internal sealed class CachedBitmapLease(RenderBitmapCache owner, CachedBitmap en
     : ImageRepresentation(entry.Width, entry.Height, entry.Orientation)
 {
     internal CachedBitmap Entry { get; } = entry;
-    internal ID2D1Bitmap1 Bitmap => Entry.Bitmap;
+    internal GpuImage Image => Entry.Image;
 
     protected override void DisposeCore() => owner.Release(Entry);
 }

@@ -229,7 +229,7 @@ internal sealed class TestTileSource(
     private readonly Func<ImageTile, CancellationToken, DecodedImageUpload> _decode = decode;
     private int _createdDecoders;
 
-    internal static DecodedImageUpload CreateImage() => DecodedImageUpload.Allocate(1, 1, 4);
+    internal static DecodedImageUpload CreateImage() => DecodedImageUpload.Allocate(1, 1);
 
     public int Width => 10_000;
     public int Height => 10_000;

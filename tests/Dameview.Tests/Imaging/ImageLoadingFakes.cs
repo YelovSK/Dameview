@@ -61,7 +61,7 @@ internal sealed class PipelineHarness : IDisposable
     }
 
     internal static DecodedImageUpload CreateImage(int width = 1, int height = 1) =>
-        DecodedImageUpload.Allocate(width, height, width * 4);
+        DecodedImageUpload.Allocate(width, height);
 }
 
 internal sealed class FakeSource(
@@ -104,18 +104,18 @@ internal sealed class FakeUploader : IBitmapUploader
     /// <summary>Makes the next uploads come back as if the device had changed right after.</summary>
     internal void SwitchDeviceAfterNextUploads(int count) => _staleUploads = count;
 
-    public IUploadedBitmap Upload(DecodedImageUpload image)
+    public IUploadedImage Upload(DecodedImageUpload image)
     {
         Interlocked.Increment(ref _uploads);
-        return new UploadedBitmap(Interlocked.Decrement(ref _staleUploads) >= 0);
+        return new UploadedImage(Interlocked.Decrement(ref _staleUploads) >= 0);
     }
 
-    private sealed class UploadedBitmap(bool stale) : IUploadedBitmap
+    private sealed class UploadedImage(bool stale) : IUploadedImage
     {
-        public bool TryCreateBitmap([NotNullWhen(true)] out ID2D1Bitmap1? bitmap)
+        public bool TryCreateImage([NotNullWhen(true)] out GpuImage? image)
         {
             // Wraps nothing, so the pipeline can dispose it like a real one.
-            bitmap = new ID2D1Bitmap1(nint.Zero);
+            image = new GpuImage(null, new ID2D1Bitmap1(nint.Zero));
             return !stale;
         }
 
@@ -173,7 +173,7 @@ internal sealed class FakeRasterDecoder(
         public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default)
         {
             DecodedImage image = decode();
-            var upload = DecodedImageUpload.Allocate(image.Width, image.Height, image.Stride);
+            var upload = DecodedImageUpload.Allocate(image.Width, image.Height);
             image.Pixels.CopyTo(upload.Span);
             return upload;
         }
@@ -242,7 +242,7 @@ internal sealed class FakeTileSource : IImageTileSource
     public int Height => 10_000;
     public ImageOrientation Orientation => default;
     public int TileSize => 2048;
-    public DecodedImageUpload Overview { get; } = DecodedImageUpload.Allocate(1, 1, 4);
+    public DecodedImageUpload Overview { get; } = DecodedImageUpload.Allocate(1, 1);
     internal bool IsDisposed { get; private set; }
 
     public IImageTileDecoder CreateTileDecoder() => throw new NotSupportedException();

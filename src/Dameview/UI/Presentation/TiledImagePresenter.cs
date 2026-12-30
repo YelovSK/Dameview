@@ -17,7 +17,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
     private readonly IImageTileSource _source;
     private readonly Action _invalidate;
-    private readonly ID2D1Bitmap1 _overview;
+    private readonly GpuImage _overview;
     private readonly BitmapPresenter _overviewPresenter;
     private readonly TileDecodeScheduler _scheduler;
     private readonly Dictionary<ImageTile, TileEntry> _tiles = [];
@@ -74,7 +74,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
             if (_tiles.TryGetValue(candidate.Tile, out TileEntry? entry))
             {
                 entry.LastUsed = Environment.TickCount64;
-                context.DrawBitmap(entry.Bitmap, new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), interpolationMode: tileInterpolation);
+                entry.Image.Draw(context, new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), tileInterpolation);
             }
             else
             {
@@ -186,7 +186,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
                 }
 
                 var part = RectangleF.Intersect(gap, bounds);
-                DrawPart(context, _tiles[tile].Bitmap, bounds, part, interpolation);
+                DrawPart(context, _tiles[tile].Image, bounds, part, interpolation);
                 _gaps.RemoveAt(i);
                 if (part.Top > gap.Top)
                 {
@@ -222,13 +222,13 @@ internal sealed class TiledImagePresenter : IImagePresenter
         }
     }
 
-    private static void DrawPart(in UiDrawContext context, ID2D1Bitmap1 bitmap,
+    private static void DrawPart(in UiDrawContext context, GpuImage image,
         RectangleF bounds, RectangleF part, BitmapInterpolationMode interpolation)
     {
-        float x = bitmap.PixelSize.Width / bounds.Width;
-        float y = bitmap.PixelSize.Height / bounds.Height;
+        float x = image.PixelSize.Width / bounds.Width;
+        float y = image.PixelSize.Height / bounds.Height;
         var source = new Rect((part.Left - bounds.Left) * x, (part.Top - bounds.Top) * y, part.Width * x, part.Height * y);
-        context.DrawBitmap(bitmap, new Rect(part.X, part.Y, part.Width, part.Height), source, interpolation);
+        image.Draw(context, new Rect(part.X, part.Y, part.Width, part.Height), source, interpolation);
     }
 
     internal void RequestVisibleTiles(Matrix3x2 toViewport, System.Drawing.Size viewportPixelSize)
@@ -277,14 +277,14 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
     // A decode that is no longer wanted is kept anyway: eviction drops unwanted tiles first,
     // and panning back would otherwise pay for the same decode again.
-    private void CompleteTile(ImageTile tile, IUploadedBitmap? uploaded)
+    private void CompleteTile(ImageTile tile, IUploadedImage? uploaded)
     {
         if (_disposed)
         {
             return;
         }
 
-        if (uploaded is null || !uploaded.TryCreateBitmap(out ID2D1Bitmap1? bitmap))
+        if (uploaded is null || !uploaded.TryCreateImage(out GpuImage? image))
         {
             FailTile(tile);
             return;
@@ -293,10 +293,10 @@ internal sealed class TiledImagePresenter : IImagePresenter
         if (_tiles.Remove(tile, out TileEntry? previous))
         {
             _tileBytes -= DecodedImage.GetByteCount(tile.Width, tile.Height);
-            previous.Bitmap.Dispose();
+            previous.Image.Dispose();
         }
 
-        _tiles.Add(tile, new TileEntry(bitmap));
+        _tiles.Add(tile, new TileEntry(image));
         _tileBytes += DecodedImage.GetByteCount(tile.Width, tile.Height);
         EvictTiles();
         _invalidate();
@@ -336,7 +336,7 @@ internal sealed class TiledImagePresenter : IImagePresenter
 
             _tiles.Remove(oldestKey);
             _tileBytes -= DecodedImage.GetByteCount(oldestKey.Width, oldestKey.Height);
-            oldest.Bitmap.Dispose();
+            oldest.Image.Dispose();
         }
     }
 
@@ -353,15 +353,15 @@ internal sealed class TiledImagePresenter : IImagePresenter
         _overview.Dispose();
         foreach (TileEntry entry in _tiles.Values)
         {
-            entry.Bitmap.Dispose();
+            entry.Image.Dispose();
         }
     }
 
     private readonly record struct TileCandidate(ImageTile Tile, double Priority);
 
-    private sealed class TileEntry(ID2D1Bitmap1 bitmap)
+    private sealed class TileEntry(GpuImage image)
     {
-        internal ID2D1Bitmap1 Bitmap { get; } = bitmap;
+        internal GpuImage Image { get; } = image;
         internal long LastUsed { get; set; } = Environment.TickCount64;
     }
 }

@@ -93,27 +93,24 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
     {
         private const float Size = 128.0f;
 
-        private ID2D1Bitmap1 _bitmap;
+        private GpuImage _image;
 
-        internal AppIcon(ID2D1DeviceContext deviceContext) => _bitmap = Load(deviceContext);
+        internal AppIcon(ID2D1DeviceContext deviceContext) => _image = Load(deviceContext);
 
         internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
         {
-            _bitmap.Dispose();
-            _bitmap = Load(deviceContext);
+            _image.Dispose();
+            _image = Load(deviceContext);
         }
 
-        public void Dispose() => _bitmap.Dispose();
+        public void Dispose() => _image.Dispose();
 
         protected override SizeF MeasureCore(SizeF availableSize) => new(Size, Size);
 
         protected override void DrawCore(in UiDrawContext context) =>
-            context.DrawBitmap(
-                _bitmap,
-                new Rect(0.0f, 0.0f, Size, Size),
-                new Rect(0.0f, 0.0f, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height));
+            _image.Draw(context, new Rect(0.0f, 0.0f, Size, Size));
 
-        private static ID2D1Bitmap1 Load(ID2D1DeviceContext deviceContext)
+        private static GpuImage Load(ID2D1DeviceContext deviceContext)
         {
             using Stream stream = typeof(AppIcon).Assembly.GetManifestResourceStream(
                 "Dameview.Assets.dameview.png")

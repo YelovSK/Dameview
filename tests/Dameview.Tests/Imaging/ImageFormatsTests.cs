@@ -104,7 +104,7 @@ public sealed class ImageFormatsTests
             public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken)
             {
                 format._loaded.Add(path);
-                return DecodedImageUpload.Allocate(maximumDimension, 1, DecodedImage.GetStride(maximumDimension));
+                return DecodedImageUpload.Allocate(maximumDimension, 1);
             }
 
             public IImageExport OpenExport(string path, CancellationToken cancellationToken) =>

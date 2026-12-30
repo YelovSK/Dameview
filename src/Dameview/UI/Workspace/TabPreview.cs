@@ -1,5 +1,6 @@
 using System.Drawing;
 using Dameview.Imaging.Loading;
+using Dameview.Rendering;
 using Dameview.UI.Animation;
 using Dameview.UI.Foundation;
 using Vortice.Direct2D1;
@@ -135,10 +136,10 @@ internal sealed class TabPreview : UiElement, IDisposable
             _nextThumbnail = null;
         }
 
-        if (loaded.Bitmap is null)
+        if (loaded.Image is null)
         {
             loaded.Dispose();
-            _panel.IsPresent = _thumbnail?.Bitmap is not null;
+            _panel.IsPresent = _thumbnail?.Image is not null;
             return;
         }
 
@@ -177,8 +178,8 @@ internal sealed class TabPreview : UiElement, IDisposable
 
         protected override void DrawCore(in UiDrawContext context)
         {
-            ID2D1Bitmap1? bitmap = _owner._thumbnail?.Bitmap;
-            if (bitmap is null || Bounds.Width <= 2.0f * PaddingDips || Bounds.Height <= 2.0f * PaddingDips)
+            GpuImage? thumbnail = _owner._thumbnail?.Image;
+            if (thumbnail is null || Bounds.Width <= 2.0f * PaddingDips || Bounds.Height <= 2.0f * PaddingDips)
             {
                 return;
             }
@@ -193,7 +194,7 @@ internal sealed class TabPreview : UiElement, IDisposable
                 content.Y,
                 content.Width,
                 MathF.Max(0.0f, content.Height - CaptionHeightDips));
-            context.DrawBitmapFitted(bitmap, image);
+            thumbnail.Draw(context, RectangleMath.FitBitmap(thumbnail.PixelSize, image));
             context.DrawText(
                 _owner._caption,
                 CaptionFont,

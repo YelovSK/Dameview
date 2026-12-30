@@ -2,7 +2,6 @@ using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
 using Dameview.Tests.Rendering;
-using Vortice.Direct2D1;
 
 namespace Dameview.Tests.Imaging;
 
@@ -14,15 +13,15 @@ public sealed class RenderBitmapCacheTests
     {
         using var first = new TestDevice();
         using var second = new TestDevice();
-        using var source = DecodedImageUpload.Allocate(1, 1, 4);
-        var released = new List<ID2D1Bitmap1>();
-        using var cache = new RenderBitmapCache(12, bitmap =>
+        using var source = DecodedImageUpload.Allocate(1, 1);
+        var released = new List<GpuImage>();
+        using var cache = new RenderBitmapCache(12, image =>
         {
-            released.Add(bitmap);
-            bitmap.Dispose();
+            released.Add(image);
+            image.Dispose();
         });
         CachedBitmapLease Add(string path) =>
-            cache.Add(path, 1, 1, default, D2DBitmapFactory.Create(first.Context, source));
+            cache.Add(path, 1, 1, default, 4, D2DBitmapFactory.Create(first.Context, source));
 
         // Most recent first. Force the middle upload to fail.
         using CachedBitmapLease pending = Add("pending");
@@ -38,17 +37,17 @@ public sealed class RenderBitmapCacheTests
 
         Assert.HasCount(4, released);
         Assert.HasCount(4, released.Distinct(ReferenceEqualityComparer.Instance).ToArray());
-        Assert.AreSame(moved.Bitmap, released.Last());
+        Assert.AreSame(moved.Image, released.Last());
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = pixels.Pixels);
     }
 
     [TestMethod]
     public void TrimmingProtectsLeasedAndEvictsLeastRecentlyUsedInactiveEntry()
     {
-        var disposed = new List<ID2D1Bitmap1>();
+        var disposed = new List<GpuImage>();
         using var cache = new RenderBitmapCache(8, disposed.Add);
 
-        using CachedBitmapLease lease = cache.Add("first", 1, 1, default, null!);
+        using CachedBitmapLease lease = cache.Add("first", 1, 1, default, 4, null!);
         AddInactive(cache, "second", null!);
         AddInactive(cache, "third", null!);
 
@@ -61,10 +60,10 @@ public sealed class RenderBitmapCacheTests
     [TestMethod]
     public void ReleasingAnEntryMakesItEvictable()
     {
-        var disposed = new List<ID2D1Bitmap1>();
+        var disposed = new List<GpuImage>();
         using var cache = new RenderBitmapCache(8, disposed.Add);
 
-        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, null!);
+        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, 4, null!);
         AddInactive(cache, "second", null!);
         Assert.IsTrue(cache.TryAcquire("second", out CachedBitmapLease? secondLease));
         firstLease.Dispose();
@@ -80,10 +79,10 @@ public sealed class RenderBitmapCacheTests
     [TestMethod]
     public void MultipleLeasesKeepOneSharedBitmapPinned()
     {
-        var disposed = new List<ID2D1Bitmap1>();
+        var disposed = new List<GpuImage>();
         using var cache = new RenderBitmapCache(4, disposed.Add);
 
-        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, null!);
+        CachedBitmapLease firstLease = cache.Add("first", 1, 1, default, 4, null!);
         Assert.IsTrue(cache.TryAcquire("first", out CachedBitmapLease? secondLease));
         firstLease.Dispose();
         AddInactive(cache, "second", null!);
@@ -98,9 +97,8 @@ public sealed class RenderBitmapCacheTests
     [TestMethod]
     public void ReservationsShareTheFreeSpace()
     {
-        // Each 10 x 5 image takes 200 bytes: width * height * 4.
         using var cache = new RenderBitmapCache(400, _ => { });
-        using CachedBitmapLease displayed = cache.Add("displayed", 10, 5, default, null!);
+        using CachedBitmapLease displayed = cache.Add("displayed", 10, 5, default, 200, null!);
 
         Assert.IsTrue(cache.TryReserve(200));
         Assert.IsFalse(cache.TryReserve(1));
@@ -112,10 +110,10 @@ public sealed class RenderBitmapCacheTests
     public void AReservedImageIsAddedWithoutEvictingAnything()
     {
         using var cache = new RenderBitmapCache(400, _ => { });
-        cache.Add("older", 10, 5, default, null!).Dispose();
+        cache.Add("older", 10, 5, default, 200, null!).Dispose();
 
         Assert.IsTrue(cache.TryReserve(200));
-        CachedBitmapLease preload = cache.Add("preload", 10, 5, default, null!);
+        CachedBitmapLease preload = cache.Add("preload", 10, 5, default, 200, null!);
         cache.Unreserve(200);
         preload.Dispose();
 
@@ -127,11 +125,11 @@ public sealed class RenderBitmapCacheTests
     public void UnleasedImagesGiveUpTheirRoomToAReservation()
     {
         using var cache = new RenderBitmapCache(400, _ => { });
-        cache.Add("oldest", 10, 5, default, null!).Dispose();
-        cache.Add("older", 10, 5, default, null!).Dispose();
+        cache.Add("oldest", 10, 5, default, 200, null!).Dispose();
+        cache.Add("older", 10, 5, default, 200, null!).Dispose();
 
         Assert.IsTrue(cache.TryReserve(200));
-        CachedBitmapLease preload = cache.Add("preload", 10, 5, default, null!);
+        CachedBitmapLease preload = cache.Add("preload", 10, 5, default, 200, null!);
         cache.Unreserve(200);
         cache.Trim();
 
@@ -145,10 +143,10 @@ public sealed class RenderBitmapCacheTests
     public void TrimmingKeepsReservedSpaceFree()
     {
         using var cache = new RenderBitmapCache(400, _ => { });
-        cache.Add("older", 10, 5, default, null!).Dispose();
+        cache.Add("older", 10, 5, default, 200, null!).Dispose();
         Assert.IsTrue(cache.TryReserve(200));
 
-        using CachedBitmapLease displayed = cache.Add("displayed", 10, 5, default, null!);
+        using CachedBitmapLease displayed = cache.Add("displayed", 10, 5, default, 200, null!);
         cache.Trim();
 
         Assert.IsFalse(cache.Contains("older"), "The reserved image must still fit when it arrives.");
@@ -159,7 +157,7 @@ public sealed class RenderBitmapCacheTests
     public void EvictingUnleasedKeepsOnlyLeasedEntries()
     {
         using var cache = new RenderBitmapCache(1024, _ => { });
-        using CachedBitmapLease lease = cache.Add("shown", 1, 1, default, null!);
+        using CachedBitmapLease lease = cache.Add("shown", 1, 1, default, 4, null!);
         AddInactive(cache, "preloaded", null!);
 
         cache.EvictUnleased();
@@ -168,6 +166,6 @@ public sealed class RenderBitmapCacheTests
         Assert.IsFalse(cache.Contains("preloaded"));
     }
 
-    private static void AddInactive(RenderBitmapCache cache, string path, ID2D1Bitmap1 bitmap) =>
-        cache.Add(path, 1, 1, default, bitmap).Dispose();
+    private static void AddInactive(RenderBitmapCache cache, string path, GpuImage image) =>
+        cache.Add(path, 1, 1, default, 4, image).Dispose();
 }
