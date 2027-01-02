@@ -59,6 +59,7 @@
               <uap:FileType>.heif</uap:FileType>
               <uap:FileType>.avif</uap:FileType>
               <uap:FileType>.jxl</uap:FileType>
+              <uap:FileType>.svg</uap:FileType>
               <uap:FileType>.3fr</uap:FileType>
               <uap:FileType>.ari</uap:FileType>
               <uap:FileType>.arw</uap:FileType>
