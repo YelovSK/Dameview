@@ -17,7 +17,6 @@ using Dameview.Updates;
 using Dameview.Viewing;
 using Dameview.Win32;
 using Dameview.Win32.Input;
-using Vortice.Direct2D1;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 
@@ -26,8 +25,6 @@ namespace Dameview;
 internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 {
     internal const long ThumbnailBitmapCacheCapacityBytes = 64L * 1024L * 1024L;
-    // Long enough that switching away and back again costs no reloads.
-    private static readonly TimeSpan BackgroundRelease = TimeSpan.FromSeconds(30);
 
     private readonly AppWindow _window;
     private readonly SynchronizationContext _uiContext;
@@ -46,13 +43,12 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     // Asks often whether an automatic update check is due; the update service decides that it
     // rarely is. The first ask waits until startup is long done.
     private readonly Timer _updateTimer;
-    private readonly Timer _backgroundTimer;
     private readonly PreloadPause _preloadPause = new();
     private readonly ToastService _toasts = new();
     private readonly FileActions _files;
     private readonly ImageDetailsReader _detailsReader = new();
-    private Timer? _hardwareDelay;
-    private Task<ID3D11Device>? _pendingHardwareDevice;
+    private readonly HardwareDeviceSwitch _hardwareSwitch;
+    private readonly BackgroundMemoryRelease _backgroundMemoryRelease;
     private long _memorySampled;
 
     public DameviewApp(AppSettings startupSettings, string[] args)
@@ -104,9 +100,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _performanceMonitor = new PerformanceMonitor();
         var uploader = new BitmapUploader(_renderer);
         _images.Connect(_uiContext, uploader);
-        // What is cached when the hardware device arrives gets copied across on the window thread,
-        // and nobody is looking at a preload yet.
-        _preloadPause.Pause(PreloadPauseReason.DeviceSwitch);
         HashSet<string> decodableExtensions = new(imageFormats.GetExtensions(), StringComparer.OrdinalIgnoreCase);
         StartupTrace.Mark("wic");
         _files = new FileActions(_window.Handle, imageFormats.CreateDecoder, _toasts, decodableExtensions);
@@ -193,9 +186,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             null,
             TimeSpan.FromSeconds(10),
             TimeSpan.FromHours(1));
-        _backgroundTimer = new Timer(_ => _uiContext.Post(_ => ReleaseBackgroundMemory(), null));
-        _window.ActiveChanged += HandleActiveChanged;
-        _window.PointerInput += HandleBackgroundWheel;
+        _hardwareSwitch = new HardwareDeviceSwitch(_window, _renderer, _images, _workspace, _ui, _preloadPause);
+        _backgroundMemoryRelease = new BackgroundMemoryRelease(_window, _renderer, _images, _preloadPause);
 
         // The window was created with its placement already.
         ApplyPreferences(new AppSettings(), startupSettings);
@@ -238,17 +230,11 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         // so this also remembers the size that will be restored after unmaximizing.
         _settings.Update(_settings.Current with { Window = _window.CapturePlacement() });
         _updateTimer.Dispose();
-        _backgroundTimer.Dispose();
-        _hardwareDelay?.Dispose();
+        _backgroundMemoryRelease.Dispose();
+        _hardwareSwitch.Dispose();
         _settings.Dispose();
         _files.Dispose();
         _detailsReader.Dispose();
-        // Closing before the hardware device arrives leaves nothing else to own it.
-        _ = _pendingHardwareDevice?.ContinueWith(
-            static completed => completed.Result.Dispose(),
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnRanToCompletion,
-            TaskScheduler.Default);
         _ui.Dispose();
         _workspace.Dispose();
         _images.Dispose();
@@ -414,50 +400,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         new FolderMonitor(_folderSources),
         new ViewerImageLoader(_images, _preloadPause));
 
-    // Several windows open at once would otherwise each keep a full cache while out of use.
-    private void HandleActiveChanged()
-    {
-        if (_window.IsActive)
-        {
-            _backgroundTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            _preloadPause.Resume(PreloadPauseReason.Background);
-            return;
-        }
-
-        StartBackgroundTimer();
-    }
-
-    // Windows sends the wheel to the window under the pointer, so an unfocused one can still be browsed.
-    private void HandleBackgroundWheel(WindowPointerEvent input)
-    {
-        if (input.Kind == WindowPointerEventKind.Wheel && !_window.IsActive)
-        {
-            _preloadPause.Resume(PreloadPauseReason.Background);
-            StartBackgroundTimer();
-        }
-    }
-
-    private void StartBackgroundTimer() => _backgroundTimer.Change(BackgroundRelease, Timeout.InfiniteTimeSpan);
-
-    // Keeps only what is shown, in this tab or any other, so coming back is still instant.
-    private void ReleaseBackgroundMemory()
-    {
-        // Activated while this was on its way.
-        if (_window.IsActive)
-        {
-            return;
-        }
-
-        _preloadPause.Pause(PreloadPauseReason.Background);
-        foreach (RenderBitmapCache cache in _images.Caches)
-        {
-            cache.EvictUnleased();
-        }
-
-        _renderer.TrimMemory();
-        Log.Debug("Memory", "Released cached images while in the background.");
-    }
-
     private void HandleDpiChanged(float dpi)
     {
         _renderer.SetDpi(dpi);
@@ -493,112 +435,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     {
         StartupTrace.Mark("shown");
         StartupTrace.Report();
-        if (WaitingForImage)
-        {
-            // Driver loading competes with the preview, but a stalled file must not block preloads.
-            _hardwareDelay = new Timer(_ => _window.Post(EndHardwareDelay), null, 250, Timeout.Infinite);
-            return;
-        }
-
-        StartHardwareDevice();
-    }
-
-    private bool WaitingForImage =>
-        _workspace.ActiveTab.State is { Status: LoadStatus.Loading, DisplayedImage: null };
-
-    private void EndHardwareDelay()
-    {
-        if (_hardwareDelay is null)
-        {
-            return;
-        }
-
-        _hardwareDelay.Dispose();
-        _hardwareDelay = null;
-        StartHardwareDevice();
-    }
-
-    private void StartHardwareDevice()
-    {
-        _pendingHardwareDevice = Task.Run(static () =>
-        {
-            long started = Stopwatch.GetTimestamp();
-            ID3D11Device device = D2DRenderer.CreateDevice(DriverType.Hardware);
-            Log.Debug("Startup", string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"hardware device created in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"));
-            return device;
-        });
-
-        _ = _pendingHardwareDevice.ContinueWith(
-            completed => _uiContext.Post(_ => AdoptHardwareDevice(completed), null),
-            CancellationToken.None,
-            TaskContinuationOptions.None,
-            TaskScheduler.Default);
-    }
-
-    private void AdoptHardwareDevice(Task<ID3D11Device> completed)
-    {
-        _pendingHardwareDevice = null;
-        if (!completed.IsCompletedSuccessfully)
-        {
-            Log.Warning(
-                "Native",
-                $"Keeping the software rasterizer: {completed.Exception?.GetBaseException().Message}");
-            _preloadPause.Resume(PreloadPauseReason.DeviceSwitch);
-            return;
-        }
-
-        long started = Stopwatch.GetTimestamp();
-        bool migrated = TryMoveCachedBitmaps(cache => cache.ReadBack(_renderer.DeviceContext));
-        bool adopted = _renderer.AdoptDevice(completed.Result);
-        ID2D1DeviceContext deviceContext = _renderer.DeviceContext;
-        if (!(migrated && TryMoveCachedBitmaps(cache => cache.Upload(deviceContext))))
-        {
-            foreach (RenderBitmapCache cache in _images.Caches)
-            {
-                cache.Clear();
-            }
-
-            // Before the UI rebinds, so no pane rebinds an image whose bitmap was just released.
-            foreach (ViewerSession session in _workspace.Sessions)
-            {
-                session.ReloadDisplayedImage();
-            }
-        }
-
-        _ui.RecreateDeviceResources(deviceContext, _renderer.IsHardware);
-        _preloadPause.Resume(PreloadPauseReason.DeviceSwitch);
-        _window.RequestRepaint();
-        if (adopted)
-        {
-            Log.Debug("Startup", string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"switched to the hardware device in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms"));
-        }
-    }
-
-    // Every image representation keeps what it was built from, except a cached bitmap, whose
-    // pixels only exist on the GPU: moving those is what lets the switch keep what is on screen
-    // instead of decoding it again. Any failure only costs a visible reload.
-    private bool TryMoveCachedBitmaps(Action<RenderBitmapCache> step)
-    {
-        try
-        {
-            foreach (RenderBitmapCache cache in _images.Caches)
-            {
-                step(cache);
-            }
-
-            return true;
-        }
-        catch (Exception exception)
-        {
-            Log.Warning(
-                "Native",
-                $"Could not move cached images to the new device: {exception.Message}");
-            return false;
-        }
+        _hardwareSwitch.Begin();
     }
 
     private void HandleRenderFrame()
@@ -624,11 +461,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         TimeSpan updateTime = Stopwatch.GetElapsedTime(frameStarted);
         RenderTiming timing = _renderer.Render(_ui, _performanceMonitor.Enabled);
         StartupTrace.Mark("frame");
-        if (_hardwareDelay is not null && !WaitingForImage)
-        {
-            EndHardwareDelay();
-        }
-
+        _hardwareSwitch.HandleFrameRendered();
         _performanceMonitor.Record(new PerformanceFrameTiming(
             frameStarted,
             Stopwatch.GetElapsedTime(frameStarted, timing.SubmissionCompleted),
