@@ -10,7 +10,7 @@ internal sealed class FolderSortsFile : IFolderSorts
 
     internal FolderSortsFile(string? path = null)
     {
-        _path = path ?? Path.Combine(Path.GetDirectoryName(SettingsService.DefaultPath)!, "folder-sorts.txt");
+        _path = path ?? AppPaths.FolderSortsFile;
         try
         {
             _memory = Read();

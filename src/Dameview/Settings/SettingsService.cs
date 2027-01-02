@@ -49,10 +49,6 @@ internal sealed class SettingsService : IDisposable
             Timeout.Infinite);
     }
 
-    internal static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Dameview", "settings.ini");
-
     internal AppSettings Current { get; private set; } = new();
     internal string? Error { get; private set; }
     internal event Action<AppSettings, AppSettings>? Changed;
@@ -67,13 +63,13 @@ internal sealed class SettingsService : IDisposable
     {
         try
         {
-            if (!File.Exists(DefaultPath))
+            if (!File.Exists(AppPaths.SettingsFile))
             {
                 return new AppSettings();
             }
 
             // Nothing is listening this early, so a fallback here is only worth logging.
-            (AppSettings settings, _) = SettingsIniSerializer.Read(File.ReadAllText(DefaultPath));
+            (AppSettings settings, _) = SettingsIniSerializer.Read(File.ReadAllText(AppPaths.SettingsFile));
             return settings;
         }
         catch (Exception exception) when (IsSettingsError(exception))

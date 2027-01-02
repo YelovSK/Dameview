@@ -125,7 +125,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             _uiContext);
         _folderSorts = new FolderSortsFile();
         _workspace = new ViewerWorkspace(CreateTab);
-        _settings = new SettingsService(SettingsService.DefaultPath, _uiContext, loaded: startupSettings);
+        _settings = new SettingsService(AppPaths.SettingsFile, _uiContext, loaded: startupSettings);
         _updates = new UpdateService(
             new GitHubUpdateClient(),
             _uiContext,

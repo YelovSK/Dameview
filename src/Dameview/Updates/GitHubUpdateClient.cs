@@ -19,10 +19,7 @@ internal sealed class GitHubUpdateClient : IUpdateClient
 
     public DownloadResult Download(AppRelease release)
     {
-        string updateDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Dameview",
-            "Updates");
+        string updateDirectory = AppPaths.UpdatesDirectory;
         Directory.CreateDirectory(updateDirectory);
         string downloadPath = Path.Combine(updateDirectory, "Dameview.update.download");
         string updatePath = Path.Combine(updateDirectory, "Dameview.update.exe");

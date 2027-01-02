@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Dameview.Imaging;
-using Dameview.Settings;
 using Dameview.Viewing;
 using Dameview.Win32.Input;
 
@@ -250,7 +249,7 @@ internal static class AppCommands
 
     internal static readonly Command OpenDataFolder = Command.Global(
         "openDataFolder", "Open settings and logs folder", CommandScope.Window,
-        _ => Process.Start(new ProcessStartInfo(Path.GetDirectoryName(SettingsService.DefaultPath)!)
+        _ => Process.Start(new ProcessStartInfo(AppPaths.DataDirectory)
         {
             UseShellExecute = true,
         })?.Dispose(),

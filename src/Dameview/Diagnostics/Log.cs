@@ -21,9 +21,7 @@ public static class Log
 #else
             _minimumLevel = (int)LogLevel.Info;
 #endif
-            _sink = new FileLogSink(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Dameview", "Logs", "Dameview.log"));
+            _sink = new FileLogSink(AppPaths.LogFile);
         }
         catch
         {
