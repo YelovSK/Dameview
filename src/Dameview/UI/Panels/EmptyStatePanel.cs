@@ -93,22 +93,28 @@ internal sealed class EmptyStatePanel : UiElement, IDisposable
     {
         private const float Size = 128.0f;
 
-        private GpuImage _image;
+        private ID2D1DeviceContext _deviceContext;
+        private GpuImage? _image;
 
-        internal AppIcon(ID2D1DeviceContext deviceContext) => _image = Load(deviceContext);
+        internal AppIcon(ID2D1DeviceContext deviceContext) => _deviceContext = deviceContext;
 
         internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
         {
-            _image.Dispose();
-            _image = Load(deviceContext);
+            _deviceContext = deviceContext;
+            _image?.Dispose();
+            _image = null;
         }
 
-        public void Dispose() => _image.Dispose();
+        public void Dispose() => _image?.Dispose();
 
         protected override SizeF MeasureCore(SizeF availableSize) => new(Size, Size);
 
-        protected override void DrawCore(in UiDrawContext context) =>
+        // Loaded only when drawn, since most panes open straight into an image.
+        protected override void DrawCore(in UiDrawContext context)
+        {
+            _image ??= Load(_deviceContext);
             _image.Draw(context, new Rect(0.0f, 0.0f, Size, Size));
+        }
 
         private static GpuImage Load(ID2D1DeviceContext deviceContext)
         {
