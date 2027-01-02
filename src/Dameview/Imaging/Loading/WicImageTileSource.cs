@@ -64,25 +64,25 @@ internal sealed class WicImageTileSource : IImageTileSource
         IWICImagingFactory2 factory,
         IWICBitmapFrameDecode frame,
         WicColorConversion color,
-        int imageWidth,
-        int imageHeight,
+        int levelWidth,
+        int levelHeight,
         ImageTile tile,
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        (double X, double Y, double Width, double Height) bounds = tile.GetSourceBounds(imageWidth, imageHeight);
-        int width = (int)bounds.Width;
-        int height = (int)bounds.Height;
         using IWICBitmapClipper clipper = factory.CreateBitmapClipper();
-        clipper.Initialize(frame, new RectI((int)bounds.X, (int)bounds.Y, width, height));
-        if (width == tile.Width && height == tile.Height)
+        var area = new RectI(tile.X, tile.Y, tile.Width, tile.Height);
+        if (tile.Level == 0)
         {
+            clipper.Initialize(frame, area);
             return color.DecodeUpload(factory, clipper, token);
         }
 
+        // Scaling the frame itself, rather than a crop of it, lets a JPEG decode straight to a smaller size.
         using IWICBitmapScaler scaler = factory.CreateBitmapScaler();
-        scaler.Initialize(clipper, (uint)tile.Width, (uint)tile.Height, BitmapInterpolationMode.Fant);
-        return color.DecodeUpload(factory, scaler, token);
+        scaler.Initialize(frame, (uint)levelWidth, (uint)levelHeight, BitmapInterpolationMode.Fant);
+        clipper.Initialize(scaler, area);
+        return color.DecodeUpload(factory, clipper, token);
     }
 
     private sealed class TileDecoder : IImageTileDecoder
@@ -130,7 +130,7 @@ internal sealed class WicImageTileSource : IImageTileSource
                     "The requested tile is outside the image.");
             }
 
-            return DecodeTileCore(_factory, _frame!, _color, _width, _height, tile, cancellationToken);
+            return DecodeTileCore(_factory, _frame!, _color, levelWidth, levelHeight, tile, cancellationToken);
         }
 
         public void Dispose()
