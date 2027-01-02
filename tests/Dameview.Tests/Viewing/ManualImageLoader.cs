@@ -15,11 +15,15 @@ internal sealed class ManualImageLoader : IImageLoader
     internal bool IsLoading => _completed is not null;
     internal bool IsDisposed { get; private set; }
 
+    /// <summary>Runs inside every load, so it can deliver a result before the load returns, as for cached images.</summary>
+    internal Action? Loading { get; set; }
+
     public void Load(string path, Action<ImageLoadResult> completed)
     {
         Path = path;
         LoadCount++;
         _completed = completed;
+        Loading?.Invoke();
     }
 
     public void CancelLoad()

@@ -396,8 +396,14 @@ public sealed class ViewerSession : IDisposable
             RequestedPath = path,
             Status = new LoadStatus.Loading($"Loading {Path.GetFileName(path)}…"),
         };
-        AnnounceState();
+        ViewerSessionState loading = State;
         _imageLoader.Load(path, CompleteImageLoad);
+        // A cached image or thumbnail is already announced inside the call.
+        if (ReferenceEquals(State, loading))
+        {
+            AnnounceState();
+        }
+
         PreloadNeighbours();
     }
 

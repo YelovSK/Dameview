@@ -136,6 +136,46 @@ public sealed class ViewerSessionTests
     }
 
     [TestMethod]
+    public void CachedImageIsAnnouncedOnceWithoutLoading()
+    {
+        using var files = new SessionFiles();
+        var loader = new ManualImageLoader();
+        using ViewerSession session = CreateSession(loader);
+        session.OpenImage(files.First);
+        DeliverFolder(session);
+        loader.Complete();
+        loader.Loading = () => loader.Complete();
+        var states = new List<ViewerSessionState>();
+        session.StateChanged += () => states.Add(session.State);
+
+        session.ShowNextImage();
+
+        Assert.HasCount(1, states);
+        Assert.IsInstanceOfType<LoadStatus.Idle>(states[0].Status);
+        Assert.AreEqual(files.Second, states[0].DisplayedImage!.Path);
+    }
+
+    [TestMethod]
+    public void CachedThumbnailIsAnnouncedOnceWhileTheImageLoads()
+    {
+        using var files = new SessionFiles();
+        var loader = new ManualImageLoader();
+        using ViewerSession session = CreateSession(loader);
+        session.OpenImage(files.First);
+        DeliverFolder(session);
+        loader.Complete();
+        loader.Loading = () => loader.Preview(FakeRasterDecoder.CreateImage());
+        var states = new List<ViewerSessionState>();
+        session.StateChanged += () => states.Add(session.State);
+
+        session.ShowNextImage();
+
+        Assert.HasCount(1, states);
+        Assert.IsInstanceOfType<LoadStatus.Loading>(states[0].Status);
+        Assert.IsTrue(states[0].DisplayedImage!.IsPreview);
+    }
+
+    [TestMethod]
     public void NavigationAdvancesBeforeCompletionAndPreloadsInTravelDirection()
     {
         using var files = new SessionFiles();
