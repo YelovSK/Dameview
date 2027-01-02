@@ -53,6 +53,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 
     public DameviewApp(AppSettings startupSettings, string[] args)
     {
+        Theme theme = Themes.Get(startupSettings.Theme);
         // Doesn't need the window, so it's created in parallel.
         Task<ID3D11Device> softwareDevice = Task.Run(
             static () => D2DRenderer.CreateDevice(DriverType.Warp));
@@ -79,7 +80,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
                 minimumSizeDips: new Size(AppSettings.MinimumWindowWidth, AppSettings.MinimumWindowHeight));
             _uiContext = new WindowSynchronizationContext(_window.Post);
             SynchronizationContext.SetSynchronizationContext(_uiContext);
-            _window.SetTitleBarTheme(dark: true, Themes.Dark.Palette.WindowCaptionColor, Themes.Dark.Palette.WindowTextColor);
+            ApplyTitleBarTheme(theme);
             StartupTrace.Mark("window");
             ID3D11Device device = softwareDevice.GetAwaiter().GetResult();
             StartupTrace.Mark("warp-device");
@@ -140,7 +141,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             uploader,
             _workspace,
             _window.Dpi,
-            Themes.Dark.Palette,
+            theme.Palette,
             this,
             _images,
             _performanceMonitor,
@@ -189,8 +190,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _hardwareSwitch = new HardwareDeviceSwitch(_window, _renderer, _images, _workspace, _ui, _preloadPause);
         _backgroundMemoryRelease = new BackgroundMemoryRelease(_window, _renderer, _images, _preloadPause);
 
-        // The window was created with its placement already.
-        ApplyPreferences(new AppSettings(), startupSettings);
+        ApplyPreferences(startupSettings);
         ApplyHiddenTop();
         StartupTrace.Mark("wiring");
 
@@ -310,7 +310,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 
     public void CloseWindow() => _window.RequestClose();
 
-    // Only for changes while running; the window was created with its initial placement.
+    // Only for changes while running; the window and UI were created with their initial placement and theme.
     private void ApplySettings(AppSettings previous, AppSettings current)
     {
         if (current.Window is { } windowPlacement && previous.Window != windowPlacement)
@@ -318,11 +318,20 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             _window.RestorePlacement(windowPlacement);
         }
 
-        ApplyPreferences(previous, current);
+        if (previous.Theme != current.Theme)
+        {
+            Theme theme = Themes.Get(current.Theme);
+            _ui.Palette = theme.Palette;
+            ApplyTitleBarTheme(theme);
+        }
+
+        ApplyPreferences(current);
     }
 
-    /// <summary>Everything the settings decide except the window's own geometry.</summary>
-    private void ApplyPreferences(AppSettings previous, AppSettings current)
+    private void ApplyTitleBarTheme(Theme theme) =>
+        _window.SetTitleBarTheme(theme.IsDark, theme.Palette.WindowCaptionColor, theme.Palette.WindowTextColor);
+
+    private void ApplyPreferences(AppSettings current)
     {
         Log.SetMinimumLevel(current.Logging.Level);
         _ui.ApplySettings(current);
@@ -333,14 +342,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             current.PreloadAhead));
         _imageCache.CapacityBytes = ToBytes(current.ImageCacheMegabytes);
         _fileImages.PreloadOnlineOnlyFiles = current.PreloadOnlineOnlyFiles;
-
-        if (previous.Theme != current.Theme)
-        {
-            Theme theme = Themes.Get(current.Theme);
-            _ui.Palette = theme.Palette;
-            _window.SetTitleBarTheme(theme.IsDark, theme.Palette.WindowCaptionColor, theme.Palette.WindowTextColor);
-        }
-
         _window.RequestRepaint();
     }
 
