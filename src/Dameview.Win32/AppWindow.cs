@@ -19,7 +19,7 @@ internal sealed unsafe class AppWindow : IDisposable
     internal static readonly string WindowClassName = typeof(AppWindow).FullName!;
     private static bool _windowClassRegistered;
 
-    private readonly ConcurrentQueue<Action> _postedActions = new();
+    private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posted = new();
     private readonly Utf16TextInputDecoder _textInputDecoder = new();
     private readonly bool _customTitleBar;
     private readonly Size _minimumSizeDips;
@@ -33,7 +33,7 @@ internal sealed unsafe class AppWindow : IDisposable
     private WINDOW_STYLE _windowedStyle;
     private SHOW_WINDOW_CMD _initialShowCommand = SHOW_WINDOW_CMD.SW_SHOWNORMAL;
     private WindowPlacementState? _lastPlacement;
-    private WindowCursor _cursor = WindowCursor.Default;
+    private HCURSOR _cursor = LoadCursor(default, IDC_ARROW);
     private string? _title;
     private FileDropTarget? _dropTarget;
     private bool _oleInitialized;
@@ -129,7 +129,6 @@ internal sealed unsafe class AppWindow : IDisposable
 
     internal void ApplyCursor(WindowCursor cursor)
     {
-        _cursor = cursor;
         PCWSTR cursorName = cursor switch
         {
             WindowCursor.Pointer => IDC_HAND,
@@ -138,8 +137,8 @@ internal sealed unsafe class AppWindow : IDisposable
             WindowCursor.ResizeVertical => IDC_SIZENS,
             _ => IDC_ARROW,
         };
-        HCURSOR cursorHandle = LoadCursor(default, cursorName);
-        _ = SetCursor(cursorHandle);
+        _cursor = LoadCursor(default, cursorName);
+        _ = SetCursor(_cursor);
     }
 
     internal void SetTitleBarTheme(bool dark, Color captionColor, Color textColor)
@@ -407,7 +406,9 @@ internal sealed unsafe class AppWindow : IDisposable
         _repaintDeadline = Stopwatch.GetTimestamp() + Math.Max(1L, ticks);
     }
 
-    internal void Post(Action action)
+    internal void Post(Action action) => Post(static state => ((Action)state!)(), action);
+
+    internal void Post(SendOrPostCallback callback, object? state)
     {
         nint window = Handle;
         if (window == 0)
@@ -415,7 +416,7 @@ internal sealed unsafe class AppWindow : IDisposable
             return;
         }
 
-        _postedActions.Enqueue(action);
+        _posted.Enqueue((callback, state));
         _ = PostMessage((HWND)window, NativeMethods.MessageDispatch, 0, 0);
     }
 
@@ -658,9 +659,9 @@ internal sealed unsafe class AppWindow : IDisposable
                 return default;
 
             case NativeMethods.MessageDispatch:
-                while (_postedActions.TryDequeue(out Action? action))
+                while (_posted.TryDequeue(out (SendOrPostCallback Callback, object? State) posted))
                 {
-                    action();
+                    posted.Callback(posted.State);
                 }
 
                 return default;
@@ -685,7 +686,7 @@ internal sealed unsafe class AppWindow : IDisposable
                 return HitTestCustomTitleBar(window, wParam, lParam);
 
             case WM_SETCURSOR when GetLowWord(lParam) == HTCLIENT:
-                ApplyCursor(_cursor);
+                _ = SetCursor(_cursor);
                 return (LRESULT)1;
 
             case WM_KEYDOWN:
@@ -890,7 +891,7 @@ internal sealed unsafe class AppWindow : IDisposable
                 Handle = 0;
                 _frameRequested = false;
                 _repaintDeadline = null;
-                _postedActions.Clear();
+                _posted.Clear();
                 NativeMethods.RequestMessageLoopExit();
                 return default;
 

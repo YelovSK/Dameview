@@ -3,7 +3,6 @@ using Dameview.Imaging;
 using Dameview.Imaging.Loading;
 using Dameview.Tests.Imaging;
 using Dameview.UI.Presentation;
-using Dameview.Win32;
 
 namespace Dameview.Tests.UI;
 
@@ -16,7 +15,7 @@ public sealed class TileDecodeSchedulerTests
         using var source = new TestTileSource((_, _) => TestTileSource.CreateImage());
         using var posted = new BlockingCollection<Action>();
         using var scheduler = new TileDecodeScheduler(source, new FakeUploader(), (_, _) => { },
-            maximumWorkers: 1, uiContext: new WindowSynchronizationContext(posted.Add));
+            maximumWorkers: 1, uiContext: new PostingSynchronizationContext(posted.Add));
         for (int x = 0; x < 5; x++)
         {
             scheduler.ReplaceRequests([new ImageTile(x, 0, 1, 1)]);
@@ -67,7 +66,7 @@ public sealed class TileDecodeSchedulerTests
                 completed.Add(tile);
             },
             workerCount,
-            new WindowSynchronizationContext(posted.Add));
+            new PostingSynchronizationContext(posted.Add));
         ImageTile[] oldTiles = CreateTiles(0, 100);
         ImageTile[] newTiles = CreateTiles(1_000, 100);
 
@@ -119,7 +118,7 @@ public sealed class TileDecodeSchedulerTests
                 (image is null ? failed : completed).Add(tile);
             },
             maximumWorkers: 1,
-            uiContext: new WindowSynchronizationContext(posted.Add));
+            uiContext: new PostingSynchronizationContext(posted.Add));
 
         scheduler.ReplaceRequests([failedTile, healthyTile]);
         TakePostedAction(posted)();
@@ -154,7 +153,7 @@ public sealed class TileDecodeSchedulerTests
             new FakeUploader(),
             (_, _) => { },
             maximumWorkers: 1,
-            uiContext: new WindowSynchronizationContext(_ => { }));
+            uiContext: new PostingSynchronizationContext(_ => { }));
 
         scheduler.ReplaceRequests([new ImageTile(0, 0, 1, 1)]);
         Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
@@ -180,7 +179,7 @@ public sealed class TileDecodeSchedulerTests
             new FakeUploader(),
             (_, _) => { },
             maximumWorkers: 1,
-            new WindowSynchronizationContext(posted.Add));
+            new PostingSynchronizationContext(posted.Add));
 
         scheduler.ReplaceRequests(CreateTiles(0, 5));
 

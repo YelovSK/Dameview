@@ -246,7 +246,7 @@ public sealed class SettingsServiceTests
         {
             return new SettingsService(
                 Path,
-                new WindowSynchronizationContext(Posted.Enqueue),
+                new PostingSynchronizationContext(Posted.Enqueue),
                 options ?? new SettingsServiceOptions
                 {
                     ReloadDelay = TimeSpan.Zero,

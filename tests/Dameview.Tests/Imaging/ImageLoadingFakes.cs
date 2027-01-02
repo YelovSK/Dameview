@@ -5,7 +5,6 @@ using Dameview.Imaging.Animation;
 using Dameview.Imaging.Decoding;
 using Dameview.Imaging.Loading;
 using Dameview.Rendering;
-using Dameview.Win32;
 using Vortice.Direct2D1;
 
 namespace Dameview.Tests.Imaging;
@@ -29,7 +28,7 @@ internal sealed class PipelineHarness : IDisposable
             (full, FullCache),
             (thumbnails ?? new FakeSource(_ => throw new InvalidDataException("No thumbnail.")),
                 new RenderBitmapCache(1L << 20, _ => { })));
-        Pipeline.Connect(new WindowSynchronizationContext(_posted.Add), Uploader);
+        Pipeline.Connect(new PostingSynchronizationContext(_posted.Add), Uploader);
     }
 
     internal ImagePipeline Pipeline { get; }

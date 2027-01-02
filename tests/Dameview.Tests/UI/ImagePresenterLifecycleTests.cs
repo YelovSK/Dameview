@@ -92,7 +92,7 @@ public sealed class ImagePresenterLifecycleTests
     {
         using var posted = new BlockingCollection<Action>();
         SynchronizationContext? previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new Win32.WindowSynchronizationContext(posted.Add));
+        SynchronizationContext.SetSynchronizationContext(new PostingSynchronizationContext(posted.Add));
         try
         {
             test(posted);

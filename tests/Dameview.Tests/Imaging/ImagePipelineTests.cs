@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using Dameview.Diagnostics;
 using Dameview.Imaging;
 using Dameview.Imaging.Loading;
-using Dameview.Win32;
 
 namespace Dameview.Tests.Imaging;
 
@@ -28,7 +27,7 @@ public sealed class ImagePipelineTests
         Assert.IsTrue(decoded.Wait(TimeSpan.FromSeconds(5)));
         Assert.AreEqual(0, uploader.Uploads);
 
-        pipeline.Connect(new WindowSynchronizationContext(posted.Add), uploader);
+        pipeline.Connect(new PostingSynchronizationContext(posted.Add), uploader);
         Assert.IsTrue(posted.TryTake(out Action? deliver, TimeSpan.FromSeconds(5)));
         using ImageRequest tab = pipeline.RequestThumbnail("image", ImagePriority.Display);
         early.Dispose();

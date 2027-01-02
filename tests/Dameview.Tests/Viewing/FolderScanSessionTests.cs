@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Dameview.Navigation;
 using Dameview.Viewing;
-using Dameview.Win32;
 
 namespace Dameview.Tests.Viewing;
 
@@ -341,7 +340,7 @@ public sealed class FolderScanSessionTests
             new FolderScope(@"C:\images", Recursive: true),
             scanner,
             watcher,
-            new WindowSynchronizationContext(posts.Add),
+            new PostingSynchronizationContext(posts.Add),
             debounceMilliseconds: 0,
             progressInterval: TimeSpan.FromMilliseconds(10));
         var updates = new List<FolderUpdate>();
@@ -402,7 +401,7 @@ public sealed class FolderScanSessionTests
             new FolderScope(@"C:\images", Recursive: false),
             scanner,
             watcher,
-            new WindowSynchronizationContext(post => post()),
+            new PostingSynchronizationContext(post => post()),
             debounceMilliseconds: 0);
         source.Updated += _ => scanned.TrySetResult();
         source.Start();
@@ -504,7 +503,7 @@ public sealed class FolderScanSessionTests
     }
 
     private static FolderSource CreateSource(string directory, ExtensionScanner scanner, FakeFolderWatcher watcher) =>
-        new(new FolderScope(directory, Recursive: false), scanner, watcher, new WindowSynchronizationContext(_ => { }));
+        new(new FolderScope(directory, Recursive: false), scanner, watcher, new PostingSynchronizationContext(_ => { }));
 
     private sealed class Fixture : IDisposable
     {
@@ -521,7 +520,7 @@ public sealed class FolderScanSessionTests
 
         internal Fixture()
         {
-            var context = new WindowSynchronizationContext(_posts.Add);
+            var context = new PostingSynchronizationContext(_posts.Add);
             _sources = new FolderSources(
                 scope => new FolderSource(scope, Scanner, Watcher, context, debounceMilliseconds: 0, progressInterval: Timeout.InfiniteTimeSpan),
                 context);

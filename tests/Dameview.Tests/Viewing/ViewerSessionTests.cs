@@ -6,7 +6,6 @@ using Dameview.Imaging.Loading;
 using Dameview.Navigation;
 using Dameview.Tests.Imaging;
 using Dameview.Viewing;
-using Dameview.Win32;
 
 namespace Dameview.Tests.Viewing;
 
@@ -361,7 +360,7 @@ public sealed class ViewerSessionTests
 
     private FolderMonitor CreateMonitor(IFolderScanner scanner)
     {
-        var context = new WindowSynchronizationContext(_posts.Enqueue);
+        var context = new PostingSynchronizationContext(_posts.Enqueue);
         return new FolderMonitor(new FolderSources(
             scope => new FolderSource(scope, scanner, new FakeFolderWatcher(), context, debounceMilliseconds: 0, progressInterval: Timeout.InfiniteTimeSpan),
             context));

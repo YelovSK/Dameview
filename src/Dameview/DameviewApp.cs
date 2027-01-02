@@ -78,7 +78,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
                 startupSettings.Window,
                 customTitleBar: true,
                 minimumSizeDips: new Size(AppSettings.MinimumWindowWidth, AppSettings.MinimumWindowHeight));
-            _uiContext = new WindowSynchronizationContext(_window.Post);
+            _uiContext = new WindowSynchronizationContext(_window);
             SynchronizationContext.SetSynchronizationContext(_uiContext);
             ApplyTitleBarTheme(theme);
             StartupTrace.Mark("window");

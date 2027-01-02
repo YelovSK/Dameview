@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Dameview.Installation;
 using Dameview.Updates;
-using Dameview.Win32;
 
 namespace Dameview.Tests.Updates;
 
@@ -12,7 +11,7 @@ public sealed class UpdateServiceTests
     public void PortableCopyDoesNotCheckForUpdates()
     {
         var client = new FakeUpdateClient(new AppRelease("v2.0.0", new Version(2, 0, 0, 0)));
-        var service = new UpdateService(client, new WindowSynchronizationContext(_ => { }), AppInstallKind.Portable, currentVersion: null, NeverInstalls);
+        var service = new UpdateService(client, new PostingSynchronizationContext(_ => { }), AppInstallKind.Portable, currentVersion: null, NeverInstalls);
 
         service.Activate();
 
@@ -26,7 +25,7 @@ public sealed class UpdateServiceTests
         var client = new FakeUpdateClient(new AppRelease("v2.0.0", new Version(2, 0, 0, 0)));
         var service = new UpdateService(
             client,
-            new WindowSynchronizationContext(_ => { }),
+            new PostingSynchronizationContext(_ => { }),
             AppInstallKind.Package,
             new Version(1, 0, 0, 0),
             NeverInstalls);
@@ -47,7 +46,7 @@ public sealed class UpdateServiceTests
         string? installedPath = null;
         var service = new UpdateService(
             client,
-            new WindowSynchronizationContext(queue.Enqueue),
+            new PostingSynchronizationContext(queue.Enqueue),
             AppInstallKind.Installed,
             new Version(1, 0, 0, 0),
             path =>
@@ -85,7 +84,7 @@ public sealed class UpdateServiceTests
         var queue = new ConcurrentQueue<Action>();
         var service = new UpdateService(
             client,
-            new WindowSynchronizationContext(queue.Enqueue),
+            new PostingSynchronizationContext(queue.Enqueue),
             AppInstallKind.Installed,
             new Version(1, 0, 0, 0),
             _ => throws ? throw new InvalidOperationException("Broken.") : new UpdateFailure("Broken."));
@@ -112,7 +111,7 @@ public sealed class UpdateServiceTests
         var release = new AppRelease("v1.0.0", new Version(1, 0, 0, 0));
         var client = new FakeUpdateClient(release);
         var queue = new ConcurrentQueue<Action>();
-        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
+        var service = new UpdateService(client, new PostingSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
 
         service.Activate();
         DispatchNext(queue);
@@ -127,7 +126,7 @@ public sealed class UpdateServiceTests
         var release = new AppRelease("v2.0.0", new Version(2, 0, 0, 0));
         var client = new FakeUpdateClient(release);
         var queue = new ConcurrentQueue<Action>();
-        var service = new UpdateService(client, new WindowSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
+        var service = new UpdateService(client, new PostingSynchronizationContext(queue.Enqueue), AppInstallKind.Installed, new Version(1, 0, 0, 0), NeverInstalls);
         AppRelease? found = null;
         service.FoundInBackground += newer => found = newer;
         var now = new DateTimeOffset(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);
@@ -148,7 +147,7 @@ public sealed class UpdateServiceTests
         var queue = new ConcurrentQueue<Action>();
         var service = new UpdateService(
             new FailingUpdateClient(),
-            new WindowSynchronizationContext(queue.Enqueue),
+            new PostingSynchronizationContext(queue.Enqueue),
             AppInstallKind.Installed,
             new Version(1, 0, 0, 0),
             NeverInstalls);

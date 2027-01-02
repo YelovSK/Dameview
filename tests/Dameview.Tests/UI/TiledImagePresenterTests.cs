@@ -5,7 +5,6 @@ using Dameview.Imaging.Loading;
 using Dameview.Tests.Imaging;
 using Dameview.Tests.Rendering;
 using Dameview.UI.Presentation;
-using Dameview.Win32;
 
 namespace Dameview.Tests.UI;
 
@@ -25,7 +24,7 @@ public sealed class TiledImagePresenterTests
         using var device = new TestDevice();
         using var posted = new BlockingCollection<Action>();
         SynchronizationContext? previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new WindowSynchronizationContext(posted.Add));
+        SynchronizationContext.SetSynchronizationContext(new PostingSynchronizationContext(posted.Add));
         try
         {
             using var renderer = new TiledImagePresenter(
