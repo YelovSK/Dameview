@@ -1,4 +1,3 @@
-using Dameview.Imaging.Animation;
 using Dameview.Imaging.Decoding;
 
 namespace Dameview.Imaging.Loading;
@@ -15,10 +14,4 @@ internal interface IRasterCodec
 
     /// <summary>Opens a self-contained tiled source. The caller owns the returned source.</summary>
     public IImageTileSource OpenTiledImage(string path);
-
-    /// <summary>Determines whether an animation decoder is available for the path.</summary>
-    public bool SupportsAnimation(string path);
-
-    /// <summary>Opens an animation session. The caller owns the returned session.</summary>
-    public IAnimationSession OpenAnimation(string path, long frameCacheCapacityBytes);
 }

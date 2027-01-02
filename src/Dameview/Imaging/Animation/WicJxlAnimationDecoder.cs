@@ -9,9 +9,6 @@ internal sealed class WicJxlAnimationDecoder : WicAnimationDecoder
     private const string AnimationMetadata = "/{guid=501c2e24-7a7d-42b2-93c7-b4f45bcc92f7}";
     private const string FrameMetadata = "/{guid=958ecc2c-36cb-4af9-9ea8-0b74baccfd3e}";
 
-    public override bool CanDecode(string path) =>
-        string.Equals(Path.GetExtension(path), ".jxl", StringComparison.OrdinalIgnoreCase);
-
     protected override int ReadLoopCount(IWICBitmapDecoder decoder) =>
         ReadLoopCount(decoder, AnimationMetadata + "/{ushort=1}");
 

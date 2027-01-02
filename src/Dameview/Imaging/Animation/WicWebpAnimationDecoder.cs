@@ -6,9 +6,6 @@ namespace Dameview.Imaging.Animation;
 
 internal sealed class WicWebpAnimationDecoder : WicAnimationDecoder
 {
-    public override bool CanDecode(string path) =>
-        string.Equals(Path.GetExtension(path), ".webp", StringComparison.OrdinalIgnoreCase);
-
     protected override int ReadLoopCount(IWICBitmapDecoder decoder) =>
         ReadLoopCount(decoder, "/anim/{ushort=1}");
 

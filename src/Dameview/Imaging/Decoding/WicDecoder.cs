@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 using Dameview.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -325,6 +326,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
                 // EXIF orientation is left for decoding, since rotation doesn't change the
                 // size limits the header is read for.
                 Info = new ImageInfo(_frame!.Size.Width, _frame.Size.Height, checked((int)_decoder!.FrameCount));
+                AnimationDecoder = WicAnimationDecoders.ForContainer(_decoder.ContainerFormat);
                 // Planes are drawn with JPEG's colour encoding, and converting from another colour
                 // profile needs whole BGRA pixels.
                 if (_decoder.ContainerFormat == ContainerFormatGuids.Jpeg
@@ -347,6 +349,8 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         }
 
         public ImageInfo Info { get; }
+
+        public IAnimatedImageDecoder? AnimationDecoder { get; }
 
         public bool ReadIntoMemory(CancellationToken cancellationToken = default)
         {

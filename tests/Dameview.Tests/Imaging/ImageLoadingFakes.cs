@@ -146,10 +146,11 @@ internal sealed class FakeLoadContext(
 
 internal sealed class FakeRasterDecoder(
     Func<string, DecodedImage> decode,
-    Func<string, ImageInfo>? getInfo = null) : IRasterDecoder
+    Func<string, ImageInfo>? getInfo = null,
+    IAnimatedImageDecoder? animationDecoder = null) : IRasterDecoder
 {
     public IOpenedImage Open(string path) =>
-        new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), () => decode(path));
+        new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), animationDecoder, () => decode(path));
 
     public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
@@ -164,9 +165,14 @@ internal sealed class FakeRasterDecoder(
     internal static DecodedImage CreateImage(int width = 1, int height = 1) =>
         new(width, height, width * 4, new byte[width * height * 4]);
 
-    private sealed class OpenedImage(ImageInfo info, Func<DecodedImage> decode) : IOpenedImage
+    private sealed class OpenedImage(
+        ImageInfo info,
+        IAnimatedImageDecoder? animationDecoder,
+        Func<DecodedImage> decode) : IOpenedImage
     {
         public ImageInfo Info => info;
+
+        public IAnimatedImageDecoder? AnimationDecoder => animationDecoder;
 
         public bool ReadIntoMemory(CancellationToken cancellationToken = default) => true;
 
@@ -186,7 +192,6 @@ internal sealed class FakeRasterDecoder(
 
 internal sealed class FakeRasterCodec(
     Func<IRasterDecoder> createDecoder,
-    IAnimatedImageDecoder? animatedDecoder = null,
     Func<string, IImageTileSource>? openTiledImage = null) : IRasterCodec
 {
     public bool CanOpen(string path) => true;
@@ -198,18 +203,10 @@ internal sealed class FakeRasterCodec(
     public IImageTileSource OpenTiledImage(string path) =>
         openTiledImage?.Invoke(path)
             ?? throw new NotSupportedException("Tiled images are not configured for this test.");
-
-    public bool SupportsAnimation(string path) => animatedDecoder?.CanDecode(path) == true;
-
-    public IAnimationSession OpenAnimation(string path, long frameCacheCapacityBytes) =>
-        animatedDecoder?.Open(path, frameCacheCapacityBytes)
-            ?? throw new NotSupportedException("Animation is not configured for this test.");
 }
 
 internal sealed class FakeAnimatedImageDecoder(Func<string, IAnimationSession> open) : IAnimatedImageDecoder
 {
-    public bool CanDecode(string path) => true;
-
     public IAnimationSession Open(string path, long frameCacheCapacityBytes) => open(path);
 }
 

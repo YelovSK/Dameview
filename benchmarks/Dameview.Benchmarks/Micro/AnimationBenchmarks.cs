@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Dameview.Imaging.Animation;
-using Dameview.Imaging.Loading;
+using Dameview.Imaging.Decoding;
 
 namespace Dameview.Benchmarks.Micro;
 
@@ -13,7 +13,7 @@ namespace Dameview.Benchmarks.Micro;
 [IterationCount(5)]
 public class AnimationBenchmarks
 {
-    private readonly WicRasterCodec _backend = new();
+    private IAnimatedImageDecoder _decoder = null!;
 
     [ParamsSource(nameof(Images))]
     public SampleImage Image { get; set; } = null!;
@@ -21,13 +21,19 @@ public class AnimationBenchmarks
     public static IEnumerable<SampleImage> Images() => SampleImage.Animated();
 
     [GlobalSetup]
-    public void Setup() => _ = File.ReadAllBytes(Image.FilePath);
+    public void Setup()
+    {
+        _ = File.ReadAllBytes(Image.FilePath);
+        using var decoder = new WicDecoder();
+        using WicDecoder.OpenedImage image = decoder.Open(Image.FilePath);
+        _decoder = image.AnimationDecoder!;
+    }
 
     /// <summary>Opening an animation and closing it once its first frame is shown, as browsing past it does.</summary>
     [Benchmark]
     public int FirstFrame()
     {
-        IAnimationSession session = _backend.OpenAnimation(Image.FilePath, frameCacheCapacityBytes: 0);
+        IAnimationSession session = _decoder.Open(Image.FilePath, frameCacheCapacityBytes: 0);
         int width = session.FirstFrame.Image.Width;
         Close(session);
         return width;
@@ -37,7 +43,7 @@ public class AnimationBenchmarks
     public int OneLoop()
     {
         // Streamed rather than held, so the loop is measured frame by frame as the player takes it.
-        IAnimationSession session = _backend.OpenAnimation(Image.FilePath, frameCacheCapacityBytes: 0);
+        IAnimationSession session = _decoder.Open(Image.FilePath, frameCacheCapacityBytes: 0);
         AnimationFrame last = session.FirstFrame;
         var spinner = default(SpinWait);
         for (int taken = 1; taken < Image.FrameCount;)

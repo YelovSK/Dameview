@@ -7,9 +7,6 @@ namespace Dameview.Imaging.Animation;
 
 internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
 {
-    public override bool CanDecode(string path) =>
-        string.Equals(Path.GetExtension(path), ".gif", StringComparison.OrdinalIgnoreCase);
-
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
         IWICBitmapDecoder decoder,

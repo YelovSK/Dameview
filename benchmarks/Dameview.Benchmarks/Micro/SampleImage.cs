@@ -1,6 +1,5 @@
 using System.Reflection;
 using Dameview.Imaging.Decoding;
-using Dameview.Imaging.Loading;
 using Vortice.WIC;
 
 namespace Dameview.Benchmarks.Micro;
@@ -64,7 +63,7 @@ public sealed class SampleImage
     // Telling animated files apart means opening them, so only a spread of sizes is looked at.
     private static SampleImage[] PickFrom(string folder, HashSet<string> extensions)
     {
-        var backend = new WicRasterCodec();
+        using var decoder = new WicDecoder();
         Directory.CreateDirectory(PickedFolder);
         return [.. Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
             .Where(path => extensions.Contains(Path.GetExtension(path)))
@@ -76,7 +75,7 @@ public sealed class SampleImage
                 int step = Math.Max(1, bySize.Length / MaxClassifiedPerFormat);
                 return bySize
                     .Where((_, index) => index % step == 0)
-                    .Select(file => (File: file, IsAnimated: backend.SupportsAnimation(file.FullName) && CountFrames(file.FullName) > 1));
+                    .Select(file => (File: file, IsAnimated: IsAnimated(decoder, file.FullName)));
             })
             .GroupBy(sample => (Extension: sample.File.Extension.ToLowerInvariant(), sample.IsAnimated))
             .OrderBy(group => group.Key.IsAnimated)
@@ -89,6 +88,19 @@ public sealed class SampleImage
                 bySize[bySize.Length / 2].CopyTo(local, overwrite: true);
                 return new SampleImage(local, CountFrames(local));
             })];
+    }
+
+    private static bool IsAnimated(WicDecoder decoder, string path)
+    {
+        try
+        {
+            using WicDecoder.OpenedImage image = decoder.Open(path);
+            return image.AnimationDecoder is not null && image.Info.FrameCount > 1;
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            return false;
+        }
     }
 
     private static int CountFrames(string path)

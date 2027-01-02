@@ -19,8 +19,8 @@ public sealed class RasterImageFormatTests
                         decodeCount++;
                         return FakeRasterDecoder.CreateImage();
                     },
-                    _ => new ImageInfo(20_000, 10_000, 1)),
-                new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Static image opened as animation.")),
+                    _ => new ImageInfo(20_000, 10_000, 1),
+                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Static image opened as animation."))),
                 _ => tiles),
             PipelineHarness.TestPolicy);
 
@@ -58,8 +58,8 @@ public sealed class RasterImageFormatTests
             new FakeRasterCodec(
                 () => new FakeRasterDecoder(
                     _ => throw new AssertFailedException("Decoded a skipped image."),
-                    _ => new ImageInfo(width, height, frames)),
-                new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Opened a skipped animation.")),
+                    _ => new ImageInfo(width, height, frames),
+                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Opened a skipped animation."))),
                 _ => throw new AssertFailedException("Opened a skipped tiled image.")),
             PipelineHarness.TestPolicy);
 
@@ -74,9 +74,10 @@ public sealed class RasterImageFormatTests
     public void AnimatesOnlyMultipleFramesWithAnAnimationDecoder(int frameCount, bool supported, bool animated)
     {
         var format = new RasterImageFormat(
-            new FakeRasterCodec(
-                () => new FakeRasterDecoder(_ => FakeRasterDecoder.CreateImage(), _ => new ImageInfo(1, 1, frameCount)),
-                supported ? new FakeAnimatedImageDecoder(_ => new FakeAnimationSession()) : null),
+            new FakeRasterCodec(() => new FakeRasterDecoder(
+                _ => FakeRasterDecoder.CreateImage(),
+                _ => new ImageInfo(1, 1, frameCount),
+                supported ? new FakeAnimatedImageDecoder(_ => new FakeAnimationSession()) : null)),
             PipelineHarness.TestPolicy);
 
         using LoadedImage? image = Load(format, "image", new FakeLoadContext());

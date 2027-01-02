@@ -9,8 +9,6 @@ namespace Dameview.Imaging.Animation;
 
 internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
 {
-    public abstract bool CanDecode(string path);
-
     public IAnimationSession Open(string path, long frameCacheCapacityBytes) =>
         new Session(Path.GetFullPath(path), this, frameCacheCapacityBytes);
 

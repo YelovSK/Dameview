@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using Dameview.Imaging.Animation;
 using Dameview.Imaging.Decoding;
-using Dameview.Imaging.Loading;
 using SharpGen.Runtime;
 using WicResult = Vortice.WIC.ResultCode;
 
@@ -51,9 +50,7 @@ public sealed class WicWebpAnimationDecoderTests
         {
             using var decoder = new WicDecoder();
             Assert.AreEqual(4, ReadFrameCount(decoder, path));
-            var backend = new WicRasterCodec();
-            Assert.IsTrue(backend.SupportsAnimation(path));
-            using IAnimationSession session = backend.OpenAnimation(path, long.MaxValue);
+            using IAnimationSession session = new WicWebpAnimationDecoder().Open(path, long.MaxValue);
             Assert.AreEqual(4, session.FrameCount);
             Assert.AreEqual(loops, session.LoopCount);
             Assert.IsTrue(SpinWait.SpinUntil(() =>
@@ -86,6 +83,24 @@ public sealed class WicWebpAnimationDecoderTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void AnimationIsRecognizedWhateverTheFileIsCalled()
+    {
+        string animation = WriteAnimation(1);
+        string misnamed = Path.ChangeExtension(animation, ".png");
+        File.Move(animation, misnamed);
+        try
+        {
+            using var decoder = new WicDecoder();
+            using WicDecoder.OpenedImage image = decoder.Open(misnamed);
+            Assert.IsInstanceOfType<WicWebpAnimationDecoder>(image.AnimationDecoder);
+        }
+        finally
+        {
+            File.Delete(misnamed);
         }
     }
 

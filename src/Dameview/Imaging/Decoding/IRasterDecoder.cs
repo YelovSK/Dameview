@@ -1,3 +1,4 @@
+using Dameview.Imaging.Animation;
 using Dameview.Imaging.Loading;
 
 namespace Dameview.Imaging.Decoding;
@@ -19,6 +20,9 @@ internal interface IRasterDecoder : IDisposable
 internal interface IOpenedImage : IDisposable
 {
     public ImageInfo Info { get; }
+
+    /// <summary>Depends only on the format, so a still image can have one too.</summary>
+    public IAnimatedImageDecoder? AnimationDecoder { get; }
 
     /// <summary>
     /// Reads the whole file into memory, so decoding doesn't wait on the disk, unless the file
