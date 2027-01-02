@@ -25,6 +25,7 @@ internal abstract class UiElement
     private AnimatedFloat? _moveY;
     private bool _placed;
     private bool _arrangingResized;
+    private (SizeF AvailableSize, float Dpi)? _measuredFor;
 
     internal RectangleF Bounds { get; private set; }
     internal SizeF DesiredSize { get; private set; }
@@ -287,16 +288,23 @@ internal abstract class UiElement
     } = float.PositiveInfinity;
 
     /// <summary>Measures this element and stores the size it would like to occupy, margin included.</summary>
+    /// <remarks>Does nothing if the last result still holds, so anything it depends on must invalidate layout when it changes.</remarks>
     internal SizeF Measure(SizeF availableSize)
     {
+        float dpi = Root?.Dpi ?? UiDpi.Default;
+        if (_measuredFor == (availableSize, dpi))
+        {
+            return DesiredSize;
+        }
+
         SizeF content = MeasureCore(new SizeF(
             MathF.Min(MaxWidth, MathF.Max(0.0f, availableSize.Width - Margin.Horizontal)),
             MathF.Min(MaxHeight, MathF.Max(0.0f, availableSize.Height - Margin.Vertical))));
         // Whole pixels, so the snapped bounds it gets in Arrange are never smaller than this.
-        float dpi = Root?.Dpi ?? UiDpi.Default;
         DesiredSize = new SizeF(
             MathF.Min(MaxWidth, UiDpi.CeilingToPixel(content.Width, dpi)) + Margin.Horizontal,
             MathF.Min(MaxHeight, UiDpi.CeilingToPixel(content.Height, dpi)) + Margin.Vertical);
+        _measuredFor = (availableSize, dpi);
         return DesiredSize;
     }
 
@@ -588,6 +596,7 @@ internal abstract class UiElement
     internal void AttachToRoot(UiRoot root)
     {
         Root = root;
+        _measuredFor = null;
         foreach (UiElement child in _children)
         {
             child.AttachToRoot(root);
@@ -643,8 +652,8 @@ internal abstract class UiElement
 
     /// <summary>The shared text layouts, for text an element measures itself against.</summary>
     /// <remarks>
-    /// Any element invalidating layout re-measures the whole tree, so text that has not changed
-    /// must come back out of the cache rather than be shaped again.
+    /// An element is measured again for every size it is offered, so text that has not changed must
+    /// come back out of the cache rather than be shaped again.
     /// </remarks>
     protected UiTextLayoutCache TextLayouts => Root?.TextLayouts
         ?? throw new InvalidOperationException(
@@ -699,8 +708,23 @@ internal abstract class UiElement
     protected void RequestUpdate() => Root?.RequestUpdate();
     /// <summary>Requests a redraw of this element without forcing layout.</summary>
     protected void InvalidateVisual() => Root?.InvalidateVisual(this);
-    /// <summary>Requests layout and a redraw of this element from the owning root.</summary>
-    protected void InvalidateLayout() => Root?.InvalidateLayout(this);
+    /// <summary>Has this element measured again and requests layout and a redraw of it from the owning root.</summary>
+    protected void InvalidateLayout()
+    {
+        _measuredFor = null;
+        bool isParentVisible = true;
+        for (UiElement? ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            ancestor._measuredFor = null;
+            isParentVisible &= ancestor.IsVisible;
+        }
+
+        // Showing the hidden ancestor lays it out.
+        if (isParentVisible)
+        {
+            Root?.InvalidateLayout(this);
+        }
+    }
 
     protected int CountVisibleChildren()
     {

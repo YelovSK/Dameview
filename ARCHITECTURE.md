@@ -103,7 +103,7 @@ Workspace operations mutate this model directly. `WorkspaceView` mirrors the tre
 
 The UI is a retained tree rooted at `ViewerUi` and managed by `UiRoot`. `UiHost` connects the tree to the Direct2D device it draws on and the clock that animates it. Each `UiElement` owns its children, desired size, arranged bounds, visual state, and element-specific interaction and drawing behavior.
 
-Layout uses a measure-and-arrange pass in device-independent pixels. `UiRoot` reruns layout when the surface size or DPI changes, or when an element invalidates layout.
+Layout uses a measure-and-arrange pass in device-independent pixels. `UiRoot` reruns layout when the surface size or DPI changes, or when an element invalidates layout. An element keeps its measured size until it is offered another one, or it or something inside it invalidates layout, so an element must invalidate itself when anything `MeasureCore` reads changes.
 
 `UiElement.Measure` and `Arrange` apply the element's margin, alignment and max size around `MeasureCore`/`ArrangeCore`, so containers only hand children slots. By default an element overlays its children across its whole area. Panels compose `StackPanel`, `Overlay` and `Surface`, and override the core methods only for real layout logic such as virtualization or anchored popups. Hidden children aren't laid out, so their bounds go stale.
 

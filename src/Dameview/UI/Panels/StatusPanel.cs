@@ -87,20 +87,7 @@ internal sealed class StatusPanel : UiElement
     /// <summary>How far above the bottom of the pane the pointer calls for the panel.</summary>
     internal float PointerReachDips => HeightDips + 24.0f + (_controls is { IsPresent: true } controls ? controls.DesiredSize.Height + Spacing : 0.0f);
 
-    internal void SetStatus(ViewerStatus status)
-    {
-        if (_summaryLine.Status == status)
-        {
-            return;
-        }
-
-        _summaryLine.Status = status;
-        // Showing the panel lays it out anyway, so a hidden one need not relayout the tree.
-        if (IsVisible)
-        {
-            InvalidateLayout();
-        }
-    }
+    internal void SetStatus(ViewerStatus status) => _summaryLine.Status = status;
 
     internal static string FormatFileSize(long sizeBytes)
     {
@@ -198,8 +185,14 @@ internal sealed class StatusPanel : UiElement
             get;
             set
             {
+                if (field == value)
+                {
+                    return;
+                }
+
                 field = value;
                 (_fileName, _details) = GetText(value);
+                InvalidateLayout();
             }
         }
 
@@ -256,7 +249,20 @@ internal sealed class StatusPanel : UiElement
         private (int Line, int Column)[] _placements = [];
         private int _lineCount;
 
-        internal float LayoutWidth { get; set; }
+        internal float LayoutWidth
+        {
+            get;
+            set
+            {
+                if (field == value)
+                {
+                    return;
+                }
+
+                field = value;
+                InvalidateLayout();
+            }
+        }
 
         internal float LabelWidth { get; private set; }
 

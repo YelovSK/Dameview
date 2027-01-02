@@ -13,6 +13,7 @@ internal sealed class ScrollView : UiElement
     private readonly ScrollOffsetController _scrollOffset = new();
     private float _contentHeight;
     private float _contentWidth;
+    private SizeF? _fittedSize;
 
     internal ScrollView(UiElement content)
     {
@@ -30,6 +31,7 @@ internal sealed class ScrollView : UiElement
 
     protected override SizeF MeasureCore(SizeF availableSize)
     {
+        _fittedSize = null;
         _content.Measure(new SizeF(availableSize.Width, float.PositiveInfinity));
         return new SizeF(
             MathF.Min(_content.DesiredSize.Width, availableSize.Width),
@@ -38,26 +40,33 @@ internal sealed class ScrollView : UiElement
 
     protected override void ArrangeCore(SizeF finalSize)
     {
-        _content.Measure(new SizeF(finalSize.Width, float.PositiveInfinity));
-        bool reserveScrollbar = _content.DesiredSize.Height > finalSize.Height;
-        float contentWidth = reserveScrollbar
-            ? MathF.Max(0.0f, finalSize.Width - ScrollbarWidth - ScrollbarGap)
-            : finalSize.Width;
-        if (reserveScrollbar)
+        if (_fittedSize != finalSize)
         {
-            _content.Measure(new SizeF(contentWidth, float.PositiveInfinity));
+            FitContent(finalSize);
+            _fittedSize = finalSize;
         }
 
-        _contentHeight = MathF.Max(0.0f, _content.DesiredSize.Height);
         _scrollOffset.SetMaximum(MathF.Max(0.0f, _contentHeight - finalSize.Height));
-        _contentWidth = contentWidth;
-        ArrangeContent(finalSize, contentWidth);
+        ArrangeContent(finalSize, _contentWidth);
         _scrollbar.Arrange(new RectangleF(
             MathF.Max(0.0f, finalSize.Width - ScrollbarWidth),
             0.0f,
             ScrollbarWidth,
             finalSize.Height));
         _scrollbar.SetMetrics(_contentHeight, finalSize.Height, _scrollOffset.Offset);
+    }
+
+    private void FitContent(SizeF size)
+    {
+        _contentWidth = size.Width;
+        _content.Measure(new SizeF(_contentWidth, float.PositiveInfinity));
+        if (_content.DesiredSize.Height > size.Height)
+        {
+            _contentWidth = MathF.Max(0.0f, size.Width - ScrollbarWidth - ScrollbarGap);
+            _content.Measure(new SizeF(_contentWidth, float.PositiveInfinity));
+        }
+
+        _contentHeight = MathF.Max(0.0f, _content.DesiredSize.Height);
     }
 
     internal override UiPointerResult OnPointerEvent(in WindowPointerEvent input)
