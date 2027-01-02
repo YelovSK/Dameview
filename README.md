@@ -34,7 +34,7 @@
 
 ## Tech stack
 
-- .NET 10
+- .NET 11
 - Native AOT for Windows x64
 - Raw Win32 window and message loop
 - Direct2D through Vortice.Windows
