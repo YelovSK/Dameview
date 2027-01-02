@@ -36,8 +36,8 @@ public sealed class ViewerWorkspaceTests
         workspace.ApplySessionOptions(new ViewerSessionOptions(ZoomStep: 1.35));
         workspace.OpenImageInNewTab(@"C:\second\image.png");
 
-        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[0].Viewport.ZoomStep);
-        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[1].Viewport.ZoomStep);
+        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[0].Animator.ZoomStep);
+        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[1].Animator.ZoomStep);
     }
 
     [TestMethod]

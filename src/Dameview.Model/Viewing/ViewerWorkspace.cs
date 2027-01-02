@@ -8,7 +8,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
     private readonly Func<ViewerSession> _createTab;
     private readonly List<ClosedTab> _closedTabs = [];
-    private readonly List<ImageViewport> _shownViewports = [];
+    private readonly List<ViewportAnimator> _shownViewports = [];
     // How the workspace looked when the operation under way began.
     private WorkspaceChange.Snapshot? _beforeEdit;
     private ViewportSync? _viewportSync;
@@ -68,7 +68,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
         _shownViewports.Clear();
         CollectShownViewports(Root, _shownViewports);
-        _viewportSync.Sync(_shownViewports, ActiveTab.Viewport);
+        _viewportSync.Sync(_shownViewports, ActiveTab.Animator);
     }
 
     internal void OpenImage(string path) => ActiveTab.OpenImage(path);
@@ -357,7 +357,7 @@ internal sealed class ViewerWorkspace : IDisposable
     private ViewerSession CreateTab(string? path = null)
     {
         ViewerSession tab = _createTab();
-        tab.Animator.Steered += () => _viewportSync?.Lead(tab.Viewport);
+        tab.Animator.Steered += () => _viewportSync?.Lead(tab.Animator);
         tab.ApplyOptions(_sessionOptions);
         if (path is not null)
         {
@@ -592,7 +592,7 @@ internal sealed class ViewerWorkspace : IDisposable
     }
 
     // A loop rather than Panes, because it runs every frame.
-    private static void CollectShownViewports(WorkspaceNode node, List<ImageViewport> viewports)
+    private static void CollectShownViewports(WorkspaceNode node, List<ViewportAnimator> viewports)
     {
         if (node is WorkspaceSplit split)
         {
@@ -601,7 +601,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
         else if (node is ViewerPane pane)
         {
-            viewports.Add(pane.ActiveTab.Viewport);
+            viewports.Add(pane.ActiveTab.Animator);
         }
     }
 

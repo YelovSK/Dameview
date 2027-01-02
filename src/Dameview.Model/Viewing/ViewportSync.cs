@@ -10,29 +10,29 @@ namespace Dameview.Viewing;
 /// </remarks>
 internal sealed class ViewportSync
 {
-    private ImageViewport? _leader;
+    private ViewportAnimator? _leader;
 
-    internal void Lead(ImageViewport viewport) => _leader = viewport;
+    internal void Lead(ViewportAnimator viewport) => _leader = viewport;
 
     /// <param name="preferred">Leads when the leader is not among <paramref name="viewports"/>.</param>
-    internal void Sync(List<ImageViewport> viewports, ImageViewport preferred)
+    internal void Sync(List<ViewportAnimator> viewports, ViewportAnimator preferred)
     {
         if (_leader is null || !viewports.Contains(_leader))
         {
             _leader = preferred;
         }
 
-        if (!_leader.HasImage)
+        if (!_leader.Viewport.HasImage)
         {
             return;
         }
 
-        RelativeView view = _leader.GetRelativeView();
-        foreach (ImageViewport viewport in viewports)
+        RelativeView view = _leader.Viewport.GetRelativeView();
+        foreach (ViewportAnimator viewport in viewports)
         {
             if (viewport != _leader)
             {
-                viewport.ShowRelativeView(view);
+                viewport.Follow(view);
             }
         }
     }

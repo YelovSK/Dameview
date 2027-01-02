@@ -12,7 +12,7 @@ namespace Dameview.Viewing;
 /// <param name="PreloadAhead">Images to preload in the browsing direction, plus one behind. Zero preloads nothing.</param>
 internal sealed record ViewerSessionOptions(
     FolderSort DefaultSort = FolderSort.NameAscending,
-    double ZoomStep = ImageViewport.DefaultZoomStep,
+    double ZoomStep = ViewportAnimator.DefaultZoomStep,
     int PreloadAhead = 1);
 
 /// <summary>What one tab shows: an image, the folder it is browsed in, and the view of it.</summary>
@@ -42,16 +42,15 @@ internal sealed class ViewerSession : IDisposable
         _folderMonitor = folderMonitor;
         _folderMonitor.Updated += HandleFolderUpdated;
         _folderSorts.Changed += HandleFolderSortsChanged;
-        Viewport = new ImageViewport(Size.Empty);
-        Animator = new ViewportAnimator(Viewport);
+        Animator = new ViewportAnimator(new ImageViewport(Size.Empty));
     }
 
     internal event Action? StateChanged;
     internal event Action<ViewerSession>? Disposed;
     internal ViewerSessionState State { get; private set; } =
         new(null, null, new LoadStatus.Idle(), FolderListing.Empty);
-    internal ImageViewport Viewport { get; }
     internal ViewportAnimator Animator { get; }
+    internal ImageViewport Viewport => Animator.Viewport;
 
     internal AnimatedImagePlayer? Animation =>
         (State.DisplayedImage?.Representation as AnimatedImageRepresentation)?.Player;
@@ -64,7 +63,7 @@ internal sealed class ViewerSession : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(options.PreloadAhead);
         bool preloadChanged = options.PreloadAhead != _options.PreloadAhead;
         _options = options;
-        Viewport.ZoomStep = options.ZoomStep;
+        Animator.ZoomStep = options.ZoomStep;
         if (_folderNavigator.Sort != GetEffectiveSort())
         {
             _folderNavigator.SetSort(GetEffectiveSort());
@@ -238,8 +237,7 @@ internal sealed class ViewerSession : IDisposable
             return;
         }
 
-        Animator.Reset();
-        Viewport.SetOrientation(change(Viewport.Orientation));
+        Animator.SetOrientation(change(Viewport.Orientation));
         AnnounceState();
     }
 
@@ -403,12 +401,8 @@ internal sealed class ViewerSession : IDisposable
         PreloadNeighbours();
     }
 
-    private void ShowInViewport(ImageRepresentation representation)
-    {
-        Viewport.SetImageSize(
-            new Size(representation.Width, representation.Height),
-            representation.Orientation);
-    }
+    private void ShowInViewport(ImageRepresentation representation) =>
+        Animator.ShowImage(new Size(representation.Width, representation.Height), representation.Orientation);
 
     private void CompleteImageLoad(ImageLoadResult result)
     {
@@ -425,14 +419,12 @@ internal sealed class ViewerSession : IDisposable
             {
                 case ImageLoaded { IsPreview: true } preview:
                     previousImage = State.DisplayedImage;
-                    Animator.Reset();
                     ShowInViewport(preview.Representation);
                     State = State with { DisplayedImage = preview };
                     break;
 
                 case ImageLoaded loaded:
                     previousImage = State.DisplayedImage;
-                    Animator.Reset();
                     ShowInViewport(loaded.Representation);
                     State = State with
                     {

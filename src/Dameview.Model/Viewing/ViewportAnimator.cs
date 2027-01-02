@@ -1,10 +1,17 @@
 using System.Drawing;
 using System.Numerics;
+using Dameview.Imaging;
 
 namespace Dameview.Viewing;
 
+/// <summary>
+/// Makes every change to a viewport, at once or over several frames, so that a change always
+/// settles what it does to an animation under way.
+/// </summary>
 internal sealed class ViewportAnimator
 {
+    internal const double DefaultZoomStep = 1.2;
+
     private const double ZoomResponse = 25.0;
     private const double FitOrActualSizeResponse = 20.0;
     private const double TurnResponse = 18.0;
@@ -17,7 +24,6 @@ internal sealed class ViewportAnimator
     private const double MaximumReleaseDelaySeconds = 0.08;
     private const double VelocityTrackingResponse = 25.0;
 
-    private readonly ImageViewport _viewport;
     private readonly TimeProvider _timeProvider;
     private Move? _move;
     private Pan? _pan;
@@ -28,7 +34,7 @@ internal sealed class ViewportAnimator
 
     internal ViewportAnimator(ImageViewport viewport, TimeProvider? timeProvider = null)
     {
-        _viewport = viewport;
+        Viewport = viewport;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -40,6 +46,8 @@ internal sealed class ViewportAnimator
 
     internal bool IsAnimating => _move is not null || _turn is not null || (_pan is null && HasMomentum);
     internal bool IsPanning => _pan is not null;
+    internal ImageViewport Viewport { get; }
+    internal double ZoomStep { get; set; } = DefaultZoomStep;
 
     internal void Reset()
     {
@@ -53,7 +61,28 @@ internal sealed class ViewportAnimator
     internal void SetViewportSize(Size size)
     {
         Reset();
-        _viewport.SetViewportSize(size);
+        Viewport.SetViewportSize(size);
+    }
+
+    /// <param name="size">The stored size, before <paramref name="orientation"/> turns it.</param>
+    internal void ShowImage(Size size, ImageOrientation orientation)
+    {
+        Reset();
+        Viewport.SetImageSize(size, orientation);
+    }
+
+    internal void SetOrientation(ImageOrientation orientation)
+    {
+        Reset();
+        Viewport.SetOrientation(orientation);
+    }
+
+    /// <summary>Takes over the view of a viewport that leads this one. A turn still finishes.</summary>
+    internal void Follow(RelativeView view)
+    {
+        _move = null;
+        StopMomentum();
+        Viewport.ShowRelativeView(view);
     }
 
     /// <summary>
@@ -63,34 +92,34 @@ internal sealed class ViewportAnimator
     /// <param name="quarterTurns">Clockwise quarter turns. Negative turns counterclockwise.</param>
     internal bool Rotate(int quarterTurns)
     {
-        if (!_viewport.HasImage)
+        if (!Viewport.HasImage)
         {
             return false;
         }
 
         Steered?.Invoke();
-        Matrix3x2 shown = _viewport.ImageTransform;
+        Matrix3x2 shown = Viewport.ImageTransform;
         // Turning again mid-turn adds to what is left, so the image keeps spinning.
         float angle = (_turn?.AngleLeft ?? 0.0f) + (quarterTurns * QuarterTurn);
         Reset();
-        _viewport.SetOrientation(_viewport.Orientation.Rotate(quarterTurns));
-        SetTurn(Turn.Between(shown, _viewport.ImageTransform, angle, _viewport.ViewportCenter));
+        Viewport.SetOrientation(Viewport.Orientation.Rotate(quarterTurns));
+        SetTurn(Turn.Between(shown, Viewport.ImageTransform, angle, Viewport.ViewportCenter));
         Started?.Invoke();
         return true;
     }
 
     internal bool ZoomAt(PointF viewportPoint, float wheelNotches)
     {
-        if (wheelNotches == 0.0f)
+        if (wheelNotches == 0.0f || !Viewport.HasImage)
         {
             return false;
         }
 
         Steered?.Invoke();
         // Wheel steps add up: a zoom that is still running continues from where it was headed.
-        float baseScale = _move is { TargetMode: ViewportMode.Custom } zoom ? zoom.TargetScale : _viewport.Scale;
-        float targetScale = _viewport.GetZoomScale(baseScale, wheelNotches);
-        if (targetScale == _viewport.Scale)
+        float baseScale = _move is { TargetMode: ViewportMode.Custom } zoom ? zoom.TargetScale : Viewport.Scale;
+        float targetScale = Viewport.ClampScale(baseScale * (float)Math.Pow(ZoomStep, wheelNotches));
+        if (targetScale == Viewport.Scale)
         {
             _move = null;
             _velocity = Vector2.Zero;
@@ -118,7 +147,7 @@ internal sealed class ViewportAnimator
         long timestamp = _timeProvider.GetTimestamp();
         double elapsed = _timeProvider.GetElapsedTime(pan.Timestamp, timestamp).TotalSeconds;
 
-        _viewport.PanBy(delta);
+        Viewport.PanBy(delta);
         TrackPointerVelocity(delta, elapsed);
 
         _pan = new Pan(pointer, timestamp);
@@ -157,8 +186,8 @@ internal sealed class ViewportAnimator
         Reset();
         return StartMove(
             ViewportMode.Fit,
-            _viewport.FitScale,
-            new ZoomAnchor(_viewport.ViewportCenter, _viewport.ImageCenter),
+            Viewport.FitScale,
+            new ZoomAnchor(Viewport.ViewportCenter, Viewport.ImageCenter),
             FitOrActualSizeResponse);
     }
 
@@ -166,7 +195,7 @@ internal sealed class ViewportAnimator
     {
         Steered?.Invoke();
         Reset();
-        if (!_viewport.HasImage)
+        if (!Viewport.HasImage)
         {
             return false;
         }
@@ -176,7 +205,7 @@ internal sealed class ViewportAnimator
 
     internal bool ToggleFitAndActualSizeAt(PointF viewportPoint)
     {
-        ViewportMode mode = _move?.TargetMode ?? _viewport.Mode;
+        ViewportMode mode = _move?.TargetMode ?? Viewport.Mode;
         if (mode == ViewportMode.Fit)
         {
             return ShowActualSizeAt(viewportPoint);
@@ -211,7 +240,7 @@ internal sealed class ViewportAnimator
 
     private bool HasMomentum => _velocity.Length() >= MinimumMomentumSpeed;
 
-    private ZoomAnchor AnchorAt(PointF viewportPoint) => new(viewportPoint, _viewport.ViewportToImage(viewportPoint));
+    private ZoomAnchor AnchorAt(PointF viewportPoint) => new(viewportPoint, Viewport.ViewportToImage(viewportPoint));
 
     private void StopMomentum()
     {
@@ -227,18 +256,18 @@ internal sealed class ViewportAnimator
         // Where the image ends up is worked out once, here, including keeping it inside the
         // window edges. Working it out again on every frame would make the image change
         // direction halfway through, when it grows past an edge.
-        PointF targetCenter = _viewport.GetCenterAtScale(targetScale, anchor.Viewport, anchor.Image);
+        PointF targetCenter = Viewport.GetCenterAtScale(targetScale, anchor.Viewport, anchor.Image);
         var move = new Move(
             targetMode,
             anchor,
             response,
-            _viewport.Scale,
+            Viewport.Scale,
             targetScale,
-            ImageMiddleOnScreen(_viewport.Center, _viewport.Scale),
+            ImageMiddleOnScreen(Viewport.Center, Viewport.Scale),
             ImageMiddleOnScreen(targetCenter, targetScale),
             Progress: 0.0f);
 
-        if (_viewport.Scale == targetScale && _viewport.Center == targetCenter)
+        if (Viewport.Scale == targetScale && Viewport.Center == targetCenter)
         {
             Finish(move);
             return false;
@@ -265,7 +294,7 @@ internal sealed class ViewportAnimator
             return;
         }
 
-        _viewport.SetAnimatedTransform(scale, CenterForImageMiddle(middle, scale));
+        Viewport.SetAnimatedTransform(scale, CenterForImageMiddle(middle, scale));
         _move = move with { Progress = progress };
     }
 
@@ -283,7 +312,7 @@ internal sealed class ViewportAnimator
     private void SetTurn(Turn? turn)
     {
         _turn = turn;
-        _viewport.SetTurnOffset(turn?.Offset ?? Matrix3x2.Identity);
+        Viewport.SetTurnOffset(turn?.Offset ?? Matrix3x2.Identity);
     }
 
     // Lands exactly on the end state, so the viewport also ends up in the right mode.
@@ -293,27 +322,27 @@ internal sealed class ViewportAnimator
         switch (move.TargetMode)
         {
             case ViewportMode.Fit:
-                _viewport.Fit();
+                Viewport.Fit();
                 break;
 
             case ViewportMode.ActualSize:
-                _viewport.SetActualSizeAt(move.Anchor.Viewport, move.Anchor.Image);
+                Viewport.SetActualSizeAt(move.Anchor.Viewport, move.Anchor.Image);
                 break;
 
             default:
-                _viewport.SetScaleAt(move.TargetScale, move.Anchor.Viewport, move.Anchor.Image);
+                Viewport.SetScaleAt(move.TargetScale, move.Anchor.Viewport, move.Anchor.Image);
                 break;
         }
     }
 
     // Where the middle of the image is on screen, when the viewport shows center at scale.
     private PointF ImageMiddleOnScreen(PointF center, float scale) =>
-        _viewport.ViewportCenter + ((_viewport.ImageCenter - center) * scale);
+        Viewport.ViewportCenter + ((Viewport.ImageCenter - center) * scale);
 
     // The opposite: which image point to show at the viewport's center, so the middle of the
     // image lands on screen at middle.
     private PointF CenterForImageMiddle(PointF middle, float scale) =>
-        _viewport.ImageCenter - ((middle - _viewport.ViewportCenter) / scale);
+        Viewport.ImageCenter - ((middle - Viewport.ViewportCenter) / scale);
 
     // Animations cover the same share of the way that is left on every frame. They start fast
     // and slow down as they get close. A higher response covers a bigger share.
@@ -342,7 +371,7 @@ internal sealed class ViewportAnimator
         }
 
         double decay = Math.Exp(-MomentumFriction * elapsed);
-        _viewport.PanBy(_velocity * (float)((1.0 - decay) / MomentumFriction));
+        Viewport.PanBy(_velocity * (float)((1.0 - decay) / MomentumFriction));
         _velocity *= (float)decay;
     }
 

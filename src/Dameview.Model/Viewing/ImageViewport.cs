@@ -8,8 +8,6 @@ namespace Dameview.Viewing;
 // beyond the final transform from stored pixels.
 internal sealed class ImageViewport
 {
-    internal const double DefaultZoomStep = 1.2;
-
     private const float MaximumZoomFactor = 64.0f;
 
     private SizeF _viewportSize;
@@ -32,8 +30,6 @@ internal sealed class ImageViewport
     internal PointF ImageCenter => new(_imageSize.Width / 2.0f, _imageSize.Height / 2.0f);
     internal PointF ViewportCenter => new(_viewportSize.Width / 2.0f, _viewportSize.Height / 2.0f);
     internal float FitScale => GetFitScale();
-    /// <summary>The factor one wheel notch zooms by.</summary>
-    internal double ZoomStep { get; set; } = DefaultZoomStep;
 
     internal void SetViewportSize(Size size)
     {
@@ -98,17 +94,6 @@ internal sealed class ImageViewport
         Mode = ViewportMode.Fit;
         Scale = GetFitScale();
         _center = ImageCenter;
-    }
-
-    internal float GetZoomScale(float scale, float wheelNotches)
-    {
-        if (!HasImage || wheelNotches == 0.0f)
-        {
-            return scale;
-        }
-
-        float zoomFactor = (float)Math.Pow(ZoomStep, wheelNotches);
-        return ClampScale(scale * zoomFactor);
     }
 
     /// <summary>Changes the scale while keeping <paramref name="imagePoint"/> under <paramref name="viewportPoint"/>.</summary>
@@ -251,7 +236,7 @@ internal sealed class ImageViewport
         return Math.Min(_viewportSize.Width / _imageSize.Width, _viewportSize.Height / _imageSize.Height);
     }
 
-    private float ClampScale(float scale)
+    internal float ClampScale(float scale)
     {
         float fit = GetFitScale();
         return Math.Clamp(scale, Math.Min(1.0f, fit), MaximumScale(fit));

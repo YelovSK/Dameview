@@ -35,7 +35,7 @@ public sealed class ImageViewportTests
     {
         var viewport = new ImageViewport(new Size(800, 600));
         viewport.SetImageSize(new Size(1600, 1200));
-        Assert.AreEqual(64.0f, viewport.GetZoomScale(1, 100));
+        Assert.AreEqual(64.0f, viewport.ClampScale(100.0f));
         viewport.SetImageSize(new Size(8, 6));
         viewport.SetScaleAt(10000, viewport.ViewportCenter, viewport.ImageCenter);
         Assert.AreEqual(6400.0f, viewport.Scale);
@@ -66,7 +66,7 @@ public sealed class ImageViewportTests
         viewport.SetImageSize(new Size(2000, 1600));
         PointF before = viewport.ViewportToImage(new PointF(600.0f, 400.0f));
 
-        viewport.SetScaleAt(viewport.GetZoomScale(viewport.Scale, 1.0f), new PointF(600.0f, 400.0f), before);
+        viewport.SetScaleAt(viewport.Scale * 1.2f, new PointF(600.0f, 400.0f), before);
 
         PointF after = viewport.ViewportToImage(new PointF(600.0f, 400.0f));
         Assert.AreEqual(ViewportMode.Custom, viewport.Mode);
@@ -181,7 +181,7 @@ public sealed class ImageViewportTests
                 if (step % 3 == 0)
                 {
                     float delta = random.Next(2) == 0 ? -1.0f : 1.0f;
-                    float scale = viewport.GetZoomScale(viewport.Scale, delta);
+                    float scale = viewport.ClampScale(viewport.Scale * MathF.Pow(1.2f, delta));
                     float x = (float)random.NextDouble() * 1000.0f;
                     float y = (float)random.NextDouble() * 800.0f;
                     viewport.SetScaleAt(scale, new PointF(x, y), viewport.ViewportToImage(new PointF(x, y)));
