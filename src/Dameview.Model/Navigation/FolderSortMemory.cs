@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Dameview.Navigation;
 
-internal interface IFolderSorts
+public interface IFolderSorts
 {
     public event Action? Changed;
     public FolderSortChoice Resolve(string folderPath);
@@ -11,7 +11,7 @@ internal interface IFolderSorts
     public void Set(string folderPath, FolderSort? sort, bool includesSubfolders);
 }
 
-internal sealed class FolderSortMemory : IFolderSorts
+public sealed class FolderSortMemory : IFolderSorts
 {
     private const int Limit = 1000;
     private const string FolderOnly = "folder";
@@ -62,7 +62,7 @@ internal sealed class FolderSortMemory : IFolderSorts
     /// One line per folder, least recently changed first, holding the sort, whether subfolders use
     /// it, and the folder path, separated by tabs.
     /// </summary>
-    internal string Write()
+    public string Write()
     {
         var text = new StringBuilder();
         foreach ((string path, Entry entry) in _entries)
@@ -79,7 +79,7 @@ internal sealed class FolderSortMemory : IFolderSorts
     }
 
     /// <summary>Reads what <see cref="Write"/> wrote, skipping lines it cannot read.</summary>
-    internal static FolderSortMemory Read(string text)
+    public static FolderSortMemory Read(string text)
     {
         var memory = new FolderSortMemory();
         foreach (string line in text.Split('\n'))
@@ -101,9 +101,9 @@ internal sealed class FolderSortMemory : IFolderSorts
 
 /// <param name="Own">The sort picked for the folder itself.</param>
 /// <param name="Inherited">The sort of the nearest parent folder whose sort applies to its subfolders.</param>
-internal readonly record struct FolderSortChoice(FolderSort? Own, InheritedFolderSort? Inherited)
+public readonly record struct FolderSortChoice(FolderSort? Own, InheritedFolderSort? Inherited)
 {
-    internal FolderSort? Sort => Own ?? Inherited?.Sort;
+    public FolderSort? Sort => Own ?? Inherited?.Sort;
 }
 
-internal readonly record struct InheritedFolderSort(FolderSort Sort, string FolderPath);
+public readonly record struct InheritedFolderSort(FolderSort Sort, string FolderPath);

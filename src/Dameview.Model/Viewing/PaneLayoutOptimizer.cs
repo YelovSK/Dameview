@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace Dameview.Viewing;
 
-internal readonly record struct PaneLayoutArea(
+public readonly record struct PaneLayoutArea(
     float Width,
     float Height,
     float SplitterSize,

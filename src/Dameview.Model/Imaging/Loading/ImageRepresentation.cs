@@ -5,7 +5,7 @@ namespace Dameview.Imaging.Loading;
 // Owns the resources needed to present one accepted image. ViewerSession owns the
 // representation; presentation consumers borrow it and own their graphics resources.
 // Width and Height are the stored size; Orientation says how the stored pixels are shown.
-internal abstract class ImageRepresentation(
+public abstract class ImageRepresentation(
     int width,
     int height,
     ImageOrientation orientation = default) : IDisposable
@@ -32,19 +32,19 @@ internal abstract class ImageRepresentation(
     }
 }
 
-internal sealed class TiledImageRepresentation(IImageTileSource source)
+public sealed class TiledImageRepresentation(IImageTileSource source)
     : ImageRepresentation(source.Width, source.Height, source.Orientation)
 {
-    internal IImageTileSource Source { get; } = source;
+    public IImageTileSource Source { get; } = source;
 
     protected override void DisposeCore() => Source.Dispose();
 }
 
-internal sealed class AnimatedImageRepresentation(IAnimationSession animation, TimeProvider? timeProvider = null)
+public sealed class AnimatedImageRepresentation(IAnimationSession animation, TimeProvider? timeProvider = null)
     : ImageRepresentation(animation.FirstFrame.Image.Width, animation.FirstFrame.Image.Height)
 {
     internal IAnimationSession Animation { get; } = animation;
-    internal AnimatedImagePlayer Player { get; } = new(animation, timeProvider);
+    public AnimatedImagePlayer Player { get; } = new(animation, timeProvider);
 
     protected override void DisposeCore() => Animation.Dispose();
 }

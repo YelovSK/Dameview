@@ -1,6 +1,6 @@
 namespace Dameview.Viewing;
 
-internal enum ViewportMode
+public enum ViewportMode
 {
     Fit,
     ActualSize,

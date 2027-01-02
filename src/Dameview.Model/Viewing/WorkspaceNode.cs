@@ -1,19 +1,19 @@
 namespace Dameview.Viewing;
 
-internal closed class WorkspaceNode
+public closed class WorkspaceNode
 {
     /// <summary>Every pane under this node, first to last.</summary>
-    internal abstract IEnumerable<ViewerPane> Panes { get; }
+    public abstract IEnumerable<ViewerPane> Panes { get; }
     internal abstract ViewerPane FirstPane { get; }
 }
 
-internal enum WorkspaceSplitOrientation
+public enum WorkspaceSplitOrientation
 {
     Horizontal,
     Vertical,
 }
 
-internal sealed class WorkspaceSplit : WorkspaceNode
+public sealed class WorkspaceSplit : WorkspaceNode
 {
     internal WorkspaceSplit(
         WorkspaceSplitOrientation orientation,
@@ -27,14 +27,14 @@ internal sealed class WorkspaceSplit : WorkspaceNode
         SetRatio(ratio);
     }
 
-    internal WorkspaceSplitOrientation Orientation { get; }
-    internal WorkspaceNode First { get; private set; }
-    internal WorkspaceNode Second { get; private set; }
-    internal float Ratio { get; private set; }
-    internal override IEnumerable<ViewerPane> Panes => First.Panes.Concat(Second.Panes);
+    public WorkspaceSplitOrientation Orientation { get; }
+    public WorkspaceNode First { get; private set; }
+    public WorkspaceNode Second { get; private set; }
+    public float Ratio { get; private set; }
+    public override IEnumerable<ViewerPane> Panes => First.Panes.Concat(Second.Panes);
     internal override ViewerPane FirstPane => First.FirstPane;
 
-    internal void SetRatio(float ratio)
+    public void SetRatio(float ratio)
     {
         if (!(ratio > 0.0f && ratio < 1.0f))
         {

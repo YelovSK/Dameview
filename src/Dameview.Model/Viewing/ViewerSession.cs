@@ -10,7 +10,7 @@ namespace Dameview.Viewing;
 /// <param name="DefaultSort">Used when the folder neither specifies nor inherits a sort order.</param>
 /// <param name="ZoomStep">The zoom factor per wheel notch.</param>
 /// <param name="PreloadAhead">Images to preload in the browsing direction, plus one behind. Zero preloads nothing.</param>
-internal sealed record ViewerSessionOptions(
+public sealed record ViewerSessionOptions(
     FolderSort DefaultSort = FolderSort.NameAscending,
     double ZoomStep = ViewportAnimator.DefaultZoomStep,
     int PreloadAhead = 1);
@@ -19,7 +19,7 @@ internal sealed record ViewerSessionOptions(
 // Owner-thread confined. The monitor and loader deliver their results on this thread.
 // The session owns its monitor, loader, and the representation attached to its
 // currently displayed image.
-internal sealed class ViewerSession : IDisposable
+public sealed class ViewerSession : IDisposable
 {
     private readonly FolderNavigator _folderNavigator;
     private readonly IFolderSorts _folderSorts;
@@ -30,7 +30,7 @@ internal sealed class ViewerSession : IDisposable
     private BrowseDirection _browseDirection = BrowseDirection.Forward;
     private bool _disposed;
 
-    internal ViewerSession(
+    public ViewerSession(
         FolderNavigator folderNavigator,
         IFolderSorts folderSorts,
         IFolderMonitor folderMonitor,
@@ -46,17 +46,17 @@ internal sealed class ViewerSession : IDisposable
     }
 
     internal event Action? StateChanged;
-    internal event Action<ViewerSession>? Disposed;
-    internal ViewerSessionState State { get; private set; } =
+    public event Action<ViewerSession>? Disposed;
+    public ViewerSessionState State { get; private set; } =
         new(null, null, new LoadStatus.Idle(), FolderListing.Empty);
-    internal ViewportAnimator Animator { get; }
-    internal ImageViewport Viewport => Animator.Viewport;
+    public ViewportAnimator Animator { get; }
+    public ImageViewport Viewport => Animator.Viewport;
 
-    internal AnimatedImagePlayer? Animation =>
+    public AnimatedImagePlayer? Animation =>
         (State.DisplayedImage?.Representation as AnimatedImageRepresentation)?.Player;
 
     /// <summary>Whether next and previous lead to another image, which the name filter may rule out.</summary>
-    internal bool HasOtherImages => _folderNavigator.HasOtherMatch;
+    public bool HasOtherImages => _folderNavigator.HasOtherMatch;
 
     internal void ApplyOptions(ViewerSessionOptions options)
     {
@@ -79,7 +79,7 @@ internal sealed class ViewerSession : IDisposable
     /// Remembers a sort for the open folder. While subfolders are shown, it applies to them too.
     /// </summary>
     /// <param name="sort">Null forgets the folder's own sort, so it inherits one again.</param>
-    internal void SetFolderSort(FolderSort? sort)
+    public void SetFolderSort(FolderSort? sort)
     {
         if (_folderMonitor.Scope is { } scope)
         {
@@ -90,7 +90,7 @@ internal sealed class ViewerSession : IDisposable
     private FolderSort GetEffectiveSort() => State.SortChoice.Sort ?? _options.DefaultSort;
 
     /// <summary>Lists and navigates only the images whose names contain the filter, without leaving the current image.</summary>
-    internal void SetNameFilter(string filter)
+    public void SetNameFilter(string filter)
     {
         if (filter == State.NameFilter)
         {
@@ -137,22 +137,22 @@ internal sealed class ViewerSession : IDisposable
         StateChanged?.Invoke();
     }
 
-    internal void ShowPreviousImage()
+    public void ShowPreviousImage()
     {
         _browseDirection = BrowseDirection.Backward;
         OpenNavigatedImage(_folderNavigator.MoveToPreviousPath());
     }
 
-    internal void ShowNextImage()
+    public void ShowNextImage()
     {
         _browseDirection = BrowseDirection.Forward;
         OpenNavigatedImage(_folderNavigator.MoveToNextPath());
     }
 
     /// <summary>Opens an image, or a folder, which then shows the first image its scan finds.</summary>
-    internal void OpenImage(string path) => Open(new OpenTarget(path));
+    public void OpenImage(string path) => Open(new OpenTarget(path));
 
-    internal void Open(OpenTarget target)
+    public void Open(OpenTarget target)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _imageLoader.Preload([]);
@@ -203,7 +203,7 @@ internal sealed class ViewerSession : IDisposable
     /// Switches between the current image's folder alone and that folder with all its subfolders.
     /// Takes effect on the next opened image when no folder is open.
     /// </summary>
-    internal void ToggleFlattenFolder()
+    public void ToggleFlattenFolder()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         State = State with { FlattensFolder = !State.FlattensFolder };
@@ -219,7 +219,7 @@ internal sealed class ViewerSession : IDisposable
 
     /// <summary>Turns the displayed image, animated, until another image is shown.</summary>
     /// <param name="quarterTurns">Clockwise quarter turns. Negative turns counterclockwise.</param>
-    internal void Rotate(int quarterTurns)
+    public void Rotate(int quarterTurns)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (State.DisplayedImage is not null && Animator.Rotate(quarterTurns))
@@ -229,7 +229,7 @@ internal sealed class ViewerSession : IDisposable
     }
 
     /// <summary>Turns or mirrors the displayed image, until another image is shown.</summary>
-    internal void ChangeOrientation(Func<ImageOrientation, ImageOrientation> change)
+    public void ChangeOrientation(Func<ImageOrientation, ImageOrientation> change)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (State.DisplayedImage is null)
@@ -242,7 +242,7 @@ internal sealed class ViewerSession : IDisposable
     }
 
     /// <summary>For when the graphics device the displayed bitmap lived on was replaced.</summary>
-    internal void ReloadDisplayedImage()
+    public void ReloadDisplayedImage()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ImageLoaded? displayed = State.DisplayedImage;
@@ -460,7 +460,7 @@ internal sealed class ViewerSession : IDisposable
 // resetting the viewport. Its representation is owned by the session and must not
 // be disposed by consumers. ScanDuration belongs to the last scan that opened a folder and
 // means nothing while IsScanning.
-internal sealed record ViewerSessionState(
+public sealed record ViewerSessionState(
     string? RequestedPath,
     ImageLoaded? DisplayedImage,
     LoadStatus Status,

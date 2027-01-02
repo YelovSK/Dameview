@@ -2,7 +2,7 @@ namespace Dameview.Viewing;
 
 // Owns a non-empty tab group and its active-tab state. Changes to its tabs are announced by the
 // workspace, once a whole workspace operation is done.
-internal sealed class ViewerPane : WorkspaceNode, IDisposable
+public sealed class ViewerPane : WorkspaceNode, IDisposable
 {
     private readonly List<ViewerSession> _tabs = [];
     private readonly Dictionary<ViewerSession, Action> _sessionChangedHandlers = [];
@@ -18,16 +18,16 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
     /// <summary>Goes up whenever the tabs are added, removed, moved or selected, or a tab opens a different path.</summary>
     internal int Revision { get; private set; }
 
-    internal int Count => _tabs.Count;
-    internal int ActiveIndex { get; private set; }
-    internal IReadOnlyList<ViewerSession> Tabs => _tabs;
-    internal ViewerSession ActiveTab => _tabs[ActiveIndex];
-    internal override IEnumerable<ViewerPane> Panes => [this];
+    public int Count => _tabs.Count;
+    public int ActiveIndex { get; private set; }
+    public IReadOnlyList<ViewerSession> Tabs => _tabs;
+    public ViewerSession ActiveTab => _tabs[ActiveIndex];
+    public override IEnumerable<ViewerPane> Panes => [this];
     internal override ViewerPane FirstPane => this;
 
-    internal int IndexOf(ViewerSession tab) => _tabs.IndexOf(tab);
+    public int IndexOf(ViewerSession tab) => _tabs.IndexOf(tab);
     /// <summary>Whether the pane holds nothing but a tab that never opened an image.</summary>
-    internal bool IsEmpty => Count == 1 && ActiveTab.State.RequestedPath is null;
+    public bool IsEmpty => Count == 1 && ActiveTab.State.RequestedPath is null;
 
     internal void AddTab(ViewerSession tab)
     {

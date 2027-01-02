@@ -3,9 +3,9 @@ using Dameview.Navigation;
 namespace Dameview.Viewing;
 
 /// <summary>A path to open, resolved to an image and its folder, to a folder alone, or to an error.</summary>
-internal sealed class OpenTarget
+public sealed class OpenTarget
 {
-    internal OpenTarget(string path)
+    public OpenTarget(string path)
     {
         OriginalPath = path;
         try
@@ -29,6 +29,6 @@ internal sealed class OpenTarget
 
     internal string OriginalPath { get; }
     internal string? DirectoryPath { get; }
-    internal string? ImagePath { get; }
+    public string? ImagePath { get; }
     internal string? Error { get; }
 }

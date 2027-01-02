@@ -8,7 +8,7 @@ namespace Dameview.Imaging;
 /// <see cref="Mirrored"/>, then turned clockwise by <see cref="QuarterTurns"/> quarter turns.
 /// The default leaves the image as stored.
 /// </summary>
-internal readonly record struct ImageOrientation
+public readonly record struct ImageOrientation
 {
     private ImageOrientation(int quarterTurns, bool mirrored)
     {
@@ -16,12 +16,12 @@ internal readonly record struct ImageOrientation
         Mirrored = mirrored;
     }
 
-    internal int QuarterTurns { get; }
-    internal bool Mirrored { get; }
+    public int QuarterTurns { get; }
+    public bool Mirrored { get; }
     internal bool SwapsDimensions => QuarterTurns % 2 == 1;
 
     /// <summary>Reads the EXIF orientation tag. Unknown values leave the image as stored.</summary>
-    internal static ImageOrientation FromExif(int value) => value switch
+    public static ImageOrientation FromExif(int value) => value switch
     {
         2 => new(0, mirrored: true),
         3 => new(2, mirrored: false),
@@ -37,9 +37,9 @@ internal readonly record struct ImageOrientation
     internal ImageOrientation Rotate(int quarterTurns) => new(QuarterTurns + quarterTurns, Mirrored);
 
     // Mirroring after a turn is the same as mirroring first and then turning the other way.
-    internal ImageOrientation FlipHorizontal() => new(-QuarterTurns, !Mirrored);
+    public ImageOrientation FlipHorizontal() => new(-QuarterTurns, !Mirrored);
 
-    internal ImageOrientation FlipVertical() => new(2 - QuarterTurns, !Mirrored);
+    public ImageOrientation FlipVertical() => new(2 - QuarterTurns, !Mirrored);
 
     internal SizeF Apply(SizeF storedSize) =>
         SwapsDimensions ? new SizeF(storedSize.Height, storedSize.Width) : storedSize;

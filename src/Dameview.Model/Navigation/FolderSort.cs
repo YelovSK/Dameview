@@ -1,6 +1,6 @@
 namespace Dameview.Navigation;
 
-internal enum FolderSort
+public enum FolderSort
 {
     NameAscending,
     NameDescending,

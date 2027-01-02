@@ -1,26 +1,18 @@
 namespace Dameview.Imaging;
 
 /// <summary>Pixels in 32-bit premultiplied sRGB BGRA, the one format the app decodes to.</summary>
-internal sealed class DecodedImage
+public sealed class DecodedImage(int width, int height, int stride, byte[] pixels)
 {
-    internal const int BytesPerPixel = 4;
+    public const int BytesPerPixel = 4;
 
-    internal DecodedImage(int width, int height, int stride, byte[] pixels)
-    {
-        Width = width;
-        Height = height;
-        Stride = stride;
-        Pixels = pixels;
-    }
-
-    internal int Width { get; }
-    internal int Height { get; }
-    internal int Stride { get; }
-    internal byte[] Pixels { get; }
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+    public int Stride { get; } = stride;
+    public byte[] Pixels { get; } = pixels;
 
     /// <summary>The stride of tightly packed rows.</summary>
-    internal static int GetStride(int width) => checked(width * BytesPerPixel);
+    public static int GetStride(int width) => checked(width * BytesPerPixel);
 
-    internal static long GetByteCount(int width, int height) => checked((long)width * height * BytesPerPixel);
+    public static long GetByteCount(int width, int height) => checked((long)width * height * BytesPerPixel);
 }
 

@@ -1,6 +1,6 @@
 namespace Dameview.Imaging.Loading;
 
-internal interface IImageTileSource : IDisposable
+public interface IImageTileSource : IDisposable
 {
     public int Width { get; }
     public int Height { get; }
@@ -15,21 +15,21 @@ internal interface IImageTileSource : IDisposable
     public IImageTileDecoder CreateTileDecoder();
 }
 
-internal interface IImageTileDecoder : IDisposable
+public interface IImageTileDecoder : IDisposable
 {
     public DecodedImageUpload DecodeTile(ImageTile tile, CancellationToken cancellationToken);
 }
 
-internal readonly record struct ImageTile(
+public readonly record struct ImageTile(
     int X,
     int Y,
     int Width,
     int Height,
     int Level = 0)
 {
-    internal double SourceScale => GetSourceScale(Level);
+    public double SourceScale => GetSourceScale(Level);
 
-    internal (double X, double Y, double Width, double Height) GetSourceBounds(int sourceWidth, int sourceHeight)
+    public (double X, double Y, double Width, double Height) GetSourceBounds(int sourceWidth, int sourceHeight)
     {
         double scale = SourceScale;
         double left = X * scale;
@@ -37,10 +37,10 @@ internal readonly record struct ImageTile(
         return (left, top, Math.Min(sourceWidth - left, Width * scale), Math.Min(sourceHeight - top, Height * scale));
     }
 
-    internal static int GetLevelDimension(int sourceDimension, int level) =>
+    public static int GetLevelDimension(int sourceDimension, int level) =>
         checked((int)Math.Ceiling(sourceDimension / GetSourceScale(level)));
 
-    internal static double GetSourceScale(int level)
+    public static double GetSourceScale(int level)
     {
         if (level is < -30 or > 30)
         {

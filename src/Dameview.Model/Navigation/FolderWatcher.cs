@@ -1,6 +1,6 @@
 namespace Dameview.Navigation;
 
-internal interface IFolderWatcher : IDisposable
+public interface IFolderWatcher : IDisposable
 {
     // Null when the watcher could not report a specific path.
     public event Action<string?>? Changed;
@@ -8,7 +8,7 @@ internal interface IFolderWatcher : IDisposable
     public void Start(FolderScope scope);
 }
 
-internal sealed class FileSystemFolderWatcher : IFolderWatcher
+public sealed class FileSystemFolderWatcher : IFolderWatcher
 {
     private FileSystemWatcher? _watcher;
 

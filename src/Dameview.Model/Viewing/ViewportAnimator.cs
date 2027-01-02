@@ -8,7 +8,7 @@ namespace Dameview.Viewing;
 /// Makes every change to a viewport, at once or over several frames, so that a change always
 /// settles what it does to an animation under way.
 /// </summary>
-internal sealed class ViewportAnimator
+public sealed class ViewportAnimator
 {
     internal const double DefaultZoomStep = 1.2;
 
@@ -39,17 +39,17 @@ internal sealed class ViewportAnimator
     }
 
     /// <summary>Raised when an animation begins, so whoever draws the viewport can start updating it.</summary>
-    internal event Action? Started;
+    public event Action? Started;
 
     /// <summary>Raised when the user starts zooming, panning or turning the image.</summary>
     internal event Action? Steered;
 
     internal bool IsAnimating => _move is not null || _turn is not null || (_pan is null && HasMomentum);
-    internal bool IsPanning => _pan is not null;
+    public bool IsPanning => _pan is not null;
     internal ImageViewport Viewport { get; }
     internal double ZoomStep { get; set; } = DefaultZoomStep;
 
-    internal void Reset()
+    public void Reset()
     {
         _move = null;
         _pan = null;
@@ -58,7 +58,7 @@ internal sealed class ViewportAnimator
     }
 
     /// <summary>Stops whatever is under way too, since it was aimed for the old size.</summary>
-    internal void SetViewportSize(Size size)
+    public void SetViewportSize(Size size)
     {
         Reset();
         Viewport.SetViewportSize(size);
@@ -108,7 +108,7 @@ internal sealed class ViewportAnimator
         return true;
     }
 
-    internal bool ZoomAt(PointF viewportPoint, float wheelNotches)
+    public bool ZoomAt(PointF viewportPoint, float wheelNotches)
     {
         if (wheelNotches == 0.0f || !Viewport.HasImage)
         {
@@ -129,14 +129,14 @@ internal sealed class ViewportAnimator
         return StartMove(ViewportMode.Custom, targetScale, AnchorAt(viewportPoint), ZoomResponse);
     }
 
-    internal void BeginPan(PointF pointer)
+    public void BeginPan(PointF pointer)
     {
         Steered?.Invoke();
         Reset();
         _pan = new Pan(pointer, _timeProvider.GetTimestamp());
     }
 
-    internal bool PanTo(PointF pointer)
+    public bool PanTo(PointF pointer)
     {
         if (_pan is not { } pan)
         {
@@ -154,7 +154,7 @@ internal sealed class ViewportAnimator
         return delta != Vector2.Zero;
     }
 
-    internal bool EndPan()
+    public bool EndPan()
     {
         if (_pan is not { } pan)
         {
@@ -180,7 +180,7 @@ internal sealed class ViewportAnimator
     }
 
     // Unlike a wheel zoom, fitting and actual size also end a drag.
-    internal bool Fit()
+    public bool Fit()
     {
         Steered?.Invoke();
         Reset();
@@ -191,7 +191,7 @@ internal sealed class ViewportAnimator
             FitOrActualSizeResponse);
     }
 
-    internal bool ShowActualSizeAt(PointF viewportPoint)
+    public bool ShowActualSizeAt(PointF viewportPoint)
     {
         Steered?.Invoke();
         Reset();
@@ -203,7 +203,7 @@ internal sealed class ViewportAnimator
         return StartMove(ViewportMode.ActualSize, 1.0f, AnchorAt(viewportPoint), FitOrActualSizeResponse);
     }
 
-    internal bool ToggleFitAndActualSizeAt(PointF viewportPoint)
+    public bool ToggleFitAndActualSizeAt(PointF viewportPoint)
     {
         ViewportMode mode = _move?.TargetMode ?? Viewport.Mode;
         if (mode == ViewportMode.Fit)
@@ -214,7 +214,7 @@ internal sealed class ViewportAnimator
         return Fit();
     }
 
-    internal bool Update(double elapsedSeconds, bool animationsEnabled = true)
+    public bool Update(double elapsedSeconds, bool animationsEnabled = true)
     {
         if (!animationsEnabled)
         {

@@ -4,7 +4,7 @@ namespace Dameview.Navigation;
 /// Shares one <see cref="FolderSource"/> between everyone showing the same scope, for as long as
 /// anyone does. Owner-thread confined.
 /// </summary>
-internal sealed class FolderSources(
+public sealed class FolderSources(
     Func<FolderScope, FolderSource> createSource,
     SynchronizationContext ownerContext)
 {

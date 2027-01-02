@@ -2,7 +2,7 @@ namespace Dameview.Imaging.Animation;
 
 // Borrows the animation session. The playback position lives here rather than in the
 // presenter, because a streaming session cannot rewind when a presenter rebinds.
-internal sealed class AnimatedImagePlayer
+public sealed class AnimatedImagePlayer
 {
     private const int MaximumCatchUpFrames = 8;
     private const double DecoderPollSeconds = 0.01;
@@ -25,18 +25,18 @@ internal sealed class AnimatedImagePlayer
     }
 
     /// <summary>Raised when playing, pausing or stepping needs an <see cref="Update"/> to show.</summary>
-    internal event Action? Changed;
+    public event Action? Changed;
 
-    internal DecodedImage CurrentImage => _current.Image;
-    internal Exception? Error { get; private set; }
-    internal bool IsPlaying => _playing && !_finished;
-    internal int FrameIndex { get; private set; }
-    internal int FrameCount => _session.FrameCount;
+    public DecodedImage CurrentImage => _current.Image;
+    public Exception? Error { get; private set; }
+    public bool IsPlaying => _playing && !_finished;
+    public int FrameIndex { get; private set; }
+    public int FrameCount => _session.FrameCount;
 
     /// <summary>Whether any frame can be shown, earlier ones included, which needs the whole loop in memory.</summary>
-    internal bool CanSeek => _session.HasAllFrames;
+    public bool CanSeek => _session.HasAllFrames;
 
-    internal TimeSpan? NextFrameDelay
+    public TimeSpan? NextFrameDelay
     {
         get
         {
@@ -50,13 +50,13 @@ internal sealed class AnimatedImagePlayer
     }
 
     /// <summary>Stops the clock until the next update, so time spent off screen is not played.</summary>
-    internal void StopClock()
+    public void StopClock()
     {
         _timestamp = null;
     }
 
     /// <summary>Pauses, or plays again from the start once the file's loops have all played.</summary>
-    internal void TogglePlayback()
+    public void TogglePlayback()
     {
         if (IsPlaying)
         {
@@ -80,7 +80,7 @@ internal sealed class AnimatedImagePlayer
     }
 
     /// <summary>Pauses and moves by whole frames, wrapping around the loop.</summary>
-    internal void Step(int frames)
+    public void Step(int frames)
     {
         _playing = false;
         _pendingSteps += frames;
@@ -88,7 +88,7 @@ internal sealed class AnimatedImagePlayer
     }
 
     /// <summary>Pauses on a frame. Does nothing unless <see cref="CanSeek"/>.</summary>
-    internal void Seek(int index)
+    public void Seek(int index)
     {
         if (!CanSeek)
         {
@@ -101,7 +101,7 @@ internal sealed class AnimatedImagePlayer
     }
 
     /// <remarks>The first update after construction or <see cref="StopClock"/> only starts the clock.</remarks>
-    internal bool Update()
+    public bool Update()
     {
         if (!IsPlaying)
         {

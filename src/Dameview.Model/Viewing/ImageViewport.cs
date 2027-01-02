@@ -6,7 +6,7 @@ namespace Dameview.Viewing;
 
 // Works in image coordinates of the oriented image, so turning it needs no special cases
 // beyond the final transform from stored pixels.
-internal sealed class ImageViewport
+public sealed class ImageViewport
 {
     private const float MaximumZoomFactor = 64.0f;
 
@@ -21,14 +21,14 @@ internal sealed class ImageViewport
         SetViewportSize(viewportSize);
     }
 
-    internal ViewportMode Mode { get; private set; } = ViewportMode.Fit;
-    internal float Scale { get; private set; } = 1.0f;
+    public ViewportMode Mode { get; private set; } = ViewportMode.Fit;
+    public float Scale { get; private set; } = 1.0f;
     internal ImageOrientation Orientation { get; private set; }
     /// <summary>The image size as shown, after its orientation turns it.</summary>
-    internal SizeF ImageSize => _imageSize;
+    public SizeF ImageSize => _imageSize;
     internal PointF Center => _center;
     internal PointF ImageCenter => new(_imageSize.Width / 2.0f, _imageSize.Height / 2.0f);
-    internal PointF ViewportCenter => new(_viewportSize.Width / 2.0f, _viewportSize.Height / 2.0f);
+    public PointF ViewportCenter => new(_viewportSize.Width / 2.0f, _viewportSize.Height / 2.0f);
     internal float FitScale => GetFitScale();
 
     internal void SetViewportSize(Size size)
@@ -167,7 +167,7 @@ internal sealed class ImageViewport
         ClampCenter();
     }
 
-    internal RectangleF GetDestinationRectangle()
+    public RectangleF GetDestinationRectangle()
     {
         // We want _center to show up in the middle of the viewport.
         // The image's top-left corner is then that far up and left of the middle, times the zoom.
@@ -182,7 +182,7 @@ internal sealed class ImageViewport
     internal void SetTurnOffset(Matrix3x2 offset) => _turnOffset = offset;
 
     /// <summary>Maps stored image pixels onto viewport pixels.</summary>
-    internal Matrix3x2 ImageTransform
+    public Matrix3x2 ImageTransform
     {
         get
         {
@@ -197,7 +197,7 @@ internal sealed class ImageViewport
     /// <summary>
     /// Maps the pixels of a stored-order copy of the image, of any resolution, onto viewport pixels.
     /// </summary>
-    internal Matrix3x2 GetImageTransform(SizeF sourceSize) =>
+    public Matrix3x2 GetImageTransform(SizeF sourceSize) =>
         Matrix3x2.CreateScale(
             _storedImageSize.Width / sourceSize.Width,
             _storedImageSize.Height / sourceSize.Height)

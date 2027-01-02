@@ -1,10 +1,10 @@
 namespace Dameview.Navigation;
 
-internal sealed record FolderEntry(
+public sealed record FolderEntry(
     string FullName,
     long Length,
     DateTime CreationTimeUtc,
     DateTime LastWriteTimeUtc)
 {
-    internal string Name { get; } = Path.GetFileName(FullName);
+    public string Name { get; } = Path.GetFileName(FullName);
 }

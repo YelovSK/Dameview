@@ -6,7 +6,7 @@ Dameview is a Windows image viewer distributed as a single Native AOT executable
 
 Production code is split into four projects:
 
-- `Dameview.Model` is the model of what is being viewed: the workspace, panes and tabs, folder navigation, viewports, and image representations. It does not depend on Windows, rendering, or UI code. App services without platform dependencies, such as settings, commands, and notifications, still belong in the executable.
+- `Dameview.Model` is the model of what is being viewed: the workspace, panes and tabs, folder navigation, viewports, and image representations. It does not depend on Windows, rendering, or UI code. App services without platform dependencies, such as settings, commands, and notifications, still belong in the executable. Unlike the other libraries, it hides its internals from the executable: what is public is safe to call from the app, and anything that could leave the model inconsistent, such as changing a pane's tabs without the workspace knowing, stays internal.
 - `Dameview.Win32` contains low-level Windows mechanisms such as windowing, input translation, COM-initialized worker queues, the WinHTTP transport, and shell integration. These mechanisms do not depend on Model or the executable's application model.
 - `Dameview.UI` is the app-independent UI framework: the element tree, layout, animation, and generic controls. It draws with Direct2D and takes input from Win32, but knows nothing of the app's panels, settings, or themes.
 - `Dameview` is the executable. It contains the frontend and application-specific workflows, and references all three libraries.

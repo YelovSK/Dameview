@@ -1,7 +1,7 @@
 namespace Dameview.Navigation;
 
 /// <param name="CurrentPosition">Where the current file is in the entries, or null when it is not listed there.</param>
-internal sealed record FolderListing(FolderEntry[] Entries, FolderEntry? CurrentEntry, int? CurrentPosition)
+public sealed record FolderListing(FolderEntry[] Entries, FolderEntry? CurrentEntry, int? CurrentPosition)
 {
     internal static FolderListing Empty { get; } = new([], null, null);
 }
@@ -11,7 +11,7 @@ internal sealed record FolderListing(FolderEntry[] Entries, FolderEntry? Current
 /// to be among them: a scan may not have found it yet, or the filter may hide it. Moving then
 /// starts from where it would be.
 /// </summary>
-internal sealed class FolderNavigator
+public sealed class FolderNavigator
 {
     // Never modified in place, since Entries can be the same array and is handed out.
     private FolderEntry[] _files = [];

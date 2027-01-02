@@ -3,21 +3,21 @@ using System.Runtime.InteropServices;
 namespace Dameview.Imaging;
 
 /// <summary>Where one of an image's planes sits within its pixel buffer. Its rows are tightly packed.</summary>
-internal readonly record struct PixelPlane(int Width, int Height, int BytesPerPixel, int Offset)
+public readonly record struct PixelPlane(int Width, int Height, int BytesPerPixel, int Offset)
 {
     // Where each plane sits in an image that keeps brightness and colour apart.
-    internal const int LumaIndex = 0;
-    internal const int ChromaIndex = 1;
+    public const int LumaIndex = 0;
+    public const int ChromaIndex = 1;
 
-    internal int Stride => checked(Width * BytesPerPixel);
-    internal int Length => checked(Stride * Height);
+    public int Stride => checked(Width * BytesPerPixel);
+    public int Length => checked(Stride * Height);
 }
 
 /// <summary>
 /// Owns temporary CPU pixels used to upload one static image to a graphics backend. They are either
 /// a single BGRA plane, or a brightness (Y) plane followed by a colour (CbCr) plane that may be smaller.
 /// </summary>
-internal sealed unsafe class DecodedImageUpload : IDisposable
+public sealed unsafe class DecodedImageUpload : IDisposable
 {
     private readonly PixelPlane[] _planes;
     private nint _pixels;
@@ -31,28 +31,28 @@ internal sealed unsafe class DecodedImageUpload : IDisposable
         _pixels = (nint)NativeMemory.Alloc((nuint)Length);
     }
 
-    internal ReadOnlySpan<PixelPlane> Planes => _planes;
-    internal int Width => _planes[0].Width;
-    internal int Height => _planes[0].Height;
-    internal int Stride => _planes[0].Stride;
-    internal int Length { get; }
+    public ReadOnlySpan<PixelPlane> Planes => _planes;
+    public int Width => _planes[0].Width;
+    public int Height => _planes[0].Height;
+    public int Stride => _planes[0].Stride;
+    public int Length { get; }
     /// <summary>How the pixels, which are in stored order, are meant to be shown.</summary>
-    internal ImageOrientation Orientation { get; }
-    internal nint Pixels => _pixels != 0
+    public ImageOrientation Orientation { get; }
+    public nint Pixels => _pixels != 0
         ? _pixels
         : throw new ObjectDisposedException(nameof(DecodedImageUpload));
-    internal Span<byte> Span => new((void*)Pixels, Length);
+    public Span<byte> Span => new((void*)Pixels, Length);
 
-    internal static long GetPlanarByteCount(int width, int height, int chromaWidth, int chromaHeight) =>
+    public static long GetPlanarByteCount(int width, int height, int chromaWidth, int chromaHeight) =>
         checked(((long)width * height) + ((long)chromaWidth * chromaHeight * 2));
 
-    internal static DecodedImageUpload Allocate(
+    public static DecodedImageUpload Allocate(
         int width,
         int height,
         ImageOrientation orientation = default) =>
         new(orientation, new PixelPlane(width, height, DecodedImage.BytesPerPixel, Offset: 0));
 
-    internal static DecodedImageUpload AllocatePlanar(
+    public static DecodedImageUpload AllocatePlanar(
         int width,
         int height,
         int chromaWidth,
@@ -64,7 +64,7 @@ internal sealed unsafe class DecodedImageUpload : IDisposable
         return new DecodedImageUpload(orientation, luma, chroma);
     }
 
-    internal static DecodedImageUpload CopyOf(DecodedImage image)
+    public static DecodedImageUpload CopyOf(DecodedImage image)
     {
         DecodedImageUpload copy = Allocate(image.Width, image.Height);
         image.Pixels.AsSpan(0, copy.Length).CopyTo(copy.Span);

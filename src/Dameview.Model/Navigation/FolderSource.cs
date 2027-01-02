@@ -4,7 +4,7 @@ namespace Dameview.Navigation;
 /// Appended entries add to those of earlier updates. Otherwise the entries are the whole folder.
 /// A scan sends updates until one that has finished it.
 /// </summary>
-internal sealed record FolderUpdate(
+public sealed record FolderUpdate(
     FolderEntry[] Entries,
     bool Appended,
     bool ScanFinished,
@@ -14,7 +14,7 @@ internal sealed record FolderUpdate(
 /// Scans a scope and rescans it when the watcher sees it change. Keeps what it found, so that
 /// everyone showing the scope can share it. The entries are owner-thread confined.
 /// </summary>
-internal sealed class FolderSource : IDisposable
+public sealed class FolderSource : IDisposable
 {
     private const int DefaultDebounceMilliseconds = 150;
     private static readonly TimeSpan DefaultProgressInterval = TimeSpan.FromMilliseconds(100);
@@ -35,7 +35,7 @@ internal sealed class FolderSource : IDisposable
     private string? _error;
     private bool _disposed;
 
-    internal FolderSource(
+    public FolderSource(
         FolderScope scope,
         IFolderScanner scanner,
         IFolderWatcher watcher,
@@ -55,7 +55,7 @@ internal sealed class FolderSource : IDisposable
 
     /// <summary>Raised after the update is applied to <see cref="CreateSnapshot"/>.</summary>
     internal event Action<FolderUpdate>? Updated;
-    internal event Action<Exception>? WatcherFailed;
+    public event Action<Exception>? WatcherFailed;
 
     internal FolderScope Scope { get; }
 

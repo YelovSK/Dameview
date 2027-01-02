@@ -1,21 +1,21 @@
 namespace Dameview.Imaging.Loading;
 
-internal readonly record struct ImageInfo(int Width, int Height, int FrameCount)
+public readonly record struct ImageInfo(int Width, int Height, int FrameCount)
 {
     /// <summary>What the image takes up in the cache when it is shown whole.</summary>
-    internal long CachedBytes { get; init; } = DecodedImage.GetByteCount(Width, Height);
+    public long CachedBytes { get; init; } = DecodedImage.GetByteCount(Width, Height);
 }
 
-internal enum ImageRepresentationKind
+public enum ImageRepresentationKind
 {
     Static,
     Animated,
     Tiled,
 }
 
-internal readonly record struct ImageRepresentationPolicy
+public readonly record struct ImageRepresentationPolicy
 {
-    internal ImageRepresentationPolicy(int maximumBitmapDimension)
+    public ImageRepresentationPolicy(int maximumBitmapDimension)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBitmapDimension);
         MaximumBitmapDimension = maximumBitmapDimension;
@@ -24,7 +24,7 @@ internal readonly record struct ImageRepresentationPolicy
     internal int MaximumBitmapDimension { get; }
 
     /// <param name="canAnimate">Whether an animation decoder handles the image's format.</param>
-    internal ImageRepresentationKind Select(ImageInfo image, bool canAnimate, long cacheCapacityBytes)
+    public ImageRepresentationKind Select(ImageInfo image, bool canAnimate, long cacheCapacityBytes)
     {
         if (image.FrameCount > 1 && canAnimate)
         {

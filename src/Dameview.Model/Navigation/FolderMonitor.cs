@@ -1,6 +1,6 @@
 namespace Dameview.Navigation;
 
-internal interface IFolderMonitor : IDisposable
+public interface IFolderMonitor : IDisposable
 {
     public event Action<FolderUpdate>? Updated;
 
@@ -11,7 +11,7 @@ internal interface IFolderMonitor : IDisposable
 }
 
 /// <summary>The folder a session shows, shared with other sessions showing the same scope.</summary>
-internal sealed class FolderMonitor(FolderSources sources) : IFolderMonitor
+public sealed class FolderMonitor(FolderSources sources) : IFolderMonitor
 {
     private IDisposable? _subscription;
 

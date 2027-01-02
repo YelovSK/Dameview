@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace Dameview.Viewing;
 
-internal sealed class ViewerWorkspace : IDisposable
+public sealed class ViewerWorkspace : IDisposable
 {
     private const int ClosedTabLimit = 10;
 
@@ -14,7 +14,7 @@ internal sealed class ViewerWorkspace : IDisposable
     private ViewportSync? _viewportSync;
     private ViewerSessionOptions _sessionOptions = new();
 
-    internal ViewerWorkspace(Func<ViewerSession> createTab)
+    public ViewerWorkspace(Func<ViewerSession> createTab)
     {
         _createTab = createTab;
         ActivePane = new ViewerPane(CreateTab());
@@ -24,32 +24,32 @@ internal sealed class ViewerWorkspace : IDisposable
 
     /// <summary>Raised once after each operation that changed the panes, their tabs, or which pane is active or maximized.</summary>
     /// <remarks>A removed pane is disposed only after this returns, so listeners can still read it.</remarks>
-    internal event Action<WorkspaceChange>? Changed;
-    internal event Action<ViewerPane>? PaneSessionStateChanged;
-    internal event Action? ViewportSyncChanged;
+    public event Action<WorkspaceChange>? Changed;
+    public event Action<ViewerPane>? PaneSessionStateChanged;
+    public event Action? ViewportSyncChanged;
 
-    internal WorkspaceNode Root { get; private set; }
-    internal ViewerPane ActivePane { get; private set; }
+    public WorkspaceNode Root { get; private set; }
+    public ViewerPane ActivePane { get; private set; }
     /// <summary>The pane shown in place of the whole layout, which is always the active one.</summary>
-    internal ViewerPane? MaximizedPane { get; private set; }
-    internal bool AutoBalancePanes { get; set; }
+    public ViewerPane? MaximizedPane { get; private set; }
+    public bool AutoBalancePanes { get; set; }
 
     /// <summary>Every session in the workspace, including the tabs that are not active.</summary>
-    internal IEnumerable<ViewerSession> Sessions => Root.Panes.SelectMany(pane => pane.Tabs);
+    public IEnumerable<ViewerSession> Sessions => Root.Panes.SelectMany(pane => pane.Tabs);
 
-    internal bool IsSplit => Root is not ViewerPane;
-    internal bool IsViewportSynced => _viewportSync is not null;
-    internal bool HasClosedTabs => _closedTabs.Count > 0;
+    public bool IsSplit => Root is not ViewerPane;
+    public bool IsViewportSynced => _viewportSync is not null;
+    public bool HasClosedTabs => _closedTabs.Count > 0;
 
-    internal ViewerSession ActiveTab => ActivePane.ActiveTab;
+    public ViewerSession ActiveTab => ActivePane.ActiveTab;
 
-    internal void ToggleViewportSync()
+    public void ToggleViewportSync()
     {
         _viewportSync = _viewportSync is null ? new ViewportSync() : null;
         ViewportSyncChanged?.Invoke();
     }
 
-    internal void ToggleMaximizedPane()
+    public void ToggleMaximizedPane()
     {
         using EditScope edit = Edit();
         if (MaximizedPane is not null || IsSplit)
@@ -59,7 +59,7 @@ internal sealed class ViewerWorkspace : IDisposable
     }
 
     /// <summary>Lines up the panes' views when they are synced. Called once per frame, after layout.</summary>
-    internal void SyncViewports()
+    public void SyncViewports()
     {
         if (_viewportSync is null)
         {
@@ -71,10 +71,10 @@ internal sealed class ViewerWorkspace : IDisposable
         _viewportSync.Sync(_shownViewports, ActiveTab.Animator);
     }
 
-    internal void OpenImage(string path) => ActiveTab.OpenImage(path);
-    internal void SelectImage(string path) => ActiveTab.SelectImage(path);
+    public void OpenImage(string path) => ActiveTab.OpenImage(path);
+    public void SelectImage(string path) => ActiveTab.SelectImage(path);
 
-    internal void OpenImageInNewTab(string path)
+    public void OpenImageInNewTab(string path)
     {
         using EditScope edit = Edit();
         ActivePane.AddTab(CreateTab(path));
@@ -82,7 +82,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
     /// <summary>Opens each image in a new tab of the active pane and selects the first of them.</summary>
     /// <returns>Whether any tab was opened.</returns>
-    internal bool OpenImagesInNewTabs(IEnumerable<string> paths)
+    public bool OpenImagesInNewTabs(IEnumerable<string> paths)
     {
         string[] listed = [.. paths];
         using EditScope edit = Edit();
@@ -96,7 +96,7 @@ internal sealed class ViewerWorkspace : IDisposable
         return opened;
     }
 
-    internal ViewerSession OpenImageInNewTab(string path, WorkspaceDropTarget target)
+    public ViewerSession OpenImageInNewTab(string path, WorkspaceDropTarget target)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         EnsureContains(target.Pane);
@@ -119,7 +119,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    internal bool MoveTab(ViewerPane sourcePane, ViewerSession tab, WorkspaceDropTarget target)
+    public bool MoveTab(ViewerPane sourcePane, ViewerSession tab, WorkspaceDropTarget target)
     {
         EnsureContains(sourcePane);
         EnsureContains(target.Pane);
@@ -156,11 +156,11 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    internal ViewerPane PaneOf(ViewerSession tab) =>
+    public ViewerPane PaneOf(ViewerSession tab) =>
         Root.Panes.FirstOrDefault(pane => pane.Tabs.Contains(tab))
         ?? throw new ArgumentException("The tab is not in the workspace.", nameof(tab));
 
-    internal void DuplicateTab(ViewerSession tab)
+    public void DuplicateTab(ViewerSession tab)
     {
         ViewerPane pane = PaneOf(tab);
         ViewerSessionState state = tab.State;
@@ -181,7 +181,7 @@ internal sealed class ViewerWorkspace : IDisposable
         pane.InsertTab(copy, pane.Count, select: true);
     }
 
-    internal void SelectTab(ViewerPane pane, int index)
+    public void SelectTab(ViewerPane pane, int index)
     {
         EnsureContains(pane);
         using EditScope edit = Edit();
@@ -189,13 +189,13 @@ internal sealed class ViewerWorkspace : IDisposable
     }
 
     /// <summary>Selects a tab of the active pane relative to its active one, wrapping around.</summary>
-    internal void SelectRelativeTab(int offset)
+    public void SelectRelativeTab(int offset)
     {
         using EditScope edit = Edit();
         ActivePane.SelectRelativeTab(offset);
     }
 
-    internal bool CloseTab(ViewerPane pane, int index)
+    public bool CloseTab(ViewerPane pane, int index)
     {
         EnsureContains(pane);
         using EditScope edit = Edit();
@@ -207,7 +207,7 @@ internal sealed class ViewerWorkspace : IDisposable
         return closed || RemovePane(pane);
     }
 
-    internal bool ReopenClosedTab()
+    public bool ReopenClosedTab()
     {
         if (_closedTabs.Count == 0)
         {
@@ -226,7 +226,7 @@ internal sealed class ViewerWorkspace : IDisposable
         return true;
     }
 
-    internal ViewerPane SplitPane(ViewerPane pane, WorkspaceSplitOrientation orientation)
+    public ViewerPane SplitPane(ViewerPane pane, WorkspaceSplitOrientation orientation)
     {
         EnsureContains(pane);
         WorkspacePaneDropSide side = orientation == WorkspaceSplitOrientation.Horizontal
@@ -236,13 +236,13 @@ internal sealed class ViewerWorkspace : IDisposable
         return SplitPane(pane, side, CreateTab(pane.ActiveTab.State.RequestedPath));
     }
 
-    internal void BalancePanes()
+    public void BalancePanes()
     {
         using EditScope edit = Edit();
         BalanceSubtree(Root);
     }
 
-    internal void OptimizePaneLayout(PaneLayoutArea area)
+    public void OptimizePaneLayout(PaneLayoutArea area)
     {
         using EditScope edit = Edit();
         WorkspaceNode optimized = PaneLayoutOptimizer.Optimize(
@@ -262,7 +262,7 @@ internal sealed class ViewerWorkspace : IDisposable
         ReplaceNode(Root, optimized);
     }
 
-    internal void SelectPane(ViewerPane pane)
+    public void SelectPane(ViewerPane pane)
     {
         EnsureContains(pane);
         if (ReferenceEquals(pane, ActivePane))
@@ -332,7 +332,7 @@ internal sealed class ViewerWorkspace : IDisposable
         return true;
     }
 
-    internal void ApplySessionOptions(ViewerSessionOptions options)
+    public void ApplySessionOptions(ViewerSessionOptions options)
     {
         if (_sessionOptions == options)
         {

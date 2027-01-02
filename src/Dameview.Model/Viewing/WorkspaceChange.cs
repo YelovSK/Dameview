@@ -6,7 +6,7 @@ namespace Dameview.Viewing;
 /// <param name="RatiosChanged">Only the split ratios changed, with the panes staying where they were.</param>
 /// <param name="TabsChanged">The panes, already in the layout before, whose tabs were added, removed, moved or selected, or opened a different path.</param>
 /// <param name="ActiveTabChanged">Those of them that show a different tab.</param>
-internal sealed record WorkspaceChange(
+public sealed record WorkspaceChange(
     bool LayoutChanged,
     WorkspaceSplit? OpeningSplit,
     bool RatiosChanged,

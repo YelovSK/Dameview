@@ -3,7 +3,7 @@ using System.IO.Enumeration;
 namespace Dameview.Navigation;
 
 /// <summary>Finds supported image files in a directory.</summary>
-internal interface IFolderScanner
+public interface IFolderScanner
 {
     /// <summary>
     /// Enumerates file metadata in an arbitrary order. Only enumerating does I/O, so the caller
@@ -19,7 +19,7 @@ internal interface IFolderScanner
 }
 
 // Takes a span so that the files of a large tree that are not images cost no allocation.
-internal sealed class FolderScanner(Func<ReadOnlySpan<char>, bool> isProbablySupported) : IFolderScanner
+public sealed class FolderScanner(Func<ReadOnlySpan<char>, bool> isProbablySupported) : IFolderScanner
 {
     // Hidden and system folders hold things like the recycle bin and version control internals,
     // and following links into other trees could loop.

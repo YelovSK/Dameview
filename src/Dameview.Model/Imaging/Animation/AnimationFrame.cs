@@ -1,13 +1,13 @@
 namespace Dameview.Imaging.Animation;
 
 /// <summary>A decoded animation frame and the time it should remain displayed.</summary>
-internal sealed record AnimationFrame(DecodedImage Image, TimeSpan Duration);
+public sealed record AnimationFrame(DecodedImage Image, TimeSpan Duration);
 
 /// <summary>
 /// A progressively decoded animation. Frames stream in order, looping forever, until the whole
 /// loop is held in memory; from then on any frame can be read.
 /// </summary>
-internal interface IAnimationSession : IDisposable
+public interface IAnimationSession : IDisposable
 {
     /// <summary>The first frame, available before background decoding completes.</summary>
     public AnimationFrame FirstFrame { get; }
