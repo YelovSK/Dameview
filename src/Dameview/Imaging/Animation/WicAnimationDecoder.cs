@@ -14,10 +14,15 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
 
     protected abstract int ReadLoopCount(IWICBitmapDecoder decoder);
 
+    /// <summary>Decodes the frames in order, starting over after the last one, forever.</summary>
+    /// <param name="allocate">
+    /// Provides the array for a frame's pixels, given its length. It may hold an older frame.
+    /// </param>
     protected abstract IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
         IWICBitmapDecoder decoder,
-        WicColorConversion color);
+        WicColorConversion color,
+        Func<int, byte[]> allocate);
 
     protected static int ReadLoopCount(IWICBitmapDecoder decoder, string query)
     {
@@ -41,6 +46,9 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
 
         private readonly object _sync = new();
         private readonly Queue<AnimationFrame> _frames = new(QueueCapacity);
+        private readonly Stack<byte[]> _spareBuffers = new();
+        private AnimationFrame? _takenFrame;
+        private bool _holdsLoop;
         private AnimationFrame? _firstFrame;
         private AnimationFrame[]? _allFrames;
         private Exception? _startupError;
@@ -108,6 +116,12 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
             {
                 if (_frames.TryDequeue(out frame!))
                 {
+                    if (_takenFrame is not null && !_holdsLoop)
+                    {
+                        _spareBuffers.Push(_takenFrame.Image.Pixels);
+                    }
+
+                    _takenFrame = frame;
                     Monitor.Pulse(_sync);
                     return true;
                 }
@@ -151,19 +165,17 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                     color = WicColorConversion.ForFrame(factory, first);
                 }
 
-                using IEnumerator<AnimationFrame> firstLoop = format.DecodeFrames(factory, decoder, color).GetEnumerator();
-                if (!firstLoop.MoveNext())
-                {
-                    throw new InvalidDataException("The image contains no frames.");
-                }
-
-                AnimationFrame firstFrame = firstLoop.Current;
+                using IEnumerator<AnimationFrame> frames = format.DecodeFrames(factory, decoder, color, AllocatePixels).GetEnumerator();
+                frames.MoveNext();
+                AnimationFrame firstFrame = frames.Current;
                 int loopCount = frameCount > 1 ? format.ReadLoopCount(decoder) : 1;
                 lock (_sync)
                 {
                     _firstFrame = firstFrame;
                     FrameCount = frameCount;
                     LoopCount = loopCount;
+                    // Every decoder composes frames onto a canvas of the same size.
+                    _holdsLoop = (long)firstFrame.Image.Pixels.Length * frameCount <= frameCacheCapacityBytes;
                     if (frameCount == 1)
                     {
                         _allFrames = [firstFrame];
@@ -177,39 +189,22 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                     return;
                 }
 
-                // Every decoder composes frames onto a canvas of the same size.
-                List<AnimationFrame>? loop = (long)firstFrame.Image.Pixels.Length * frameCount <= frameCacheCapacityBytes
-                    ? [firstFrame]
-                    : null;
-                while (!Volatile.Read(ref _disposed) && firstLoop.MoveNext())
+                // Without room for the loop, this streams until the session is disposed.
+                List<AnimationFrame>? loop = _holdsLoop ? [firstFrame] : null;
+                while (loop?.Count != frameCount)
                 {
-                    loop?.Add(firstLoop.Current);
-                    if (!Enqueue(firstLoop.Current))
+                    frames.MoveNext();
+                    loop?.Add(frames.Current);
+                    if (!Enqueue(frames.Current))
                     {
                         return;
                     }
                 }
 
-                if (loop is not null)
+                lock (_sync)
                 {
-                    lock (_sync)
-                    {
-                        _allFrames = [.. loop];
-                        _frames.Clear();
-                    }
-
-                    return;
-                }
-
-                while (!Volatile.Read(ref _disposed))
-                {
-                    foreach (AnimationFrame frame in format.DecodeFrames(factory, decoder, color))
-                    {
-                        if (!Enqueue(frame))
-                        {
-                            return;
-                        }
-                    }
+                    _allFrames = [.. loop];
+                    _frames.Clear();
                 }
             }
             catch (Exception exception)
@@ -238,6 +233,16 @@ internal abstract class WicAnimationDecoder : IAnimatedImageDecoder
                 {
                     NativeMethods.UninitializeComApartment();
                 }
+            }
+        }
+
+        private byte[] AllocatePixels(int length)
+        {
+            lock (_sync)
+            {
+                return _spareBuffers.TryPop(out byte[]? spare) && spare.Length == length
+                    ? spare
+                    : GC.AllocateUninitializedArray<byte>(length);
             }
         }
 

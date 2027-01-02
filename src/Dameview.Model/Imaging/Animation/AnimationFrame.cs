@@ -27,7 +27,10 @@ public interface IAnimationSession : IDisposable
     /// <summary>The terminal decode error, if decoding failed.</summary>
     public Exception? Error { get; }
 
-    /// <summary>Attempts to take the next streamed frame without waiting.</summary>
+    /// <summary>
+    /// Attempts to take the next streamed frame without waiting. Its pixels are only valid until
+    /// the next frame is taken, which may reuse their memory.
+    /// </summary>
     /// <returns><see langword="false"/> when the frame is not decoded yet, decoding failed, or all frames are held.</returns>
     public bool TryGetNextFrame(out AnimationFrame frame);
 

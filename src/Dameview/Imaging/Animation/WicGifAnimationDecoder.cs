@@ -10,7 +10,8 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
         IWICBitmapDecoder decoder,
-        WicColorConversion color)
+        WicColorConversion color,
+        Func<int, byte[]> allocate)
     {
         using IWICMetadataQueryReader metadata = decoder.MetadataQueryReader;
         int width = MetadataUInt(metadata, "/logscrdesc/Width");
@@ -21,9 +22,16 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
         }
 
         byte[] canvas = new byte[DecodedImage.GetByteCount(width, height)];
-        for (int index = 0; index < decoder.FrameCount; index++)
+        // Frames are at most as large as the canvas, so one buffer holds any of them.
+        byte[] patch = GC.AllocateUninitializedArray<byte>(canvas.Length);
+        for (int index = 0; ; index = (index + 1) % (int)decoder.FrameCount)
         {
-            yield return DecodeFrame(factory, decoder, color, index, canvas, width, height);
+            if (index == 0)
+            {
+                Array.Clear(canvas);
+            }
+
+            yield return DecodeFrame(factory, decoder, color, index, canvas, patch, width, height, allocate);
         }
     }
 
@@ -33,13 +41,14 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
         WicColorConversion color,
         int index,
         byte[] canvas,
+        byte[] patch,
         int width,
-        int height)
+        int height,
+        Func<int, byte[]> allocate)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame((uint)index);
-        DecodedImage image = color.Decode(factory, frame);
-        int frameWidth = image.Width;
-        int frameHeight = image.Height;
+        int frameWidth = frame.Size.Width;
+        int frameHeight = frame.Size.Height;
 
         using IWICMetadataQueryReader metadata = frame.MetadataQueryReader;
         int left = MetadataUInt(metadata, "/imgdesc/Left");
@@ -50,21 +59,23 @@ internal sealed class WicGifAnimationDecoder : WicAnimationDecoder
             throw new InvalidDataException("A GIF frame lies outside the image canvas.");
         }
 
+        DecodedImage image = color.Decode(factory, frame, _ => patch);
+
         var disposal = (GifDisposal)MetadataUInt(metadata, "/grctlext/Disposal");
         bool hasTransparency = MetadataUInt(metadata, "/grctlext/TransparencyFlag") != 0;
         var delay = TimeSpan.FromSeconds(MetadataUInt(metadata, "/grctlext/Delay") / 100.0);
         var region = new CanvasRegion(width, left, top, frameWidth, frameHeight);
 
-        byte[] shown;
+        byte[] shown = allocate(canvas.Length);
         if (disposal == GifDisposal.RestorePrevious)
         {
-            shown = (byte[])canvas.Clone();
+            canvas.CopyTo(shown, 0);
             Paste(image, shown, region, hasTransparency);
         }
         else
         {
             Paste(image, canvas, region, hasTransparency);
-            shown = (byte[])canvas.Clone();
+            canvas.CopyTo(shown, 0);
             if (disposal == GifDisposal.RestoreBackground)
             {
                 Clear(canvas, region);

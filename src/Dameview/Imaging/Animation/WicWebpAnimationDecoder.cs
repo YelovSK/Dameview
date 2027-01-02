@@ -12,12 +12,13 @@ internal sealed class WicWebpAnimationDecoder : WicAnimationDecoder
     protected override IEnumerable<AnimationFrame> DecodeFrames(
         IWICImagingFactory2 factory,
         IWICBitmapDecoder decoder,
-        WicColorConversion color)
+        WicColorConversion color,
+        Func<int, byte[]> allocate)
     {
-        for (uint index = 0; index < decoder.FrameCount; index++)
+        for (uint index = 0; ; index = (index + 1) % decoder.FrameCount)
         {
             using IWICBitmapFrameDecode frame = decoder.GetFrame(index);
-            DecodedImage image = color.Decode(factory, frame);
+            DecodedImage image = color.Decode(factory, frame, allocate);
 
             int duration = 0;
             if (decoder.FrameCount > 1)

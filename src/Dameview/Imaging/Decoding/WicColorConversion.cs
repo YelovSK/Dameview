@@ -41,12 +41,12 @@ internal sealed class WicColorConversion
         return new WicColorConversion(matrix, matrix is null ? profile : null);
     }
 
-    internal DecodedImage Decode(IWICImagingFactory factory, IWICBitmapFrameDecode frame)
+    internal DecodedImage Decode(IWICImagingFactory factory, IWICBitmapFrameDecode frame, Func<int, byte[]> allocate)
     {
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         int stride = DecodedImage.GetStride(width);
-        byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(stride * height));
+        byte[] pixels = allocate(checked(stride * height));
         CopyPixels(factory, frame, stride, pixels);
         return new DecodedImage(width, height, stride, pixels);
     }

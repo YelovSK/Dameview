@@ -172,7 +172,8 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     private DecodedImage Decode(IWICBitmapDecoder decoder)
     {
         using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
-        return WicColorConversion.ForFrame(_factory, frame).Decode(_factory, frame);
+        return WicColorConversion.ForFrame(_factory, frame).Decode(
+            _factory, frame, static length => GC.AllocateUninitializedArray<byte>(length));
     }
 
     private static SafeFileHandle OpenFile(string path) => File.OpenHandle(
