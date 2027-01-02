@@ -146,10 +146,11 @@ internal sealed class FakeLoadContext(
 internal sealed class FakeRasterDecoder(
     Func<string, DecodedImage> decode,
     Func<string, ImageInfo>? getInfo = null,
-    IAnimatedImageDecoder? animationDecoder = null) : IRasterDecoder
+    IAnimatedImageDecoder? animationDecoder = null,
+    Func<IImageTileSource>? openTiles = null) : IRasterDecoder
 {
     public IOpenedImage Open(string path) =>
-        new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), animationDecoder, () => decode(path));
+        new OpenedImage(getInfo?.Invoke(path) ?? new ImageInfo(1, 1, 1), animationDecoder, () => decode(path), openTiles);
 
     public DecodedImageUpload DecodeThumbnail(string path, int maximumDimension, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
@@ -167,7 +168,8 @@ internal sealed class FakeRasterDecoder(
     private sealed class OpenedImage(
         ImageInfo info,
         IAnimatedImageDecoder? animationDecoder,
-        Func<DecodedImage> decode) : IOpenedImage
+        Func<DecodedImage> decode,
+        Func<IImageTileSource>? openTiles) : IOpenedImage
     {
         public ImageInfo Info => info;
 
@@ -183,25 +185,23 @@ internal sealed class FakeRasterDecoder(
             return upload;
         }
 
+        public IImageTileSource OpenTiles() =>
+            openTiles?.Invoke()
+                ?? throw new NotSupportedException("Tiled images are not configured for this test.");
+
         public void Dispose()
         {
         }
     }
 }
 
-internal sealed class FakeRasterCodec(
-    Func<IRasterDecoder> createDecoder,
-    Func<string, IImageTileSource>? openTiledImage = null) : IRasterCodec
+internal sealed class FakeRasterCodec(Func<IRasterDecoder> createDecoder) : IRasterCodec
 {
     public bool CanOpen(string path) => true;
 
     public IEnumerable<string> GetExtensions() => [];
 
     public IRasterDecoder CreateDecoder() => createDecoder();
-
-    public IImageTileSource OpenTiledImage(string path) =>
-        openTiledImage?.Invoke(path)
-            ?? throw new NotSupportedException("Tiled images are not configured for this test.");
 }
 
 internal sealed class FakeAnimatedImageDecoder(Func<string, IAnimationSession> open) : IAnimatedImageDecoder

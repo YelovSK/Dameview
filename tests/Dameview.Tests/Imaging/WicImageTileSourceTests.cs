@@ -20,11 +20,11 @@ public sealed class WicImageTileSourceTests
                 await source.CopyToAsync(destination);
             }
 
-            using IImageTileSource tiles = WicImageTileSource.Open(path);
-            using IImageTileDecoder tileDecoder = tiles.CreateTileDecoder();
             using var decoder = new WicDecoder();
-            DecodedImage fullImage = decoder.Decode(new MemoryStream(File.ReadAllBytes(path)));
             using WicDecoder.OpenedImage opened = decoder.Open(path);
+            using IImageTileSource tiles = opened.OpenTiles();
+            using IImageTileDecoder tileDecoder = tiles.CreateTileDecoder();
+            DecodedImage fullImage = decoder.Decode(new MemoryStream(File.ReadAllBytes(path)));
             using DecodedImageUpload upload = opened.DecodeUpload();
             Assert.AreEqual(fullImage.Width, upload.Width);
             Assert.AreEqual(fullImage.Height, upload.Height);

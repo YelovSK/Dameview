@@ -20,7 +20,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
     private readonly IWICImagingFactory2 _factory = new();
     private readonly int _maxInMemoryFileBytes = maxInMemoryFileBytes;
 
-    internal OpenedImage Open(string path) => new(this, OpenFile(path));
+    internal OpenedImage Open(string path) => new(this, path);
 
     // JPEGs store brightness and colour separately, usually with colour at a lower resolution.
     // Kept that way they take less than half the memory of BGRA. Null when WIC can't do that.
@@ -301,6 +301,7 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         private const int ReadFirstFileBytes = 4 * 1024 * 1024;
 
         private readonly WicDecoder _owner;
+        private readonly string _path;
         // Set when the image is decoded to separate planes instead of BGRA.
         private readonly SizeI? _chromaSize;
         private WicColorConversion? _color;
@@ -309,16 +310,17 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
         private IWICBitmapDecoder? _decoder;
         private IWICBitmapFrameDecode? _frame;
 
-        internal OpenedImage(WicDecoder owner, SafeFileHandle file)
+        internal OpenedImage(WicDecoder owner, string path)
         {
             _owner = owner;
-            _file = file;
+            _path = Path.GetFullPath(path);
+            _file = OpenFile(_path);
             try
             {
-                long length = RandomAccess.GetLength(file);
+                long length = RandomAccess.GetLength(_file);
                 if (length <= Math.Min(ReadFirstFileBytes, owner._maxInMemoryFileBytes))
                 {
-                    _inMemory = InMemoryFile.Read(owner._factory, file, (int)length, CancellationToken.None);
+                    _inMemory = InMemoryFile.Read(owner._factory, _file, (int)length, CancellationToken.None);
                     CloseFile();
                 }
 
@@ -376,6 +378,9 @@ internal sealed class WicDecoder(int maxInMemoryFileBytes = WicDecoder.DefaultMa
             _chromaSize is { } chroma
                 ? DecodePlanar(_frame!, chroma, cancellationToken)
                 : GetColor().DecodeUpload(_owner._factory, _frame!, cancellationToken, GetOrientation(_frame!));
+
+        public IImageTileSource OpenTiles() =>
+            WicImageTileSource.Create(_path, _owner._factory, _frame!, GetColor());
 
         private WicColorConversion GetColor() => _color ??= WicColorConversion.ForFrame(_owner._factory, _frame!);
 

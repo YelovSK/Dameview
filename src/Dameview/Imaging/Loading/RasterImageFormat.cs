@@ -44,7 +44,7 @@ internal sealed class RasterImageFormat(
                 return OpenAnimation(opened.AnimationDecoder!, path, context.CacheCapacityBytes / 2);
             case ImageRepresentationKind.Tiled:
                 Log.Debug("Image", $"Selected tiled representation for '{path}'.");
-                return new TiledImageRepresentation(codec.OpenTiledImage(path));
+                return new TiledImageRepresentation(opened.OpenTiles());
             default:
                 if (opened.ReadIntoMemory(cancellationToken))
                 {

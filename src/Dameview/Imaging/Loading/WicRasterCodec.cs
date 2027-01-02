@@ -14,6 +14,4 @@ internal sealed class WicRasterCodec : IRasterCodec
     }
 
     public IRasterDecoder CreateDecoder() => new WicDecoder();
-
-    public IImageTileSource OpenTiledImage(string path) => WicImageTileSource.Open(path);
 }

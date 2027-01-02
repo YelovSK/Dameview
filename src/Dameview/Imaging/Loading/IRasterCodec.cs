@@ -11,7 +11,4 @@ internal interface IRasterCodec
 
     /// <summary>Creates a decoder whose lifetime is owned by the caller.</summary>
     public IRasterDecoder CreateDecoder();
-
-    /// <summary>Opens a self-contained tiled source. The caller owns the returned source.</summary>
-    public IImageTileSource OpenTiledImage(string path);
 }

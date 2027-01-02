@@ -36,22 +36,18 @@ internal sealed class WicImageTileSource : IImageTileSource
     public int TileSize => DefaultTileSize;
     public DecodedImageUpload Overview { get; }
 
-    internal static IImageTileSource Open(string path)
+    /// <param name="path">The file the frame is from, which each tile decoder opens for itself.</param>
+    internal static WicImageTileSource Create(
+        string path,
+        IWICImagingFactory2 factory,
+        IWICBitmapFrameDecode frame,
+        WicColorConversion color)
     {
-        string fullPath = Path.GetFullPath(path);
-        using var factory = new IWICImagingFactory2();
-        using IWICBitmapDecoder decoder = factory.CreateDecoderFromFileName(
-            fullPath,
-            FileAccess.Read,
-            DecodeOptions.CacheOnDemand);
-        using IWICBitmapFrameDecode frame = decoder.GetFrame(0);
-
         int width = frame.Size.Width;
         int height = frame.Size.Height;
         (int overviewWidth, int overviewHeight) = CalculateOverviewSize(width, height);
-        var color = WicColorConversion.ForFrame(factory, frame);
         DecodedImageUpload overview = DecodeSource(factory, frame, color, overviewWidth, overviewHeight);
-        return new WicImageTileSource(fullPath, width, height, WicDecoder.GetOrientation(frame), color, overview);
+        return new WicImageTileSource(path, width, height, WicDecoder.GetOrientation(frame), color, overview);
     }
 
     public IImageTileDecoder CreateTileDecoder()

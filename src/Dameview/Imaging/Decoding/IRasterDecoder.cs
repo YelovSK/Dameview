@@ -31,4 +31,7 @@ internal interface IOpenedImage : IDisposable
     public bool ReadIntoMemory(CancellationToken cancellationToken = default);
 
     public DecodedImageUpload DecodeUpload(CancellationToken cancellationToken = default);
+
+    /// <summary>The returned source is the caller's and outlives this object.</summary>
+    public IImageTileSource OpenTiles();
 }

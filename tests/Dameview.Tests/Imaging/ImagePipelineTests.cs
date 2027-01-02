@@ -278,8 +278,8 @@ public sealed class ImagePipelineTests
                         decoded.Enqueue(path);
                         return FakeRasterDecoder.CreateImage();
                     },
-                    path => path == "large" ? new ImageInfo(20_000, 10_000, 1) : new ImageInfo(1, 1, 1)),
-                openTiledImage: _ => throw new AssertFailedException("Opened a tiled image for a preload.")),
+                    path => path == "large" ? new ImageInfo(20_000, 10_000, 1) : new ImageInfo(1, 1, 1),
+                    openTiles: () => throw new AssertFailedException("Opened a tiled image for a preload."))),
             PipelineHarness.TestPolicy), isOnlineOnly: _ => false);
         using var harness = new PipelineHarness(source);
         var delivered = new List<ImageLoadResult>();

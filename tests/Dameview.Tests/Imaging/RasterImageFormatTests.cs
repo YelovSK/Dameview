@@ -20,8 +20,8 @@ public sealed class RasterImageFormatTests
                         return FakeRasterDecoder.CreateImage();
                     },
                     _ => new ImageInfo(20_000, 10_000, 1),
-                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Static image opened as animation."))),
-                _ => tiles),
+                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Static image opened as animation.")),
+                    () => tiles)),
             PipelineHarness.TestPolicy);
 
         LoadedImage? image = Load(format, "large.png", new FakeLoadContext());
@@ -59,8 +59,8 @@ public sealed class RasterImageFormatTests
                 () => new FakeRasterDecoder(
                     _ => throw new AssertFailedException("Decoded a skipped image."),
                     _ => new ImageInfo(width, height, frames),
-                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Opened a skipped animation."))),
-                _ => throw new AssertFailedException("Opened a skipped tiled image.")),
+                    new FakeAnimatedImageDecoder(_ => throw new AssertFailedException("Opened a skipped animation.")),
+                    () => throw new AssertFailedException("Opened a skipped tiled image."))),
             PipelineHarness.TestPolicy);
 
         Assert.IsNull(Load(format, "image", context));
