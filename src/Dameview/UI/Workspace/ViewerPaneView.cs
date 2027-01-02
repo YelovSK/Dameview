@@ -51,13 +51,12 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         ImageDetailsReader detailsReader,
         Action<string, string> copyDetail)
     {
-        void Run(Command command, ViewerTab target) => commands.Execute(command, CommandContext.For(target));
+        void Run(Command command, ViewerSession target) => commands.Execute(command, CommandContext.For(target));
 
         Pane = pane;
         _options = options;
         _detailsReader = detailsReader;
-        ViewerTab tab = pane.ActiveTab;
-        ViewerSession session = tab.Session;
+        ViewerSession session = pane.ActiveTab;
         _state = session.State;
         _fileName = Path.GetFileName(_state.RequestedPath) ?? string.Empty;
         _imagePanel = new ImagePanel(
@@ -172,11 +171,10 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
 
     internal RectangleF GetImageBoundsRelativeTo(UiElement ancestor) => _imagePanel.GetBoundsRelativeTo(ancestor);
 
-    internal void BindTab(ViewerTab tab)
+    internal void BindTab(ViewerSession tab)
     {
         Root?.CancelPointerWithin(_contentOverlay);
-        ViewerSession session = tab.Session;
-        _imagePanel.Bind(session.Viewport, session.Animator);
+        _imagePanel.Bind(tab.Viewport, tab.Animator);
     }
 
     internal void ApplyState(ViewerSessionState state)
@@ -245,7 +243,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
     internal void RefreshFromModel()
     {
         UpdateStatus();
-        _toolbarPanel.SetViewportMode(Pane.ActiveSession.Viewport.Mode);
+        _toolbarPanel.SetViewportMode(Pane.ActiveTab.Viewport.Mode);
         UpdateChromeVisibility();
     }
 
@@ -267,7 +265,7 @@ internal sealed class ViewerPaneView : UiElement, IDisposable
         }
 
         SizeF imageSize = HasImage ? _imagePanel.ImageSize : SizeF.Empty;
-        AnimatedImagePlayer? animation = Pane.ActiveSession.Animation;
+        AnimatedImagePlayer? animation = Pane.ActiveTab.Animation;
         _statusPanel.SetStatus(new ViewerStatus(
             _fileName,
             (int)imageSize.Width,

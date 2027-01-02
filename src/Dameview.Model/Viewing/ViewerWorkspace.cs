@@ -6,7 +6,7 @@ internal sealed class ViewerWorkspace : IDisposable
 {
     private const int ClosedTabLimit = 10;
 
-    private readonly Func<ViewerTab> _createTab;
+    private readonly Func<ViewerSession> _createTab;
     private readonly List<ClosedTab> _closedTabs = [];
     private readonly List<ImageViewport> _shownViewports = [];
     // How the workspace looked when the operation under way began.
@@ -14,7 +14,7 @@ internal sealed class ViewerWorkspace : IDisposable
     private ViewportSync? _viewportSync;
     private ViewerSessionOptions _sessionOptions = new();
 
-    internal ViewerWorkspace(Func<ViewerTab> createTab)
+    internal ViewerWorkspace(Func<ViewerSession> createTab)
     {
         _createTab = createTab;
         ActivePane = new ViewerPane(CreateTab());
@@ -35,15 +35,13 @@ internal sealed class ViewerWorkspace : IDisposable
     internal bool AutoBalancePanes { get; set; }
 
     /// <summary>Every session in the workspace, including the tabs that are not active.</summary>
-    internal IEnumerable<ViewerSession> Sessions =>
-        Root.Panes.SelectMany(pane => pane.Tabs).Select(tab => tab.Session);
+    internal IEnumerable<ViewerSession> Sessions => Root.Panes.SelectMany(pane => pane.Tabs);
 
     internal bool IsSplit => Root is not ViewerPane;
     internal bool IsViewportSynced => _viewportSync is not null;
     internal bool HasClosedTabs => _closedTabs.Count > 0;
 
-    internal ViewerTab ActiveTab => ActivePane.ActiveTab;
-    internal ViewerSession ActiveSession => ActivePane.ActiveSession;
+    internal ViewerSession ActiveTab => ActivePane.ActiveTab;
 
     internal void ToggleViewportSync()
     {
@@ -70,11 +68,11 @@ internal sealed class ViewerWorkspace : IDisposable
 
         _shownViewports.Clear();
         CollectShownViewports(Root, _shownViewports);
-        _viewportSync.Sync(_shownViewports, ActiveSession.Viewport);
+        _viewportSync.Sync(_shownViewports, ActiveTab.Viewport);
     }
 
-    internal void OpenImage(string path) => ActiveSession.OpenImage(path);
-    internal void SelectImage(string path) => ActiveSession.SelectImage(path);
+    internal void OpenImage(string path) => ActiveTab.OpenImage(path);
+    internal void SelectImage(string path) => ActiveTab.SelectImage(path);
 
     internal void OpenImageInNewTab(string path)
     {
@@ -98,13 +96,13 @@ internal sealed class ViewerWorkspace : IDisposable
         return opened;
     }
 
-    internal ViewerTab OpenImageInNewTab(string path, WorkspaceDropTarget target)
+    internal ViewerSession OpenImageInNewTab(string path, WorkspaceDropTarget target)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         EnsureContains(target.Pane);
         EnsureInsertable(target);
         using EditScope edit = Edit();
-        ViewerTab tab = CreateTab(path);
+        ViewerSession tab = CreateTab(path);
         switch (target)
         {
             case WorkspaceTabDropTarget tabTarget:
@@ -121,7 +119,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    internal bool MoveTab(ViewerPane sourcePane, ViewerTab tab, WorkspaceDropTarget target)
+    internal bool MoveTab(ViewerPane sourcePane, ViewerSession tab, WorkspaceDropTarget target)
     {
         EnsureContains(sourcePane);
         EnsureContains(target.Pane);
@@ -158,26 +156,26 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    internal ViewerPane PaneOf(ViewerTab tab) =>
+    internal ViewerPane PaneOf(ViewerSession tab) =>
         Root.Panes.FirstOrDefault(pane => pane.Tabs.Contains(tab))
         ?? throw new ArgumentException("The tab is not in the workspace.", nameof(tab));
 
-    internal void DuplicateTab(ViewerTab tab)
+    internal void DuplicateTab(ViewerSession tab)
     {
         ViewerPane pane = PaneOf(tab);
-        ViewerSessionState state = tab.Session.State;
-        ViewerTab copy = CreateTab();
+        ViewerSessionState state = tab.State;
+        ViewerSession copy = CreateTab();
         if (state.FlattensFolder)
         {
-            copy.Session.ToggleFlattenFolder();
+            copy.ToggleFlattenFolder();
         }
 
         if (state.RequestedPath is { } path)
         {
-            copy.Session.OpenImage(path);
+            copy.OpenImage(path);
         }
 
-        copy.Session.SetNameFilter(state.NameFilter);
+        copy.SetNameFilter(state.NameFilter);
 
         using EditScope edit = Edit();
         pane.InsertTab(copy, pane.Count, select: true);
@@ -201,7 +199,7 @@ internal sealed class ViewerWorkspace : IDisposable
     {
         EnsureContains(pane);
         using EditScope edit = Edit();
-        string? path = pane.Tabs[index].Session.State.RequestedPath;
+        string? path = pane.Tabs[index].State.RequestedPath;
         // A pane refuses to close its last tab, so the pane goes instead and takes the tab with it.
         bool closed = pane.CloseTab(index);
         Remember(closed ? pane : null, index, path);
@@ -235,7 +233,7 @@ internal sealed class ViewerWorkspace : IDisposable
             ? WorkspacePaneDropSide.Right
             : WorkspacePaneDropSide.Bottom;
         using EditScope edit = Edit();
-        return SplitPane(pane, side, CreateTab(pane.ActiveSession.State.RequestedPath));
+        return SplitPane(pane, side, CreateTab(pane.ActiveTab.State.RequestedPath));
     }
 
     internal void BalancePanes()
@@ -250,8 +248,8 @@ internal sealed class ViewerWorkspace : IDisposable
         WorkspaceNode optimized = PaneLayoutOptimizer.Optimize(
             Root,
             area,
-            static pane => pane.ActiveSession.State.DisplayedImage is not null
-                ? pane.ActiveSession.Viewport.ImageSize
+            static pane => pane.ActiveTab.State.DisplayedImage is not null
+                ? pane.ActiveTab.Viewport.ImageSize
                 : SizeF.Empty);
 
         // The same splits keep their identity, which the view's panels are keyed by.
@@ -356,21 +354,20 @@ internal sealed class ViewerWorkspace : IDisposable
         }
     }
 
-    private ViewerTab CreateTab(string? path = null)
+    private ViewerSession CreateTab(string? path = null)
     {
-        ViewerTab tab = _createTab();
-        ViewerSession session = tab.Session;
-        session.Animator.Steered += () => _viewportSync?.Lead(session.Viewport);
-        session.ApplyOptions(_sessionOptions);
+        ViewerSession tab = _createTab();
+        tab.Animator.Steered += () => _viewportSync?.Lead(tab.Viewport);
+        tab.ApplyOptions(_sessionOptions);
         if (path is not null)
         {
-            session.OpenImage(path);
+            tab.OpenImage(path);
         }
 
         return tab;
     }
 
-    private ViewerPane SplitPane(ViewerPane pane, WorkspacePaneDropSide side, ViewerTab initialTab)
+    private ViewerPane SplitPane(ViewerPane pane, WorkspacePaneDropSide side, ViewerSession initialTab)
     {
         (WorkspaceSplitOrientation orientation, bool newPaneFirst) = GetSplitPlacement(side);
         var newPane = new ViewerPane(initialTab);
@@ -386,7 +383,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
     private void MoveTabBetweenPanes(
         ViewerPane sourcePane,
-        ViewerTab tab,
+        ViewerSession tab,
         ViewerPane targetPane,
         int insertionIndex)
     {
@@ -401,9 +398,9 @@ internal sealed class ViewerWorkspace : IDisposable
     }
 
     // An empty pane's blank tab is only a placeholder, so a tab dropped into the pane replaces it.
-    private static void InsertDroppedTab(ViewerPane pane, ViewerTab tab, int insertionIndex)
+    private static void InsertDroppedTab(ViewerPane pane, ViewerSession tab, int insertionIndex)
     {
-        ViewerTab? placeholder = pane.IsEmpty ? pane.ActiveTab : null;
+        ViewerSession? placeholder = pane.IsEmpty ? pane.ActiveTab : null;
         pane.InsertTab(tab, insertionIndex, select: true);
         if (placeholder is not null)
         {
@@ -414,7 +411,7 @@ internal sealed class ViewerWorkspace : IDisposable
 
     private void MoveTabToNewPane(
         ViewerPane sourcePane,
-        ViewerTab tab,
+        ViewerSession tab,
         ViewerPane targetPane,
         WorkspacePaneDropSide side)
     {
@@ -478,7 +475,7 @@ internal sealed class ViewerWorkspace : IDisposable
     private void AttachPane(ViewerPane pane)
     {
         // A removed pane stays readable until its removal is reported, but is no longer shown.
-        pane.ActiveSessionStateChanged += () =>
+        pane.ActiveTabStateChanged += () =>
         {
             if (Root.Panes.Contains(pane))
             {
@@ -604,7 +601,7 @@ internal sealed class ViewerWorkspace : IDisposable
         }
         else if (node is ViewerPane pane)
         {
-            viewports.Add(pane.ActiveSession.Viewport);
+            viewports.Add(pane.ActiveTab.Viewport);
         }
     }
 

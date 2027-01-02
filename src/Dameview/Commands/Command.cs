@@ -15,12 +15,12 @@ internal enum CommandScope
 /// Shortcuts and the command palette aim at the active tab, while a context menu aims at whatever
 /// was clicked. It holds targets only; what a command works through comes from its host.
 /// </remarks>
-internal sealed record CommandContext(ViewerTab? Tab, string? ImagePath, PointF? Anchor = null)
+internal sealed record CommandContext(ViewerSession? Tab, string? ImagePath, PointF? Anchor = null)
 {
     /// <summary>A tab and the image it shows.</summary>
     /// <param name="anchor">Where zooming centers, in the tab's viewport pixels.</param>
-    internal static CommandContext For(ViewerTab tab, PointF? anchor = null) =>
-        new(tab, tab.Session.State.DisplayedImage?.Path, anchor);
+    internal static CommandContext For(ViewerSession tab, PointF? anchor = null) =>
+        new(tab, tab.State.DisplayedImage?.Path, anchor);
 
     /// <summary>An image file that no tab needs to be showing, such as a gallery item.</summary>
     internal static CommandContext ForFile(string path) => new(null, path);
@@ -94,8 +94,8 @@ internal sealed class Command
         string id,
         string label,
         CommandScope scope,
-        Action<ICommandHost, ViewerTab> execute,
-        Func<ViewerTab, bool>? canExecute = null,
+        Action<ICommandHost, ViewerSession> execute,
+        Func<ViewerSession, bool>? canExecute = null,
         ViewerCommandShortcut[]? shortcuts = null,
         bool repeatsWhileHeld = true) =>
         ForTab(id, label, scope, (host, tab, _) => execute(host, tab), canExecute, shortcuts, repeatsWhileHeld);
@@ -105,8 +105,8 @@ internal sealed class Command
         string id,
         string label,
         CommandScope scope,
-        Action<ICommandHost, ViewerTab, PointF> execute,
-        Func<ViewerTab, bool>? canExecute = null,
+        Action<ICommandHost, ViewerSession, PointF> execute,
+        Func<ViewerSession, bool>? canExecute = null,
         ViewerCommandShortcut[]? shortcuts = null,
         bool repeatsWhileHeld = true) =>
         new(
@@ -118,7 +118,7 @@ internal sealed class Command
             (host, context) => execute(
                 host,
                 context.Tab!,
-                context.Anchor ?? context.Tab!.Session.Viewport.ViewportCenter),
+                context.Anchor ?? context.Tab!.Viewport.ViewportCenter),
             repeatsWhileHeld);
 
     internal static Command ForImage(

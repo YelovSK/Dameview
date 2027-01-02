@@ -112,7 +112,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
             workspace.OpenImageInNewTab,
             () => app.Execute(AppCommands.ToggleFlattenFolder, app.ActiveContext),
             button => _contextMenus.ShowSortMenu(workspace.ActiveTab, button),
-            filter => workspace.ActiveTab.Session.SetNameFilter(filter),
+            filter => workspace.ActiveTab.SetNameFilter(filter),
             _dragController.HandleGalleryPointer,
             (grid, path, point) => _contextMenus.ShowForGalleryItem(path, grid, point));
         _splitView = new SplitView(
@@ -273,7 +273,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     private void HandleSessionStateChanged(ViewerPane pane)
     {
-        PaneView(pane).ApplyState(pane.ActiveSession.State);
+        PaneView(pane).ApplyState(pane.ActiveTab.State);
         if (ReferenceEquals(pane, _workspace.ActivePane))
         {
             ApplyActivePaneState();
@@ -350,7 +350,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     internal void CenterGallerySelection() => _galleryPanel.CenterSelection();
 
     internal bool CanFocusGalleryFilter =>
-        ChromeVisible && ShouldShowGallery(_workspace.ActiveSession.State);
+        ChromeVisible && ShouldShowGallery(_workspace.ActiveTab.State);
 
     internal void FocusGalleryFilter()
     {
@@ -618,7 +618,7 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     private void ApplyActivePaneState()
     {
-        ViewerSessionState state = _workspace.ActiveSession.State;
+        ViewerSessionState state = _workspace.ActiveTab.State;
         _splitView.SecondPaneVisible = ChromeVisible && _galleryEnabled && ShouldShowGallery(state);
         _galleryPanel.ApplyState(_workspace.ActiveTab, state);
         ApplyTitleBar();
@@ -687,11 +687,11 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
 }
 
-internal readonly record struct ViewerTabInfo(ViewerTab Tab, string Label, string? ImagePath)
+internal readonly record struct ViewerTabInfo(ViewerSession Tab, string Label, string? ImagePath)
 {
-    internal static ViewerTabInfo For(ViewerTab tab)
+    internal static ViewerTabInfo For(ViewerSession tab)
     {
-        string? path = tab.Session.State.RequestedPath;
+        string? path = tab.State.RequestedPath;
         return new ViewerTabInfo(tab, Path.GetFileName(path) ?? "New tab", path);
     }
 }

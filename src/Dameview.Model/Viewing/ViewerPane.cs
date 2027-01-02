@@ -4,15 +4,15 @@ namespace Dameview.Viewing;
 // workspace, once a whole workspace operation is done.
 internal sealed class ViewerPane : WorkspaceNode, IDisposable
 {
-    private readonly List<ViewerTab> _tabs = [];
-    private readonly Dictionary<ViewerTab, Action> _sessionChangedHandlers = [];
+    private readonly List<ViewerSession> _tabs = [];
+    private readonly Dictionary<ViewerSession, Action> _sessionChangedHandlers = [];
 
-    internal ViewerPane(ViewerTab initialTab)
+    internal ViewerPane(ViewerSession initialTab)
     {
         AddTab(initialTab);
     }
 
-    internal event Action? ActiveSessionStateChanged;
+    internal event Action? ActiveTabStateChanged;
     internal event Action? TabPathChanged;
 
     /// <summary>Goes up whenever the tabs are added, removed, moved or selected, or a tab opens a different path.</summary>
@@ -20,17 +20,16 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
 
     internal int Count => _tabs.Count;
     internal int ActiveIndex { get; private set; }
-    internal IReadOnlyList<ViewerTab> Tabs => _tabs;
-    internal ViewerTab ActiveTab => _tabs[ActiveIndex];
-    internal ViewerSession ActiveSession => ActiveTab.Session;
+    internal IReadOnlyList<ViewerSession> Tabs => _tabs;
+    internal ViewerSession ActiveTab => _tabs[ActiveIndex];
     internal override IEnumerable<ViewerPane> Panes => [this];
     internal override ViewerPane FirstPane => this;
 
-    internal int IndexOf(ViewerTab tab) => _tabs.IndexOf(tab);
+    internal int IndexOf(ViewerSession tab) => _tabs.IndexOf(tab);
     /// <summary>Whether the pane holds nothing but a tab that never opened an image.</summary>
-    internal bool IsEmpty => Count == 1 && ActiveSession.State.RequestedPath is null;
+    internal bool IsEmpty => Count == 1 && ActiveTab.State.RequestedPath is null;
 
-    internal void AddTab(ViewerTab tab)
+    internal void AddTab(ViewerSession tab)
     {
         ArgumentNullException.ThrowIfNull(tab);
         AttachTab(tab);
@@ -38,11 +37,11 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
         Revision++;
     }
 
-    internal void InsertTab(ViewerTab tab, int index, bool select)
+    internal void InsertTab(ViewerSession tab, int index, bool select)
     {
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_tabs.Count);
-        ViewerTab activeTab = ActiveTab;
+        ViewerSession activeTab = ActiveTab;
         AttachTab(tab);
         _tabs.Insert(index, tab);
         ActiveIndex = select ? index : _tabs.IndexOf(activeTab);
@@ -50,7 +49,7 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
     }
 
     /// <remarks>Detaching the last tab leaves the pane empty, which only its removal may follow.</remarks>
-    internal ViewerTab DetachTab(ViewerTab tab)
+    internal ViewerSession DetachTab(ViewerSession tab)
     {
         ArgumentNullException.ThrowIfNull(tab);
         int index = _tabs.IndexOf(tab);
@@ -59,7 +58,7 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
             throw new ArgumentException("The tab does not belong to this pane.", nameof(tab));
         }
 
-        ViewerTab activeTab = ActiveTab;
+        ViewerSession activeTab = ActiveTab;
         UnsubscribeTab(tab);
         _tabs.RemoveAt(index);
         if (_tabs.Count > 0)
@@ -73,7 +72,7 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
     }
 
     /// <param name="insertionIndex">Where the tab goes among the pane's other tabs, which is also where it ends up.</param>
-    internal void MoveTab(ViewerTab tab, int insertionIndex)
+    internal void MoveTab(ViewerSession tab, int insertionIndex)
     {
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)insertionIndex, (uint)_tabs.Count);
@@ -88,7 +87,7 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
             return;
         }
 
-        ViewerTab activeTab = ActiveTab;
+        ViewerSession activeTab = ActiveTab;
         _tabs.RemoveAt(sourceIndex);
         _tabs.Insert(insertionIndex, tab);
         ActiveIndex = _tabs.IndexOf(activeTab);
@@ -125,14 +124,14 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
             return false;
         }
 
-        ViewerTab closing = DetachTab(_tabs[index]);
+        ViewerSession closing = DetachTab(_tabs[index]);
         closing.Dispose();
         return true;
     }
 
     public void Dispose()
     {
-        foreach (ViewerTab tab in _tabs)
+        foreach (ViewerSession tab in _tabs)
         {
             UnsubscribeTab(tab);
             tab.Dispose();
@@ -141,17 +140,17 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
         _tabs.Clear();
     }
 
-    private void AttachTab(ViewerTab tab)
+    private void AttachTab(ViewerSession tab)
     {
-        string? listedPath = tab.Session.State.RequestedPath;
+        string? listedPath = tab.State.RequestedPath;
         Action handler = () =>
         {
             if (ReferenceEquals(tab, ActiveTab))
             {
-                ActiveSessionStateChanged?.Invoke();
+                ActiveTabStateChanged?.Invoke();
             }
 
-            string? path = tab.Session.State.RequestedPath;
+            string? path = tab.State.RequestedPath;
             if (path != listedPath)
             {
                 listedPath = path;
@@ -160,13 +159,13 @@ internal sealed class ViewerPane : WorkspaceNode, IDisposable
             }
         };
         _sessionChangedHandlers.Add(tab, handler);
-        tab.Session.StateChanged += handler;
+        tab.StateChanged += handler;
     }
 
-    private void UnsubscribeTab(ViewerTab tab)
+    private void UnsubscribeTab(ViewerSession tab)
     {
         Action handler = _sessionChangedHandlers[tab];
-        tab.Session.StateChanged -= handler;
+        tab.StateChanged -= handler;
         _sessionChangedHandlers.Remove(tab);
     }
 }

@@ -15,6 +15,7 @@ internal sealed record ViewerSessionOptions(
     double ZoomStep = ImageViewport.DefaultZoomStep,
     int PreloadAhead = 1);
 
+/// <summary>What one tab shows: an image, the folder it is browsed in, and the view of it.</summary>
 // Owner-thread confined. The monitor and loader deliver their results on this thread.
 // The session owns its monitor, loader, and the representation attached to its
 // currently displayed image.
@@ -46,6 +47,7 @@ internal sealed class ViewerSession : IDisposable
     }
 
     internal event Action? StateChanged;
+    internal event Action<ViewerSession>? Disposed;
     internal ViewerSessionState State { get; private set; } =
         new(null, null, new LoadStatus.Idle(), FolderListing.Empty);
     internal ImageViewport Viewport { get; }
@@ -283,6 +285,8 @@ internal sealed class ViewerSession : IDisposable
         State.DisplayedImage?.Dispose();
         _imageLoader.Dispose();
         _folderMonitor.Dispose();
+        Disposed?.Invoke(this);
+        Disposed = null;
     }
 
     private void HandleFolderUpdated(FolderUpdate update)

@@ -80,7 +80,7 @@ internal sealed class GalleryPanel : UiElement, IDisposable
         }));
     }
 
-    internal void ApplyState(ViewerTab tab, ViewerSessionState session)
+    internal void ApplyState(ViewerSession tab, ViewerSessionState session)
     {
         _grid.ApplyState(tab, session.Folder);
         _noMatches.IsVisible = session.Folder.Entries.Length == 0 && session.NameFilter.Length > 0;

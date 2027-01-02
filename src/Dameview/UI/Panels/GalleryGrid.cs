@@ -35,7 +35,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
     // A scratch buffer, empty between calls. It is a field only so that refreshing on every
     // scrolled frame reuses its capacity instead of allocating a set per frame.
     private readonly HashSet<string> _visiblePaths = [with(StringComparer.OrdinalIgnoreCase)];
-    private readonly Dictionary<ViewerTab, GalleryGridState> _tabStates = [];
+    private readonly Dictionary<ViewerSession, GalleryGridState> _tabStates = [];
     private GalleryGridState _state = new();
     private GalleryThumbnailSize _thumbnailSize = GalleryThumbnailSize.Medium;
     private UiOrientation _orientation = UiOrientation.Vertical;
@@ -68,7 +68,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
     private GalleryLayout Layout => new(Bounds.Size, _orientation, _thumbnailSize, _state.Entries.Length);
 
     /// <param name="tab">The active tab, whose gallery keeps its own scroll position.</param>
-    internal void ApplyState(ViewerTab tab, FolderListing folder)
+    internal void ApplyState(ViewerSession tab, FolderListing folder)
     {
         GalleryGridState state = GetTabState(tab);
         int selectedIndex = folder.CurrentPosition ?? -1;
@@ -241,7 +241,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
 
     public void Dispose()
     {
-        foreach (ViewerTab tab in _tabStates.Keys)
+        foreach (ViewerSession tab in _tabStates.Keys)
         {
             tab.Disposed -= HandleTabDisposed;
         }
@@ -250,7 +250,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
         ClearSlots();
     }
 
-    private GalleryGridState GetTabState(ViewerTab tab)
+    private GalleryGridState GetTabState(ViewerSession tab)
     {
         if (!_tabStates.TryGetValue(tab, out GalleryGridState? state))
         {
@@ -262,7 +262,7 @@ internal sealed class GalleryGrid : UiElement, IDisposable
         return state;
     }
 
-    private void HandleTabDisposed(ViewerTab tab) => _tabStates.Remove(tab);
+    private void HandleTabDisposed(ViewerSession tab) => _tabStates.Remove(tab);
 
     protected override bool UpdateCore(in UiUpdateContext context)
     {

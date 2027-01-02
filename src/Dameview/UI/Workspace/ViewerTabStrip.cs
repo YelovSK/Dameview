@@ -25,9 +25,9 @@ internal sealed class ViewerTabStrip : UiElement
     private readonly TabViewport _viewport;
     private readonly Button _addButton;
     private readonly Action<int> _selectionChanged;
-    private readonly Action<ViewerTab> _closeRequested;
+    private readonly Action<ViewerSession> _closeRequested;
     private readonly UiDragGesture _drag;
-    private readonly Action<ViewerTab, UiElement, PointF>? _contextMenuRequested;
+    private readonly Action<ViewerSession, UiElement, PointF>? _contextMenuRequested;
     private readonly ScrollOffsetController _scrollOffset = new();
     private readonly AnimatedFloat _drawnTabWidth;
     // How far the highlight is from the selected tab, in tabs.
@@ -40,7 +40,7 @@ internal sealed class ViewerTabStrip : UiElement
     private int _selectedIndex;
     private TabGrab? _pressed;
     private float _viewportWidth = -1.0f;
-    private ViewerTab? _draggedTab;
+    private ViewerSession? _draggedTab;
     private int _draggedIndex = -1;
     private (float X, float GrabOffset)? _dropPointer;
 
@@ -48,10 +48,10 @@ internal sealed class ViewerTabStrip : UiElement
         IReadOnlyList<ViewerTabInfo> tabs,
         int selectedIndex,
         Action<int> selectionChanged,
-        Action<ViewerTab> closeRequested,
+        Action<ViewerSession> closeRequested,
         Action addRequested,
         Action<TabGrab, UiDragEvent>? dragPointer = null,
-        Action<ViewerTab, UiElement, PointF>? contextMenuRequested = null)
+        Action<ViewerSession, UiElement, PointF>? contextMenuRequested = null)
     {
         _selectionChanged = selectionChanged;
         _closeRequested = closeRequested;
@@ -101,7 +101,7 @@ internal sealed class ViewerTabStrip : UiElement
     /// Where across the strip the pointer is, and where across the dragged tab it holds it, from 0 at its left edge to 1 at its right.
     /// Null while the drag is elsewhere.
     /// </param>
-    internal void ShowDrag(ViewerTab? dragged, (float X, float GrabOffset)? pointer)
+    internal void ShowDrag(ViewerSession? dragged, (float X, float GrabOffset)? pointer)
     {
         bool draggedTabChanged = !ReferenceEquals(_draggedTab, dragged);
         bool gapChanged = _dropPointer.HasValue != pointer.HasValue;
@@ -136,7 +136,7 @@ internal sealed class ViewerTabStrip : UiElement
     }
 
     /// <summary>Animates a tab into its slot from where it was dropped.</summary>
-    internal void PlaceTab(ViewerTab tab, float x)
+    internal void PlaceTab(ViewerSession tab, float x)
     {
         int index = IndexOf(tab);
         if (index < 0)
@@ -152,7 +152,7 @@ internal sealed class ViewerTabStrip : UiElement
         }
     }
 
-    internal RectangleF? GetTabBounds(ViewerTab tab)
+    internal RectangleF? GetTabBounds(ViewerSession tab)
     {
         int index = IndexOf(tab);
         return index >= 0 ? _tabs[index].GetBoundsRelativeTo(this) : null;
@@ -356,7 +356,7 @@ internal sealed class ViewerTabStrip : UiElement
         }
     }
 
-    private int IndexOf(ViewerTab? tab) => Array.FindIndex(_tabs, view => ReferenceEquals(view.Info.Tab, tab));
+    private int IndexOf(ViewerSession? tab) => Array.FindIndex(_tabs, view => ReferenceEquals(view.Info.Tab, tab));
 
     private void ReplaceTabs(IReadOnlyList<ViewerTabInfo> tabs)
     {

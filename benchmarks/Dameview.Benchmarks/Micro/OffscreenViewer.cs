@@ -45,11 +45,11 @@ internal sealed partial class OffscreenViewer : IDisposable
             _viewer.Context);
         var sorts = new FolderSortMemory();
         var preloadPause = new PreloadPause();
-        Workspace = new ViewerWorkspace(() => new ViewerTab(new ViewerSession(
+        Workspace = new ViewerWorkspace(() => new ViewerSession(
             new FolderNavigator(),
             sorts,
             new FolderMonitor(folderSources),
-            new ViewerImageLoader(_viewer.Pipeline, preloadPause))));
+            new ViewerImageLoader(_viewer.Pipeline, preloadPause)));
 
         ID2D1DeviceContext context = _viewer.DeviceContext;
         _target = context.CreateBitmap(new Vortice.Mathematics.SizeI(Window.Width, Window.Height), 0, 0, new BitmapProperties1(
@@ -136,7 +136,7 @@ internal sealed partial class OffscreenViewer : IDisposable
             Render(Window);
             _viewer.Pump(Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 200));
             if (!_viewer.Pipeline.IsIdle
-                || Workspace.Root.Panes.Any(pane => pane.ActiveSession.State.DisplayedImage is null))
+                || Workspace.Root.Panes.Any(pane => pane.ActiveTab.State.DisplayedImage is null))
             {
                 quietSince = Stopwatch.GetTimestamp();
             }

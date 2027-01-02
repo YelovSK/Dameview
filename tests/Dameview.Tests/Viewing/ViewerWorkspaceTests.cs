@@ -10,7 +10,7 @@ public sealed class ViewerWorkspaceTests
     public void NewTabKeepsTheExistingSessionActive()
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
-        ViewerSession first = workspace.ActiveSession;
+        ViewerSession first = workspace.ActiveTab;
         first.Viewport.SetViewportSize(new Size(800, 600));
         first.Viewport.SetImageSize(new Size(1600, 1200));
         first.Viewport.SetActualSizeAt(new PointF(400, 300), first.Viewport.ImageCenter);
@@ -18,12 +18,12 @@ public sealed class ViewerWorkspaceTests
         workspace.OpenImageInNewTab(@"C:\second\image.png");
 
         Assert.AreEqual(2, workspace.ActivePane.Count);
-        Assert.AreSame(first, workspace.ActiveSession);
-        Assert.AreEqual(@"C:\second\image.png", workspace.ActivePane.Tabs[1].Session.State.RequestedPath);
+        Assert.AreSame(first, workspace.ActiveTab);
+        Assert.AreEqual(@"C:\second\image.png", workspace.ActivePane.Tabs[1].State.RequestedPath);
 
         workspace.ActivePane.SelectRelativeTab(1);
 
-        Assert.AreSame(workspace.ActivePane.Tabs[1].Session, workspace.ActiveSession);
+        Assert.AreSame(workspace.ActivePane.Tabs[1], workspace.ActiveTab);
         workspace.ActivePane.SelectRelativeTab(-1);
         Assert.AreEqual(ViewportMode.ActualSize, first.Viewport.Mode);
     }
@@ -36,8 +36,8 @@ public sealed class ViewerWorkspaceTests
         workspace.ApplySessionOptions(new ViewerSessionOptions(ZoomStep: 1.35));
         workspace.OpenImageInNewTab(@"C:\second\image.png");
 
-        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[0].Session.Viewport.ZoomStep);
-        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[1].Session.Viewport.ZoomStep);
+        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[0].Viewport.ZoomStep);
+        Assert.AreEqual(1.35, workspace.ActivePane.Tabs[1].Viewport.ZoomStep);
     }
 
     [TestMethod]
@@ -45,8 +45,8 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        ViewerTab background = pane.ActiveTab;
-        background.Session.OpenImage(@"C:\first\image.png");
+        ViewerSession background = pane.ActiveTab;
+        background.OpenImage(@"C:\first\image.png");
         workspace.OpenImageInNewTab(@"C:\second\image.png");
         workspace.SelectTab(pane, 1);
 
@@ -54,21 +54,21 @@ public sealed class ViewerWorkspaceTests
 
         Assert.AreEqual(3, pane.Count);
         Assert.AreEqual(2, pane.ActiveIndex);
-        Assert.AreNotSame(background.Session, pane.ActiveSession);
-        Assert.AreEqual(@"C:\first\image.png", pane.ActiveSession.State.RequestedPath);
+        Assert.AreNotSame(background, pane.ActiveTab);
+        Assert.AreEqual(@"C:\first\image.png", pane.ActiveTab.State.RequestedPath);
     }
 
     [TestMethod]
     public void ClosingTheActiveTabSelectsTheRemainingTab()
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
-        ViewerSession first = workspace.ActiveSession;
+        ViewerSession first = workspace.ActiveTab;
         workspace.OpenImageInNewTab(@"C:\second\image.png");
         workspace.ActivePane.SelectTab(1);
 
         Assert.IsTrue(workspace.CloseTab(workspace.ActivePane, workspace.ActivePane.ActiveIndex));
         Assert.AreEqual(1, workspace.ActivePane.Count);
-        Assert.AreSame(first, workspace.ActiveSession);
+        Assert.AreSame(first, workspace.ActiveTab);
         Assert.IsFalse(workspace.CloseTab(workspace.ActivePane, workspace.ActivePane.ActiveIndex));
     }
 
@@ -77,7 +77,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
-        first.ActiveSession.OpenImage(@"C:\first\image.png");
+        first.ActiveTab.OpenImage(@"C:\first\image.png");
 
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
 
@@ -87,8 +87,8 @@ public sealed class ViewerWorkspaceTests
         Assert.AreSame(first, split.First);
         Assert.AreSame(second, split.Second);
         Assert.AreSame(first, workspace.ActivePane);
-        Assert.AreNotSame(first.ActiveSession, second.ActiveSession);
-        Assert.AreEqual(first.ActiveSession.State.RequestedPath, second.ActiveSession.State.RequestedPath);
+        Assert.AreNotSame(first.ActiveTab, second.ActiveTab);
+        Assert.AreEqual(first.ActiveTab.State.RequestedPath, second.ActiveTab.State.RequestedPath);
     }
 
     [TestMethod]
@@ -279,7 +279,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
-        ViewerSession secondSession = second.ActiveSession;
+        ViewerSession secondSession = second.ActiveTab;
 
         Assert.IsTrue(workspace.RemovePane(second));
 
@@ -298,8 +298,8 @@ public sealed class ViewerWorkspaceTests
         var changedPanes = new List<ViewerPane>();
         workspace.PaneSessionStateChanged += changedPanes.Add;
 
-        second.ActiveSession.OpenImage(@"C:\second\other.png");
-        first.ActiveSession.OpenImage(@"C:\first\other.png");
+        second.ActiveTab.OpenImage(@"C:\second\other.png");
+        first.ActiveTab.OpenImage(@"C:\first\other.png");
 
         CollectionAssert.AreEqual(new[] { second, first }, changedPanes);
     }
@@ -346,7 +346,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
-        ViewerSession secondSession = second.ActiveSession;
+        ViewerSession secondSession = second.ActiveTab;
         bool readableDuringLayoutChange = false;
         workspace.Changed += _ =>
         {
@@ -382,9 +382,9 @@ public sealed class ViewerWorkspaceTests
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
         ViewerPane third = workspace.SplitPane(second, WorkspaceSplitOrientation.Vertical);
-        ViewerSession firstSession = first.ActiveSession;
-        ViewerSession secondSession = second.ActiveSession;
-        ViewerSession thirdSession = third.ActiveSession;
+        ViewerSession firstSession = first.ActiveTab;
+        ViewerSession secondSession = second.ActiveTab;
+        ViewerSession thirdSession = third.ActiveTab;
 
         workspace.Dispose();
 
@@ -398,9 +398,9 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        ViewerTab first = pane.ActiveTab;
+        ViewerSession first = pane.ActiveTab;
         workspace.OpenImageInNewTab(@"C:\second\image.png");
-        ViewerTab second = pane.Tabs[1];
+        ViewerSession second = pane.Tabs[1];
         workspace.SelectTab(pane, 1);
 
         Assert.IsTrue(workspace.MoveTab(
@@ -410,7 +410,7 @@ public sealed class ViewerWorkspaceTests
 
         Assert.AreSame(second, pane.Tabs[0]);
         Assert.AreSame(first, pane.Tabs[1]);
-        Assert.AreSame(second.Session, pane.ActiveSession);
+        Assert.AreSame(second, pane.ActiveTab);
     }
 
     [TestMethod]
@@ -418,7 +418,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        ViewerTab first = pane.ActiveTab;
+        ViewerSession first = pane.ActiveTab;
         workspace.OpenImageInNewTab(@"C:\second\image.png");
         workspace.OpenImageInNewTab(@"C:\third\image.png");
 
@@ -433,9 +433,9 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
-        ViewerTab moved = source.Tabs[1];
+        ViewerSession moved = source.Tabs[1];
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
-        target.ActiveSession.OpenImage(@"C:\target\image.png");
+        target.ActiveTab.OpenImage(@"C:\target\image.png");
 
         Assert.IsTrue(workspace.MoveTab(
             source,
@@ -445,7 +445,7 @@ public sealed class ViewerWorkspaceTests
         Assert.AreEqual(1, source.Count);
         Assert.AreEqual(2, target.Count);
         Assert.AreSame(moved, target.ActiveTab);
-        Assert.AreEqual(@"C:\moved\image.png", moved.Session.State.RequestedPath);
+        Assert.AreEqual(@"C:\moved\image.png", moved.State.RequestedPath);
         int sourceChanges = 0;
         int targetChanges = 0;
         workspace.Changed += change =>
@@ -453,8 +453,8 @@ public sealed class ViewerWorkspaceTests
             sourceChanges += change.TabsChanged.Count(pane => ReferenceEquals(pane, source));
             targetChanges += change.TabsChanged.Count(pane => ReferenceEquals(pane, target));
         };
-        moved.Session.OpenImage(@"C:\moved\other.png");
-        Assert.AreEqual(@"C:\moved\other.png", target.ActiveSession.State.RequestedPath);
+        moved.OpenImage(@"C:\moved\other.png");
+        Assert.AreEqual(@"C:\moved\other.png", target.ActiveTab.State.RequestedPath);
         Assert.AreEqual(0, sourceChanges);
         Assert.AreEqual(1, targetChanges);
     }
@@ -464,7 +464,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
-        ViewerTab moved = source.ActiveTab;
+        ViewerSession moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         var changes = new List<WorkspaceChange>();
         workspace.Changed += change =>
@@ -490,7 +490,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
-        ViewerTab moved = source.ActiveTab;
+        ViewerSession moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
 
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(
@@ -506,7 +506,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
-        ViewerTab moved = source.Tabs[1];
+        ViewerSession moved = source.Tabs[1];
 
         Assert.IsTrue(workspace.MoveTab(
             source,
@@ -525,7 +525,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
-        ViewerTab moved = source.ActiveTab;
+        ViewerSession moved = source.ActiveTab;
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         int layoutChanges = 0;
         workspace.Changed += change => layoutChanges += change.LayoutChanged ? 1 : 0;
@@ -564,7 +564,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
-        second.ActiveSession.OpenImage(@"C:\second\image.png");
+        second.ActiveTab.OpenImage(@"C:\second\image.png");
 
         workspace.OpenImageInNewTab(
             @"C:\gallery\image.png",
@@ -572,7 +572,7 @@ public sealed class ViewerWorkspaceTests
 
         Assert.AreEqual(2, second.Count);
         Assert.AreEqual(0, second.ActiveIndex);
-        Assert.AreEqual(@"C:\gallery\image.png", second.ActiveSession.State.RequestedPath);
+        Assert.AreEqual(@"C:\gallery\image.png", second.ActiveTab.State.RequestedPath);
         Assert.AreSame(second, workspace.ActivePane);
     }
 
@@ -581,14 +581,14 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        ViewerTab blank = pane.ActiveTab;
+        ViewerSession blank = pane.ActiveTab;
 
         workspace.OpenImageInNewTab(@"C:\dropped\image.png", new WorkspaceTabDropTarget(pane, 1));
 
         Assert.AreEqual(1, pane.Count);
         Assert.AreNotSame(blank, pane.ActiveTab);
-        Assert.AreEqual(@"C:\dropped\image.png", pane.ActiveSession.State.RequestedPath);
-        Assert.ThrowsExactly<ObjectDisposedException>(() => blank.Session.OpenImage(@"C:\blank\image.png"));
+        Assert.AreEqual(@"C:\dropped\image.png", pane.ActiveTab.State.RequestedPath);
+        Assert.ThrowsExactly<ObjectDisposedException>(() => blank.OpenImage(@"C:\blank\image.png"));
     }
 
     [TestMethod]
@@ -597,7 +597,7 @@ public sealed class ViewerWorkspaceTests
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane source = workspace.ActivePane;
         workspace.OpenImageInNewTab(@"C:\moved\image.png");
-        ViewerTab moved = source.Tabs[1];
+        ViewerSession moved = source.Tabs[1];
         // The source's active tab is blank, so the split copies nothing into the new pane.
         ViewerPane target = workspace.SplitPane(source, WorkspaceSplitOrientation.Horizontal);
         Assert.IsTrue(target.IsEmpty);
@@ -631,7 +631,7 @@ public sealed class ViewerWorkspaceTests
         WorkspaceNode expectedNew = newPaneFirst ? split.First : split.Second;
         WorkspaceNode expectedTarget = newPaneFirst ? split.Second : split.First;
         ViewerPane newPane = Assert.IsInstanceOfType<ViewerPane>(expectedNew);
-        Assert.AreEqual(@"C:\gallery\image.png", newPane.ActiveSession.State.RequestedPath);
+        Assert.AreEqual(@"C:\gallery\image.png", newPane.ActiveTab.State.RequestedPath);
         Assert.AreSame(expectedTarget, target);
     }
 
@@ -640,7 +640,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        pane.ActiveSession.OpenImage(@"C:\folder\first.png");
+        pane.ActiveTab.OpenImage(@"C:\folder\first.png");
         workspace.OpenImageInNewTab(@"C:\folder\second.png");
         workspace.OpenImageInNewTab(@"C:\folder\third.png");
 
@@ -648,7 +648,7 @@ public sealed class ViewerWorkspaceTests
         Assert.IsTrue(workspace.ReopenClosedTab());
 
         Assert.AreEqual(3, pane.Count);
-        Assert.AreEqual(@"C:\folder\second.png", pane.Tabs[1].Session.State.RequestedPath);
+        Assert.AreEqual(@"C:\folder\second.png", pane.Tabs[1].State.RequestedPath);
         Assert.AreEqual(1, pane.ActiveIndex, "The reopened tab is the one you are now looking at.");
     }
 
@@ -657,7 +657,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        pane.ActiveSession.OpenImage(@"C:\folder\first.png");
+        pane.ActiveTab.OpenImage(@"C:\folder\first.png");
         workspace.OpenImageInNewTab(@"C:\folder\second.png");
         workspace.OpenImageInNewTab(@"C:\folder\third.png");
 
@@ -665,9 +665,9 @@ public sealed class ViewerWorkspaceTests
         Assert.IsTrue(workspace.CloseTab(pane, 1));
 
         Assert.IsTrue(workspace.ReopenClosedTab());
-        Assert.AreEqual(@"C:\folder\second.png", pane.ActiveSession.State.RequestedPath);
+        Assert.AreEqual(@"C:\folder\second.png", pane.ActiveTab.State.RequestedPath);
         Assert.IsTrue(workspace.ReopenClosedTab());
-        Assert.AreEqual(@"C:\folder\third.png", pane.ActiveSession.State.RequestedPath);
+        Assert.AreEqual(@"C:\folder\third.png", pane.ActiveTab.State.RequestedPath);
 
         Assert.IsFalse(workspace.ReopenClosedTab(), "Nothing is left to reopen.");
     }
@@ -677,7 +677,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        pane.ActiveSession.OpenImage(@"C:\folder\keep.png");
+        pane.ActiveTab.OpenImage(@"C:\folder\keep.png");
         for (int index = 0; index < 12; index++)
         {
             workspace.OpenImageInNewTab($@"C:\folder\{index}.png");
@@ -687,7 +687,7 @@ public sealed class ViewerWorkspaceTests
         var reopened = new List<string?>();
         while (workspace.ReopenClosedTab())
         {
-            reopened.Add(workspace.ActiveSession.State.RequestedPath);
+            reopened.Add(workspace.ActiveTab.State.RequestedPath);
         }
 
         Assert.HasCount(10, reopened);
@@ -700,9 +700,9 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane first = workspace.ActivePane;
-        first.ActiveSession.OpenImage(@"C:\folder\first.png");
+        first.ActiveTab.OpenImage(@"C:\folder\first.png");
         ViewerPane second = workspace.SplitPane(first, WorkspaceSplitOrientation.Horizontal);
-        second.ActiveSession.OpenImage(@"C:\second\only.png");
+        second.ActiveTab.OpenImage(@"C:\second\only.png");
 
         // Closing its last tab takes the pane with it.
         Assert.IsTrue(workspace.CloseTab(second, 0));
@@ -710,7 +710,7 @@ public sealed class ViewerWorkspaceTests
 
         Assert.IsTrue(workspace.ReopenClosedTab());
         Assert.AreSame(first, workspace.ActivePane);
-        Assert.AreEqual(@"C:\second\only.png", first.ActiveSession.State.RequestedPath);
+        Assert.AreEqual(@"C:\second\only.png", first.ActiveTab.State.RequestedPath);
     }
 
     [TestMethod]
@@ -718,7 +718,7 @@ public sealed class ViewerWorkspaceTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         ViewerPane pane = workspace.ActivePane;
-        pane.ActiveSession.OpenImage(@"C:\folder\first.png");
+        pane.ActiveTab.OpenImage(@"C:\folder\first.png");
         pane.AddTab(TestTabs.Create());
 
         Assert.IsTrue(workspace.CloseTab(pane, 1));

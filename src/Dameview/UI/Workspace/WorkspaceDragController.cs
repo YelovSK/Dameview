@@ -48,7 +48,7 @@ internal sealed class WorkspaceDragController
         PointF point = new(input.Position.X + stripOrigin.X, input.Position.Y + stripOrigin.Y);
         if (input.Kind == UiDragEventKind.Started)
         {
-            ViewerTab tab = grab.Tab.Tab;
+            ViewerSession tab = grab.Tab.Tab;
             if (!pane.Tabs.Contains(tab) || strip.GetTabBounds(tab) is not { } tabBounds)
             {
                 return;
@@ -143,7 +143,7 @@ internal sealed class WorkspaceDragController
         float droppedX = attachedStrip?.DraggedTabBounds.X ?? 0.0f;
         Cancel();
 
-        ViewerTab? droppedTab = payload switch
+        ViewerSession? droppedTab = payload switch
         {
             TabDragPayload tab => DropTab(tab, target),
             _ when kind == UiDragEventKind.Cancelled => null,
@@ -159,9 +159,9 @@ internal sealed class WorkspaceDragController
     }
 
     // A tab dropped on nothing goes back to where it was.
-    private ViewerTab DropTab(TabDragPayload payload, WorkspaceDropTarget? target)
+    private ViewerSession DropTab(TabDragPayload payload, WorkspaceDropTarget? target)
     {
-        ViewerTab tab = payload.Tab.Tab;
+        ViewerSession tab = payload.Tab.Tab;
         if (target is not null)
         {
             _workspace.MoveTab(payload.SourcePane, tab, target);
@@ -172,9 +172,9 @@ internal sealed class WorkspaceDragController
 
     // Dropping files on nothing still opens them.
     /// <returns>The new tab at the target, if there is one.</returns>
-    private ViewerTab? OpenExternalFiles(IReadOnlyList<string> paths, WorkspaceDropTarget? target)
+    private ViewerSession? OpenExternalFiles(IReadOnlyList<string> paths, WorkspaceDropTarget? target)
     {
-        ViewerTab? droppedTab = null;
+        ViewerSession? droppedTab = null;
         if (target is null)
         {
             _workspace.OpenImage(paths[0]);
@@ -220,7 +220,7 @@ internal sealed class WorkspaceDragController
 
     private void ShowDragOnStrips(PointF point)
     {
-        ViewerTab? draggedTab = (_payload as TabDragPayload)?.Tab.Tab;
+        ViewerSession? draggedTab = (_payload as TabDragPayload)?.Tab.Tab;
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
             ViewerTabStrip strip = paneView.TabStrip;

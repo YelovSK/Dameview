@@ -26,11 +26,11 @@ public class PaneLayoutBenchmarks
     {
         var sources = new FolderSources(_ => throw new InvalidOperationException(), new SynchronizationContext());
         var sorts = new FolderSortMemory();
-        _workspace = new ViewerWorkspace(() => new ViewerTab(new ViewerSession(
+        _workspace = new ViewerWorkspace(() => new ViewerSession(
             new FolderNavigator(),
             sorts,
             new FolderMonitor(sources),
-            new ViewerImageLoader(new NoImages(), new PreloadPause()))));
+            new ViewerImageLoader(new NoImages(), new PreloadPause())));
 
         var sizes = new Dictionary<ViewerPane, SizeF>();
         ViewerPane pane = _workspace.ActivePane;

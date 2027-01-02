@@ -43,7 +43,7 @@ internal sealed class PlaybackPanel : UiElement
 
         _playButton = CommandButton(PauseIcon, AppCommands.TogglePlayback);
         _previousButton = CommandButton(PreviousIcon, AppCommands.PreviousFrame);
-        _slider = new Slider(0.0, 1.0, 1.0, 0.0, frame => pane.ActiveSession.Animation?.Seek((int)frame))
+        _slider = new Slider(0.0, 1.0, 1.0, 0.0, frame => pane.ActiveTab.Animation?.Seek((int)frame))
         {
             Margin = new UiThickness(8.0f, 0.0f, 8.0f, 0.0f),
         };

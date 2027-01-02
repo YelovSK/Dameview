@@ -52,7 +52,7 @@ internal static class AppCommands
         "previousImage", "Previous image", CommandScope.Viewer,
         (host, tab) =>
         {
-            tab.Session.ShowPreviousImage();
+            tab.ShowPreviousImage();
             host.Ui.CenterGallerySelection();
         },
         HasOtherImages,
@@ -62,7 +62,7 @@ internal static class AppCommands
         "nextImage", "Next image", CommandScope.Viewer,
         (host, tab) =>
         {
-            tab.Session.ShowNextImage();
+            tab.ShowNextImage();
             host.Ui.CenterGallerySelection();
         },
         HasOtherImages,
@@ -70,62 +70,62 @@ internal static class AppCommands
 
     internal static readonly Command ZoomIn = Command.ForTab(
         "zoomIn", "Zoom in", CommandScope.Viewer,
-        (_, tab, anchor) => tab.Session.Animator.ZoomAt(anchor, 1.0f),
+        (_, tab, anchor) => tab.Animator.ZoomAt(anchor, 1.0f),
         ShowsImage,
         [new(WindowKey.Equals), new(WindowKey.NumpadAdd)]);
 
     internal static readonly Command ZoomOut = Command.ForTab(
         "zoomOut", "Zoom out", CommandScope.Viewer,
-        (_, tab, anchor) => tab.Session.Animator.ZoomAt(anchor, -1.0f),
+        (_, tab, anchor) => tab.Animator.ZoomAt(anchor, -1.0f),
         ShowsImage,
         [new(WindowKey.Minus), new(WindowKey.NumpadSubtract)]);
 
     internal static readonly Command FitImage = Command.ForTab(
         "fitImage", "Fit image", CommandScope.Viewer,
-        (_, tab) => tab.Session.Animator.Fit(),
+        (_, tab) => tab.Animator.Fit(),
         ShowsImage,
         [new(WindowKey.F)]);
 
     internal static readonly Command ShowActualSize = Command.ForTab(
         "showActualSize", "Show actual size", CommandScope.Viewer,
-        (_, tab, anchor) => tab.Session.Animator.ShowActualSizeAt(anchor),
+        (_, tab, anchor) => tab.Animator.ShowActualSizeAt(anchor),
         ShowsImage,
         [new(WindowKey.Number1), new(WindowKey.Numpad1)]);
 
     internal static readonly Command ToggleFitActualSize = Command.ForTab(
         "toggleFitActualSize", "Toggle fit and actual size", CommandScope.Viewer,
-        (_, tab, anchor) => tab.Session.Animator.ToggleFitAndActualSizeAt(anchor),
+        (_, tab, anchor) => tab.Animator.ToggleFitAndActualSizeAt(anchor),
         ShowsImage,
         [new(WindowKey.Z)]);
 
     internal static readonly Command RotateLeft = Command.ForTab(
         "rotateLeft", "Rotate left", CommandScope.Viewer,
-        (_, tab) => tab.Session.Rotate(quarterTurns: -1),
+        (_, tab) => tab.Rotate(quarterTurns: -1),
         ShowsImage,
         [new(WindowKey.L)]);
 
     internal static readonly Command RotateRight = Command.ForTab(
         "rotateRight", "Rotate right", CommandScope.Viewer,
-        (_, tab) => tab.Session.Rotate(quarterTurns: 1),
+        (_, tab) => tab.Rotate(quarterTurns: 1),
         ShowsImage,
         [new(WindowKey.R)]);
 
     internal static readonly Command TogglePlayback = Command.ForTab(
         "togglePlayback", "Play or pause animation", CommandScope.Viewer,
-        (_, tab) => tab.Session.Animation?.TogglePlayback(),
+        (_, tab) => tab.Animation?.TogglePlayback(),
         ShowsAnimation,
         [new(WindowKey.Space)],
         repeatsWhileHeld: false);
 
     internal static readonly Command PreviousFrame = Command.ForTab(
         "previousFrame", "Previous frame", CommandScope.Viewer,
-        (_, tab) => tab.Session.Animation?.Step(-1),
-        tab => tab.Session.Animation?.CanSeek == true,
+        (_, tab) => tab.Animation?.Step(-1),
+        tab => tab.Animation?.CanSeek == true,
         [new(WindowKey.Comma)]);
 
     internal static readonly Command NextFrame = Command.ForTab(
         "nextFrame", "Next frame", CommandScope.Viewer,
-        (_, tab) => tab.Session.Animation?.Step(1),
+        (_, tab) => tab.Animation?.Step(1),
         ShowsAnimation,
         [new(WindowKey.Period)]);
 
@@ -199,7 +199,7 @@ internal static class AppCommands
 
     internal static readonly Command ToggleFlattenFolder = Command.ForTab(
         "toggleFlattenFolder", "Toggle flatten folder", CommandScope.Viewer,
-        (_, tab) => tab.Session.ToggleFlattenFolder());
+        (_, tab) => tab.ToggleFlattenFolder());
 
     internal static readonly Command SplitRight = Command.ForTab(
         "splitRight", "Split right", CommandScope.Window,
@@ -309,11 +309,11 @@ internal static class AppCommands
         ShowCommandPalette,
     ];
 
-    private static bool HasOtherImages(ViewerTab tab) => tab.Session.HasOtherImages;
+    private static bool HasOtherImages(ViewerSession tab) => tab.HasOtherImages;
 
-    private static bool ShowsImage(ViewerTab tab) => tab.Session.State.DisplayedImage is not null;
+    private static bool ShowsImage(ViewerSession tab) => tab.State.DisplayedImage is not null;
 
-    private static bool ShowsAnimation(ViewerTab tab) => tab.Session.Animation is not null;
+    private static bool ShowsAnimation(ViewerSession tab) => tab.Animation is not null;
 
     private static Command ForFlip(
         string id,
@@ -322,10 +322,10 @@ internal static class AppCommands
         ViewerCommandShortcut shortcut) =>
         Command.ForTab(
             id, label, CommandScope.Viewer,
-            (_, tab) => tab.Session.ChangeOrientation(flip),
+            (_, tab) => tab.ChangeOrientation(flip),
             ShowsImage,
             [shortcut]);
 
-    private static void Split(ICommandHost host, ViewerTab tab, WorkspaceSplitOrientation orientation) =>
+    private static void Split(ICommandHost host, ViewerSession tab, WorkspaceSplitOrientation orientation) =>
         host.Workspace.SplitPane(host.Workspace.PaneOf(tab), orientation);
 }

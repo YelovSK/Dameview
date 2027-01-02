@@ -65,7 +65,7 @@ The window thread owns most mutable application state and the Direct2D resources
 
 ## Workspace model
 
-`ViewerWorkspace` represents the pane layout as a binary tree. `ViewerPane` objects are its leaves, and `WorkspaceSplit` objects divide the available area between two child nodes. Each pane owns a non-empty group of tabs and its active-tab selection; each `ViewerTab` owns one `ViewerSession`.
+`ViewerWorkspace` represents the pane layout as a binary tree. `ViewerPane` objects are its leaves, and `WorkspaceSplit` objects divide the available area between two child nodes. Each pane owns a non-empty group of tabs and its active-tab selection; each tab is a `ViewerSession`.
 
 For example, a workspace with three panes may appear as follows. Square brackets mark the active tab in each pane.
 
@@ -90,13 +90,11 @@ flowchart TD
     Root --> C[Pane C]
     Top --> A[Pane A]
     Top --> B[Pane B]
-    A --> Cat[ViewerTab · cat.jpg]
-    A -->|active| Dog[ViewerTab · dog.jpg]
-    Cat --> CatSession[ViewerSession · cat.jpg]
-    Dog --> DogSession[ViewerSession · dog.jpg]
+    A --> Cat[ViewerSession · cat.jpg]
+    A -->|active| Dog[ViewerSession · dog.jpg]
     A -.->|shown by| View[ViewerPaneView]
     View --> Panel[ImagePanel]
-    Panel -.->|borrows image and viewport| DogSession
+    Panel -.->|borrows image and viewport| Dog
 ```
 
 Workspace operations mutate this model directly. `WorkspaceView` mirrors the tree for presentation, retaining views for panes that survive a layout change, but it is not a second source of workspace state.

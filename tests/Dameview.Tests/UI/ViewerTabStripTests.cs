@@ -51,7 +51,7 @@ public sealed class ViewerTabStripTests
     public void CloseButtonReportsItsTab()
     {
         ViewerTabInfo[] tabItems = Tabs("One", "Two");
-        ViewerTab? closed = null;
+        ViewerSession? closed = null;
         var tabs = new ViewerTabStrip(
             tabItems,
             0,
@@ -98,7 +98,7 @@ public sealed class ViewerTabStripTests
     public void MiddleClickReportsItsTabForClosing()
     {
         ViewerTabInfo[] tabItems = Tabs("One", "Two");
-        ViewerTab? closed = null;
+        ViewerSession? closed = null;
         var tabs = new ViewerTabStrip(
             tabItems,
             0,

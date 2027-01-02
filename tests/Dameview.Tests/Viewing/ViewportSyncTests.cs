@@ -115,8 +115,8 @@ public sealed class ViewportSyncTests
     {
         using var workspace = new ViewerWorkspace(TestTabs.Create);
         workspace.SplitPane(workspace.ActivePane, WorkspaceSplitOrientation.Horizontal);
-        ViewerSession active = workspace.ActiveSession;
-        ViewerSession other = workspace.Root.Panes.Select(pane => pane.ActiveSession).Single(session => session != active);
+        ViewerSession active = workspace.ActiveTab;
+        ViewerSession other = workspace.Root.Panes.Select(pane => pane.ActiveTab).Single(session => session != active);
         foreach (ViewerSession session in new[] { active, other })
         {
             session.Viewport.SetViewportSize(new Size(800, 600));
@@ -131,7 +131,7 @@ public sealed class ViewportSyncTests
         PointF panned = other.Viewport.Center;
         workspace.SyncViewports();
 
-        Assert.AreSame(active, workspace.ActiveSession);
+        Assert.AreSame(active, workspace.ActiveTab);
         Assert.AreEqual(panned, other.Viewport.Center);
         Assert.AreEqual(panned, active.Viewport.Center);
     }

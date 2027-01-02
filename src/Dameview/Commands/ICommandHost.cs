@@ -12,7 +12,7 @@ internal interface ICommandHost
     public FileActions Files { get; }
 
     /// <summary>Closes the tab, or its whole pane when it is the last one there.</summary>
-    public void CloseTab(ViewerTab tab);
+    public void CloseTab(ViewerSession tab);
 
     public void ToggleFullscreen();
 

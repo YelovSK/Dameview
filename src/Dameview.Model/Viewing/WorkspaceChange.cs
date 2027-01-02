@@ -94,5 +94,5 @@ internal sealed record WorkspaceChange(
         }
     }
 
-    internal readonly record struct PaneState(int Revision, ViewerTab ActiveTab, WorkspaceSplit? Parent);
+    internal readonly record struct PaneState(int Revision, ViewerSession ActiveTab, WorkspaceSplit? Parent);
 }

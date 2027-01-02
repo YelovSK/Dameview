@@ -15,7 +15,7 @@ public sealed class GalleryPanelTests : IDisposable
     private static readonly SizeF PanelSize = new(160.0f, 500.0f);
     private static readonly PointF FirstItem = new(60.0f, 60.0f);
 
-    private readonly ViewerTab _tab = TestTabs.Create();
+    private readonly ViewerSession _tab = TestTabs.Create();
     private readonly FakePipeline _images = new();
     private readonly List<string> _opened = [];
     private readonly GalleryPanel _panel;

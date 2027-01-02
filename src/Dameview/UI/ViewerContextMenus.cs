@@ -30,7 +30,7 @@ internal sealed class ViewerContextMenus
     internal FolderSort DefaultSort { get; set; }
 
     /// <param name="point">Where the image panel was clicked, in its own coordinates.</param>
-    internal void ShowForImage(ViewerTab tab, UiElement imagePanel, PointF point)
+    internal void ShowForImage(ViewerSession tab, UiElement imagePanel, PointF point)
     {
         // The panel's pixels are its viewport's, so zooming centers where the menu was opened.
         float dpi = imagePanel.Root?.Dpi ?? UiDpi.Default;
@@ -61,7 +61,7 @@ internal sealed class ViewerContextMenus
         ]);
     }
 
-    internal void ShowForTab(ViewerTab tab, UiElement anchor, PointF point)
+    internal void ShowForTab(ViewerSession tab, UiElement anchor, PointF point)
     {
         var context = CommandContext.For(tab);
         Show(anchor, point,
@@ -76,10 +76,10 @@ internal sealed class ViewerContextMenus
         ]);
     }
 
-    internal void ShowSortMenu(ViewerTab tab, UiElement button)
+    internal void ShowSortMenu(ViewerSession tab, UiElement button)
     {
-        FolderSort? current = tab.Session.State.SortChoice.Own;
-        string inherited = tab.Session.State.SortChoice.Inherited is { } parent
+        FolderSort? current = tab.State.SortChoice.Own;
+        string inherited = tab.State.SortChoice.Inherited is { } parent
             ? $"{SortLabel(parent.Sort)}, from {FolderName(parent.FolderPath)}"
             : SortLabel(DefaultSort);
         ContextMenu.ShowBelow(
@@ -108,8 +108,8 @@ internal sealed class ViewerContextMenus
             $"Dameview {AppInstallation.CurrentDisplayVersion}");
     }
 
-    private static ContextMenuItem SortItem(ViewerTab tab, FolderSort? sort, string label, bool isChecked) =>
-        new(label, () => tab.Session.SetFolderSort(sort), IsChecked: isChecked);
+    private static ContextMenuItem SortItem(ViewerSession tab, FolderSort? sort, string label, bool isChecked) =>
+        new(label, () => tab.SetFolderSort(sort), IsChecked: isChecked);
 
     private static string FolderName(string path) =>
         Path.GetFileName(path) is { Length: > 0 } name ? name : path;

@@ -5,11 +5,8 @@ namespace Dameview.Tests.Viewing;
 
 internal static class TestTabs
 {
-    internal static ViewerTab Create()
-    {
-        var session = new ViewerSession(new FolderNavigator(), new FolderSortMemory(), new SilentFolderMonitor(), new ManualImageLoader());
-        return new ViewerTab(session);
-    }
+    internal static ViewerSession Create() =>
+        new(new FolderNavigator(), new FolderSortMemory(), new SilentFolderMonitor(), new ManualImageLoader());
 
     private sealed class SilentFolderMonitor : IFolderMonitor
     {

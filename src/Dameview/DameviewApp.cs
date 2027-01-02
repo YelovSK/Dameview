@@ -206,7 +206,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 
         if (initial is not null)
         {
-            _workspace.ActiveSession.Open(initial);
+            _workspace.ActiveTab.Open(initial);
             foreach (string path in args[1..])
             {
                 _workspace.OpenImageInNewTab(path);
@@ -297,7 +297,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 
     FileActions ICommandHost.Files => _files;
 
-    void ICommandHost.CloseTab(ViewerTab tab)
+    void ICommandHost.CloseTab(ViewerSession tab)
     {
         ViewerPane pane = _workspace.PaneOf(tab);
         if (!_workspace.CloseTab(pane, pane.IndexOf(tab)))
@@ -404,19 +404,15 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             return;
         }
 
-        string? path = pane.ActiveSession.State.RequestedPath;
+        string? path = pane.ActiveTab.State.RequestedPath;
         _window.SetTitle(path is null ? "Dameview" : $"{Path.GetFileName(path)} — Dameview");
     }
 
-    private ViewerTab CreateTab()
-    {
-        var session = new ViewerSession(
-            new FolderNavigator(),
-            _folderSorts,
-            new FolderMonitor(_folderSources),
-            new ViewerImageLoader(_images, _preloadPause));
-        return new ViewerTab(session);
-    }
+    private ViewerSession CreateTab() => new ViewerSession(
+        new FolderNavigator(),
+        _folderSorts,
+        new FolderMonitor(_folderSources),
+        new ViewerImageLoader(_images, _preloadPause));
 
     // Several windows open at once would otherwise each keep a full cache while out of use.
     private void HandleActiveChanged()
@@ -508,7 +504,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     }
 
     private bool WaitingForImage =>
-        _workspace.ActiveSession.State is { Status: LoadStatus.Loading, DisplayedImage: null };
+        _workspace.ActiveTab.State is { Status: LoadStatus.Loading, DisplayedImage: null };
 
     private void EndHardwareDelay()
     {
@@ -615,7 +611,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
                 Environment.WorkingSet,
                 GC.GetTotalMemory(forceFullCollection: false))
             : null;
-        ViewerSessionState session = _workspace.ActivePane.ActiveSession.State;
+        ViewerSessionState session = _workspace.ActivePane.ActiveTab.State;
         ImageLoadTimings? imageLoad = _performanceMonitor.Enabled && session.RequestedPath is { } imagePath
             ? _imageCache.GetLoadTimings(imagePath)
             : null;
