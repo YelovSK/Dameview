@@ -163,6 +163,16 @@ internal sealed class SettingsPanel : ModalContent
                 RevealMargin = 48.0f,
             };
 
+        bool softwareForced = commands.IsSoftwareRenderingForced;
+        Toggle softwareToggle = BindToggle(
+            "Render on the CPU",
+            settings => softwareForced || settings.SoftwareRendering,
+            (settings, enabled) => settings with { SoftwareRendering = enabled },
+            softwareForced
+                ? "Turned on by --software until Dameview is closed"
+                : "Unless you have a good reason to enable CPU rendering, keep this option disabled.");
+        softwareToggle.IsEnabled = !softwareForced;
+
         _tabPages =
         [
             Page(
@@ -252,7 +262,7 @@ internal sealed class SettingsPanel : ModalContent
                             settings => settings.ImageCacheMegabytes,
                             (settings, megabytes) => settings with { ImageCacheMegabytes = (int)megabytes },
                             megabytes => $"{megabytes:0} MB"),
-                        "How much video memory loaded images may use"))),
+                        "How much memory loaded images may use"))),
             Page(
                 new SettingsRow(
                     "Default sort",
@@ -275,7 +285,8 @@ internal sealed class SettingsPanel : ModalContent
                     "Escape closes the window",
                     settings => settings.EscapeClosesWindow,
                     (settings, enabled) => settings with { EscapeClosesWindow = enabled },
-                    "Once there is nothing else for Escape to close, such as fullscreen or a menu")),
+                    "Once there is nothing else for Escape to close, such as fullscreen or a menu"),
+                softwareToggle),
             Page(_updateStatus, _updateButton, _autoUpdateCheckToggle),
         ];
         _pages = new Overlay(_tabPages)

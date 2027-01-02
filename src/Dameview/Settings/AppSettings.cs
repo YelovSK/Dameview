@@ -57,8 +57,10 @@ internal sealed record AppSettings
     public int PreloadAhead { get; init; } = 3;
     /// <summary>Whether to preload files that are only in the cloud, which downloads them.</summary>
     public bool PreloadOnlineOnlyFiles { get; init; }
-    /// <summary>How much video memory decoded images may keep, preloaded ones included.</summary>
+    /// <summary>How much memory decoded images may keep, preloaded ones included.</summary>
     public int ImageCacheMegabytes { get; init; } = 512;
+    /// <summary>Whether to draw on the CPU instead of the graphics card, which also keeps images out of video memory.</summary>
+    public bool SoftwareRendering { get; init; }
     public bool SingleInstance { get; init; } = true;
     public bool EscapeClosesWindow { get; init; }
     public bool CheckForUpdatesAutomatically { get; init; } = true;

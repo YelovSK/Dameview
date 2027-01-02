@@ -13,6 +13,11 @@ internal static class SettingsIniSerializer
     [
         Enum(Root, "theme", s => s.Theme, (s, value) => s with { Theme = value }),
         Bool(Root, "animations", s => s.AnimationsEnabled, (s, value) => s with { AnimationsEnabled = value }),
+        Bool(
+            Root,
+            "softwareRendering",
+            s => s.SoftwareRendering,
+            (s, value) => s with { SoftwareRendering = value }),
         Bool(Root, "singleInstance", s => s.SingleInstance, (s, value) => s with { SingleInstance = value }),
         Bool(
             Root,

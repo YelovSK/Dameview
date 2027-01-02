@@ -150,7 +150,8 @@ internal sealed class TabPreview : UiElement, IDisposable
         _panel.Redraw();
     }
 
-    private void Reset()
+    /// <summary>Closes the preview at once and lets go of its thumbnails.</summary>
+    internal void Reset()
     {
         _thumbnail?.Dispose();
         _thumbnail = null;

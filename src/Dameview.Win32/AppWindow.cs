@@ -89,6 +89,7 @@ internal sealed unsafe class AppWindow : IDisposable
     internal event Func<WindowKeyEvent, bool>? KeyPressed;
     internal event Action<string>? TextInput;
     internal event Action<WindowPointerEvent>? PointerInput;
+    /// <summary>Without a handler the window refuses the data, so the sender can try another one.</summary>
     internal event Action<nuint, string>? CopyDataReceived;
     internal event Action<bool>? MaximizedChanged;
     internal event Action? ActiveChanged;
@@ -860,7 +861,8 @@ internal sealed unsafe class AppWindow : IDisposable
 
             case WM_COPYDATA:
                 var data = (WindowCopyData.Data*)(nint)lParam;
-                if (data is null
+                if (CopyDataReceived is null
+                    || data is null
                     || data->ByteCount % sizeof(char) != 0
                     || (data->ByteCount > 0 && data->DataPointer == 0))
                 {
@@ -869,7 +871,7 @@ internal sealed unsafe class AppWindow : IDisposable
 
                 int characterCount = checked((int)(data->ByteCount / sizeof(char)));
                 string copyDataText = new string((char*)data->DataPointer, 0, characterCount);
-                CopyDataReceived?.Invoke(data->DataId, copyDataText);
+                CopyDataReceived.Invoke(data->DataId, copyDataText);
                 return (LRESULT)1;
 
             case WM_DESTROY:

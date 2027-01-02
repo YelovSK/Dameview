@@ -34,13 +34,14 @@ public sealed class SettingsIniSerializerTests
     }
 
     [TestMethod]
-    public void ImageAndUpdateSettingsSurviveAWriteAndRead()
+    public void ImageRenderingAndUpdateSettingsSurviveAWriteAndRead()
     {
         AssertRoundTrips(new AppSettings
         {
             SharpPixelsWhenZoomed = true,
             WheelZoomPercent = 35.0f,
             PreloadOnlineOnlyFiles = true,
+            SoftwareRendering = true,
             CheckForUpdatesAutomatically = false,
             LastUpdateCheck = new DateTimeOffset(2026, 10, 4, 12, 30, 15, TimeSpan.FromHours(2)),
         });

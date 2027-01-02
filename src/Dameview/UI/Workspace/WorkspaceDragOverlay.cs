@@ -168,7 +168,7 @@ internal sealed class WorkspaceDragOverlay : UiElement, IDisposable
         return new RectangleF(new PointF(x, y), size);
     }
 
-    private void ReleaseThumbnail()
+    internal void ReleaseThumbnail()
     {
         _thumbnail?.Dispose();
         _thumbnail = null;

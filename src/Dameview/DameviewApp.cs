@@ -47,12 +47,14 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     private readonly ToastService _toasts = new();
     private readonly FileActions _files;
     private readonly ImageDetailsReader _detailsReader = new();
-    private readonly HardwareDeviceSwitch _hardwareSwitch;
+    private readonly RenderDeviceSwitch _deviceSwitch;
     private readonly BackgroundMemoryRelease _backgroundMemoryRelease;
     private long _memorySampled;
 
-    public DameviewApp(AppSettings startupSettings, string[] args)
+    /// <param name="acceptsForwardedFiles">Whether files opened in another copy of the app may arrive in this window.</param>
+    public DameviewApp(AppSettings startupSettings, string[] args, bool forceSoftware, bool acceptsForwardedFiles)
     {
+        IsSoftwareRenderingForced = forceSoftware;
         Theme theme = Themes.Get(startupSettings.Theme);
         // Doesn't need the window, so it's created in parallel.
         Task<ID3D11Device> softwareDevice = Task.Run(
@@ -136,7 +138,6 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _window.MaximizedChanged += windowButtons.SetMaximized;
         _ui = new ViewerUi(
             _renderer.DeviceContext,
-            _renderer.IsHardware,
             _renderer.DirectWriteFactory,
             uploader,
             _workspace,
@@ -161,7 +162,11 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _window.SizeMoveEnded += _ui.EndResize;
         _window.DpiChanged += HandleDpiChanged;
         _window.FileDragInput += HandleFileDragInput;
-        _window.CopyDataReceived += HandleExternalInstanceMessage;
+        if (acceptsForwardedFiles)
+        {
+            _window.CopyDataReceived += HandleExternalInstanceMessage;
+        }
+
         _window.KeyPressed += _ui.HandleKey;
         _window.TextInput += _ui.HandleTextInput;
         _window.PointerInput += _ui.HandlePointer;
@@ -187,7 +192,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             null,
             TimeSpan.FromSeconds(10),
             TimeSpan.FromHours(1));
-        _hardwareSwitch = new HardwareDeviceSwitch(_window, _renderer, _images, _workspace, _ui, _preloadPause);
+        _deviceSwitch = new RenderDeviceSwitch(_window, _renderer, _images, _workspace, _ui, _preloadPause);
         _backgroundMemoryRelease = new BackgroundMemoryRelease(_window, _renderer, _images, _preloadPause);
 
         ApplyPreferences(startupSettings);
@@ -207,6 +212,8 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
 
         StartupTrace.Mark("args");
     }
+
+    public bool IsSoftwareRenderingForced { get; }
 
     /// <summary>Whether the window closed so that a newly installed version can start.</summary>
     internal bool RestartRequested { get; private set; }
@@ -231,7 +238,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         _settings.Update(_settings.Current with { Window = _window.CapturePlacement() });
         _updateTimer.Dispose();
         _backgroundMemoryRelease.Dispose();
-        _hardwareSwitch.Dispose();
+        _deviceSwitch.Dispose();
         _settings.Dispose();
         _files.Dispose();
         _detailsReader.Dispose();
@@ -342,6 +349,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
             current.PreloadAhead));
         _imageCache.CapacityBytes = ToBytes(current.ImageCacheMegabytes);
         _fileImages.PreloadOnlineOnlyFiles = current.PreloadOnlineOnlyFiles;
+        _deviceSwitch.Target = IsSoftwareRenderingForced || current.SoftwareRendering ? DriverType.Warp : DriverType.Hardware;
         _window.RequestRepaint();
     }
 
@@ -436,7 +444,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
     {
         StartupTrace.Mark("shown");
         StartupTrace.Report();
-        _hardwareSwitch.Begin();
+        _deviceSwitch.Begin();
     }
 
     private void HandleRenderFrame()
@@ -462,7 +470,7 @@ internal sealed class DameviewApp : IAppActions, ICommandHost, IDisposable
         TimeSpan updateTime = Stopwatch.GetElapsedTime(frameStarted);
         RenderTiming timing = _renderer.Render(_ui, _performanceMonitor.Enabled);
         StartupTrace.Mark("frame");
-        _hardwareSwitch.HandleFrameRendered();
+        _deviceSwitch.HandleFrameRendered();
         _performanceMonitor.Record(new PerformanceFrameTiming(
             frameStarted,
             Stopwatch.GetElapsedTime(frameStarted, timing.SubmissionCompleted),

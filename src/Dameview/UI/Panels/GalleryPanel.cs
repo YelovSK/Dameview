@@ -101,6 +101,8 @@ internal sealed class GalleryPanel : UiElement, IDisposable
     internal void RecreateDeviceResources(ID2D1DeviceContext? offscreenContext) =>
         _grid.RecreateDeviceResources(offscreenContext);
 
+    internal void ReloadThumbnails() => _grid.ReloadThumbnails();
+
     internal void SetThumbnailSize(GalleryThumbnailSize size) => _grid.SetThumbnailSize(size);
 
     internal void SetOrientation(UiOrientation orientation) => _grid.SetOrientation(orientation);

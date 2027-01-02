@@ -66,12 +66,13 @@ dotnet run --project src/Dameview
 ## Command line
 
 ```
-Dameview.exe [path]
+Dameview.exe [--software] [path]
 Dameview.exe --install [--silent]
 Dameview.exe --uninstall [--silent]
 ```
 
 - `path` opens an image or folder.
+- `--software` renders on the CPU instead of the graphics card, whatever the setting says. It always opens its own window, even if single instance is on.
 - `--install` opens the installer, which installs to `%LOCALAPPDATA%\Programs\Dameview`. Running a non-installed executable without arguments does the same.
 - `--uninstall` opens the uninstaller.
 - `--silent` installs or uninstalls without UI.

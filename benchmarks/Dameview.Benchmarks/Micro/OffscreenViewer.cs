@@ -59,7 +59,6 @@ internal sealed partial class OffscreenViewer : IDisposable
             BitmapOptions.Target | BitmapOptions.CannotDraw));
         Ui = new ViewerUi(
             context,
-            isHardware: true,
             _directWrite,
             _viewer.Uploader,
             Workspace,
@@ -72,6 +71,7 @@ internal sealed partial class OffscreenViewer : IDisposable
             new WindowButtons(() => { }, () => { }, () => { }, ViewerUi.TitleBarHeightDips),
             new ImageDetailsReader(),
             _time);
+        Ui.RecreateDeviceResources(context);
         Ui.ApplySettings(new AppSettings());
 
         Workspace.OpenImage(first);
@@ -210,6 +210,8 @@ internal sealed partial class OffscreenViewer : IDisposable
         public void UpdateSettings(Func<AppSettings, AppSettings> change)
         {
         }
+
+        public bool IsSoftwareRenderingForced => false;
 
         public void ActivateUpdate()
         {

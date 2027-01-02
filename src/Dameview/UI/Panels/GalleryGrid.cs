@@ -124,6 +124,13 @@ internal sealed class GalleryGrid : UiElement, IDisposable
         _offscreenContext = offscreenContext;
     }
 
+    internal void ReloadThumbnails()
+    {
+        ClearSlots();
+        RefreshVisibleThumbnails();
+        InvalidateVisual();
+    }
+
     internal void SetThumbnailSize(GalleryThumbnailSize size)
     {
         if (_thumbnailSize == size)

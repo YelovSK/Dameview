@@ -3,7 +3,7 @@ CreateWindowEx
 RegisterClassEx
 DefWindowProc
 DestroyWindow
-FindWindow
+FindWindowEx
 SendMessage
 ShowWindow
 IsIconic

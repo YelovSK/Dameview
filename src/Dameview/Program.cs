@@ -9,6 +9,8 @@ namespace Dameview;
 
 internal static class Program
 {
+    private const string SoftwareArgument = "--software";
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -43,11 +45,15 @@ internal static class Program
                 args = [];
             }
 
+            bool forceSoftware = args.Contains(SoftwareArgument, StringComparer.OrdinalIgnoreCase);
+            args = [.. args.Where(static arg => !arg.Equals(SoftwareArgument, StringComparison.OrdinalIgnoreCase))];
+
             StartupTrace.Mark("mode");
             AppSettings startupSettings = SettingsService.LoadForStartup();
             StartupTrace.Mark("settings");
             SingleInstanceHost? instance = null;
-            if (startupSettings.SingleInstance)
+            // A running copy may already be on the graphics card, so software rendering needs its own.
+            if (startupSettings.SingleInstance && !forceSoftware)
             {
                 switch (SingleInstanceHost.AcquireOrForward(args))
                 {
@@ -68,7 +74,7 @@ internal static class Program
             using (instance)
             {
                 StartupTrace.Mark("instance");
-                using var app = new DameviewApp(startupSettings, args);
+                using var app = new DameviewApp(startupSettings, args, forceSoftware, acceptsForwardedFiles: instance is not null);
                 app.Run();
                 restart = app.RestartRequested;
             }

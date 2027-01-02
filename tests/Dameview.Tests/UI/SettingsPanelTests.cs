@@ -130,6 +130,8 @@ public sealed class SettingsPanelTests
 
         public void UpdateSettings(Func<AppSettings, AppSettings> change) => Settings = change(Settings);
 
+        public bool IsSoftwareRenderingForced => false;
+
         public void ActivateUpdate()
         {
         }

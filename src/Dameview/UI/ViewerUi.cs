@@ -30,6 +30,8 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
     private const float MenuButtonSizeDips = ViewerTabStrip.HeightDips;
 
     private readonly UiHost _host;
+    // Draws high-quality rescales and blurs. Null during startup, where the software rasterizer would
+    // delay the first frames with them.
     private ID2D1DeviceContext? _offscreenContext;
     private readonly WorkspaceView _workspaceView;
     private readonly TabPreview _tabPreview;
@@ -59,7 +61,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
 
     internal ViewerUi(
         ID2D1DeviceContext deviceContext,
-        bool isHardware,
         IDWriteFactory directWriteFactory,
         IBitmapUploader uploader,
         ViewerWorkspace workspace,
@@ -74,8 +75,6 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         TimeProvider? timeProvider = null)
     {
         _host = new UiHost(this, deviceContext, directWriteFactory, dpi, theme, timeProvider);
-        // Software rasterization (WARP) makes offscreen cubic resamples and blurs slow.
-        _offscreenContext = isHardware ? D2DBitmapFactory.CreateOffscreenContext(deviceContext) : null;
         _workspace = workspace;
         _app = app;
         _toasts = toasts;
@@ -280,17 +279,26 @@ internal sealed class ViewerUi : UiElement, IFrameContent, IDisposable
         }
     }
 
-    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext, bool isHardware)
+    /// <summary>Also turns on high-quality rescales, which the UI starts without.</summary>
+    internal void RecreateDeviceResources(ID2D1DeviceContext deviceContext)
     {
         _workspaceView.FinishCollapses();
         _host.RecreateDeviceResources(deviceContext);
         _offscreenContext?.Dispose();
-        _offscreenContext = isHardware ? D2DBitmapFactory.CreateOffscreenContext(deviceContext) : null;
+        _offscreenContext = D2DBitmapFactory.CreateOffscreenContext(deviceContext);
         _galleryPanel.RecreateDeviceResources(_offscreenContext);
         foreach (ViewerPaneView paneView in _workspaceView.PaneViews)
         {
             paneView.RecreateDeviceResources(deviceContext, _offscreenContext);
         }
+    }
+
+    /// <summary>Lets go of every thumbnail after the cache that owns them was cleared.</summary>
+    internal void ReloadThumbnails()
+    {
+        _tabPreview.Reset();
+        _dragOverlay.ReleaseThumbnail();
+        _galleryPanel.ReloadThumbnails();
     }
 
     internal void ApplySettings(AppSettings settings)
